@@ -1,0 +1,18 @@
+<resources>
+    <string name="profiles_sort">配置排序</string>
+    <string name="profiles_drag">拖动排序</string>
+    <string name="profiles_earlier">上移%s</string>
+    <string name="profiles_later">下移%s</string>
+    <string name="profiles_empty">暂无配置</string>
+    <string name="profiles_intro">添加订阅或导入本地配置文件后即可使用。</string>
+    <string name="profiles_actions">%s 的更多操作</string>
+    <string name="profiles_delete">删除“%s”吗？</string>
+    <string name="profiles_local">本地文件</string>
+    <string name="profiles_remote">远程订阅</string>
+    <plurals name="profiles_age_hours">
+        <item quantity="other">%d 小时前</item>
+    </plurals>
+    <plurals name="profiles_age_days">
+        <item quantity="other">%d 天前</item>
+    </plurals>
+</resources>

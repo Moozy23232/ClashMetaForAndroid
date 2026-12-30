@@ -1,76 +1,43 @@
 package com.github.kr328.clash.design.adapter
 
-import android.content.Context
+import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.github.kr328.clash.design.databinding.AdapterProfileBinding
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.model.ProfilePageState
-import com.github.kr328.clash.design.model.ProxyPageState
-import com.github.kr328.clash.design.ui.ObservableCurrentTime
-import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.view.ProfileCard
 import com.github.kr328.clash.service.model.Profile
 
 class ProfileAdapter(
-    private val context: Context,
     private val onClicked: (Profile) -> Unit,
     private val onMenuClicked: (Profile) -> Unit,
-) : RecyclerView.Adapter<ProfileAdapter.Holder>() {
-    class Holder(val binding: AdapterProfileBinding) : RecyclerView.ViewHolder(binding.root)
-
-    private val currentTime = ObservableCurrentTime()
-
-    var profiles: List<Profile> = emptyList()
-
-    private val enteredPositions = mutableSetOf<Int>()
+) : ListAdapter<Profile, ProfileAdapter.Holder>(object : DiffUtil.ItemCallback<Profile>() {
+    override fun areItemsTheSame(oldItem: Profile, newItem: Profile) = oldItem.uuid == newItem.uuid
+    override fun areContentsTheSame(oldItem: Profile, newItem: Profile) = oldItem == newItem
+}) {
+    class Holder(val card: ProfileCard) : RecyclerView.ViewHolder(card)
     val states = ProfilePageState()
 
     fun updateElapsed() {
-        currentTime.update()
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, TimeChanged)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        return Holder(
-            AdapterProfileBinding
-                .inflate(context.layoutInflater, parent, false)
-                .also { it.currentTime = currentTime }
-        )
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
+        LayoutInflater.from(parent.context).inflate(R.layout.adapter_profile, parent, false) as ProfileCard
+    )
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        val current = profiles[position]
-        val binding = holder.binding
-
-        if (current === binding.profile)
-            return
-
-        binding.profile = current
-        binding.setClicked {
-            onClicked(current)
-        }
-        binding.setMenu {
-            onMenuClicked(current)
-        }
-
-        if (enteredPositions.add(position)) {
-            val rise = 16f * holder.itemView.resources.displayMetrics.density
-            holder.itemView.alpha = 0f
-            holder.itemView.translationY = rise
-            holder.itemView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay((position % 8) * 40L)
-                .setDuration(300)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        } else {
-            holder.itemView.animate().cancel()
-            holder.itemView.alpha = 1f
-            holder.itemView.translationY = 0f
-        }
+        val item = getItem(position)
+        holder.card.bind(item, { onClicked(item) }, { onMenuClicked(item) })
     }
 
-    override fun getItemCount(): Int {
-        return profiles.size
+    override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it === TimeChanged })
+            holder.card.refresh(System.currentTimeMillis())
+        else onBindViewHolder(holder, position)
     }
+
+    private object TimeChanged
 }
