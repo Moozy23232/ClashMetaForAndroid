@@ -52,13 +52,62 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
     private val subtitle = TextView(context).apply {
         setTextColor(secondary)
         textSize = 12f
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     private val locate = button(R.drawable.ic_dash_locate, R.string.proxy_locate_selected)
     private val test = button(R.drawable.ic_baseline_flash_on, R.string.delay_test)
     private val expand = button(R.drawable.ic_dash_chevron_right, R.string.proxy_group_expand)
-    private val row = LinearLayout(context).apply {
+    private val buttons = arrayOf(locate, test, expand)
+    private val row = object : LinearLayout(context) {
+        private var stacked = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val room = width - paddingLeft - paddingRight
+            val controls = buttons.count { it.visibility != GONE } * (dp(48) + dp(4))
+            // Keep the usual single row where at least seven full-width title glyphs fit.
+            stacked = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY &&
+                room - controls < title.textSize * 7
+            val selectionWidth = if (stacked) (room - controls).coerceAtLeast(0)
+                else LayoutParams.MATCH_PARENT
+            if (subtitle.layoutParams.width != selectionWidth) {
+                subtitle.layoutParams.width = selectionWidth
+                subtitle.minimumHeight = if (stacked) dp(48) else 0
+                getChildAt(0).forceLayout()
+            }
+            if (!stacked) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+
+            // Give the title the full first line. The selection and controls share the next.
+            val side = MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY)
+            buttons.forEach { if (it.visibility != GONE) it.measure(side, side) }
+            getChildAt(0).measure(
+                MeasureSpec.makeMeasureSpec(room.coerceAtLeast(0), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+            val height = paddingTop + title.measuredHeight +
+                maxOf(subtitle.measuredHeight, dp(48)) + paddingBottom
+            setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (!stacked) return super.onLayout(changed, l, t, r, b)
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val block = getChildAt(0)
+            block.layout(paddingLeft, paddingTop, width - paddingRight, paddingTop + block.measuredHeight)
+            val mid = paddingTop + title.measuredHeight + maxOf(subtitle.measuredHeight, dp(48)) / 2
+            var edge = if (rtl) paddingLeft else width - paddingRight
+            for (i in buttons.indices.reversed()) {
+                val button = buttons[i]
+                if (button.visibility == GONE) continue
+                val x = if (rtl) edge else edge - button.measuredWidth
+                val y = mid - button.measuredHeight / 2
+                button.layout(x, y, x + button.measuredWidth, y + button.measuredHeight)
+                edge += (button.measuredWidth + dp(4)) * if (rtl) 1 else -1
+            }
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(62)
@@ -70,7 +119,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
             addView(title)
             addView(subtitle)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        listOf(locate, test, expand).forEach {
+        buttons.forEach {
             addView(it, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         }
         isClickable = true

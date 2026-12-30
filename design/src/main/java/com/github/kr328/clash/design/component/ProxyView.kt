@@ -30,6 +30,13 @@ class ProxyView(
     }
 
     var state: ProxyViewState? = null
+        set(value) {
+            field = value
+            // With large fonts two column preferences may still produce the same cell
+            // width. RecyclerView can then reuse the old measure specs after a rebind.
+            if (value != null && measuredHeight > 0 && measuredHeight != value.config.rowHeight)
+                requestLayout()
+        }
 
     /** Tapping the latency area is independent of node selection. */
     var onDelayClick: (() -> Unit)? = null
@@ -46,6 +53,34 @@ class ProxyView(
     private val delayHitRect = RectF()
     private var latencyVisible = false
     private var testingTouch = false
+    private val titleLabel = Label()
+    private val subtitleLabel = Label()
+    private val delayLabel = Label()
+    private var measuredDelay: String? = null
+    private var measuredSize = 0f
+    private var measuredWidthPx = 0f
+
+    // One entry per line of a recycled holder. The text can change without rebinding
+    // (a linked selector changed or a test started), as can the badge and latency slots.
+    // Each line uses a fixed typeface, independent of the animated foreground colour.
+    private class Label {
+        private var source: String? = null
+        private var size = 0f
+        private var width = 0f
+        private var fitted = ""
+
+        fun fit(value: String, paint: TextPaint, available: Float): String {
+            if (value != source || paint.textSize != size || width != available) {
+                source = value
+                size = paint.textSize
+                width = available
+                fitted = TextUtils.ellipsize(
+                    value, paint, available, TextUtils.TruncateAt.END, false, null
+                ).toString()
+            }
+            return fitted
+        }
+    }
 
     constructor(context: Context) : this(context, ProxyViewConfig(context, 2))
 
@@ -203,7 +238,12 @@ class ProxyView(
         textPaint.typeface = medium
         val delayText = state.delayText
         val warning = state.failed && !state.testing
-        val delayWidth = if (unknown || warning) 18f * density else textPaint.measureText(delayText)
+        if (!unknown && !warning && (measuredDelay != delayText || measuredSize != textPaint.textSize)) {
+            measuredDelay = delayText
+            measuredSize = textPaint.textSize
+            measuredWidthPx = textPaint.measureText(delayText)
+        }
+        val delayWidth = if (unknown || warning) 18f * density else measuredWidthPx
         val latencyHeight = maxOf(22f * density, textPaint.descent() - textPaint.ascent())
         val latencyWidth = delayWidth.coerceAtMost((right - left).coerceAtLeast(0f))
         val latencyLeft = if (rtl) left else right - latencyWidth
@@ -214,14 +254,13 @@ class ProxyView(
         val titleMaxWidth = (right - left -
                 if (state.selected) badgeSize + 8f * density else 0f)
             .coerceAtLeast(0f)
-        val subtitleMaxWidth = (right - left - latencyWidth - 6f * density).coerceAtLeast(0f)
+        val gap = maxOf(6f * density, config.subtitleTextSize * 0.5f)
+        val subtitleMaxWidth = (right - left - latencyWidth - gap).coerceAtLeast(0f)
 
         // Title: single line, ellipsized, never under the check badge.
         textPaint.textSize = config.textSize
         textPaint.typeface = Typeface.DEFAULT
-        val title = TextUtils.ellipsize(
-            state.title, textPaint, titleMaxWidth, TextUtils.TruncateAt.END
-        ).toString()
+        val title = titleLabel.fit(state.title, textPaint, titleMaxWidth)
         textPaint.getFontMetrics(textMetrics)
         val titleHeight = textMetrics.descent - textMetrics.ascent
         val titleBaseline = top - textMetrics.ascent
@@ -234,9 +273,7 @@ class ProxyView(
         val rowCenterY = latencyRect.centerY()
         textPaint.textSize = config.subtitleTextSize
         textPaint.typeface = Typeface.DEFAULT
-        val subtitle = TextUtils.ellipsize(
-            state.subtitle, textPaint, subtitleMaxWidth, TextUtils.TruncateAt.END
-        ).toString()
+        val subtitle = subtitleLabel.fit(state.subtitle, textPaint, subtitleMaxWidth)
         textPaint.getFontMetrics(textMetrics)
         val subtitleBaseline =
             rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2
@@ -304,8 +341,9 @@ class ProxyView(
             textPaint.textAlign = Paint.Align.CENTER
             textPaint.color = delayColor
             textPaint.getFontMetrics(textMetrics)
-            canvas.drawText(TextUtils.ellipsize(delayText, textPaint, latencyWidth + 0.5f,
-                TextUtils.TruncateAt.END).toString(), latencyRect.centerX(),
+            val label = if (delayWidth <= latencyWidth) delayText
+                else delayLabel.fit(delayText, textPaint, latencyWidth)
+            canvas.drawText(label, latencyRect.centerX(),
                 rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2, textPaint)
         }
     }
