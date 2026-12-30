@@ -51,6 +51,8 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
     private val adapter = ProfileAdapter(this::requestActive, this::showMenu)
     private val store = UiStore(context)
     private var loaded = emptyList<Profile>()
+    private var submittedOrder: String? = null
+    private var revision = 0L
     private var revealed = false
 
     private var allUpdating: Boolean
@@ -65,13 +67,34 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
 
     suspend fun patchProfiles(profiles: List<Profile>) {
         withContext(Dispatchers.Main.immediate) {
-            loaded = profiles.toList()
-            showProfiles()
+            val ticket = ++revision
+            val previous = loaded
+            val order = store.profileOrder
+            val sameOrder = order == submittedOrder
+            // Compare the last submission, not the last committed diff. During A → B → A
+            // the adapter can still be displaying A while B is being diffed.
+            val next = withContext(Dispatchers.Default) {
+                if (sameOrder && previous == profiles) null else {
+                    // Profile.download is mutable. Keep adapter snapshots independent of callers.
+                    val snapshot = profiles.map { it.copy() }
+                    snapshot to snapshot.inDisplayOrder(order)
+                }
+            }
+            if (ticket != revision) return@withContext
+            // The user can save a custom order while the background comparison runs.
+            val current = store.profileOrder
+            if (next == null && current == submittedOrder) {
+                updateElapsed()
+                return@withContext
+            }
+            if (next != null) loaded = next.first
+            val data = if (next != null && current == order) next.second else loaded.inDisplayOrder(current)
+            showProfiles(data, current)
         }
     }
 
-    private fun showProfiles() {
-        val data = loaded.inDisplayOrder(store.profileOrder)
+    private fun showProfiles(data: List<Profile>, order: String) {
+        submittedOrder = order
         adapter.submitList(data) {
             binding.emptyView.visibility = if (data.isEmpty()) View.VISIBLE else View.GONE
             binding.mainList.recyclerList.visibility = if (data.isEmpty()) View.GONE else View.VISIBLE
@@ -101,7 +124,7 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
     }
 
     fun updateElapsed() {
-        adapter.updateElapsed()
+        adapter.updateElapsed(binding.mainList.recyclerList)
     }
 
     init {
@@ -130,8 +153,9 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         val sheet = ProfileOrderSheet(context, adapter.currentList, { dialog.dismiss() }) { ids ->
             // The service may have added, deleted or refreshed profiles while the sheet was open.
             val sorted = loaded.inDisplayOrder(ids.joinToString(","))
-            store.profileOrder = sorted.joinToString(",") { it.uuid.toString() }
-            showProfiles()
+            val order = sorted.joinToString(",") { it.uuid.toString() }
+            store.profileOrder = order
+            showProfiles(sorted, order)
             dialog.dismiss()
         }
         dialog.setDashboardContent(sheet)

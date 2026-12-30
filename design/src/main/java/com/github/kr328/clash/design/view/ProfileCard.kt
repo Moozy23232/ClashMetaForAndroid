@@ -37,6 +37,7 @@ class ProfileCard @JvmOverloads constructor(
     private var updatedAt = 0L
     private var expiresAt = 0L
     private var lastTint = 0
+    private var ageBucket = Long.MIN_VALUE
     private val title = context.widgetText(17, true).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         maxLines = 1
@@ -107,8 +108,7 @@ class ProfileCard @JvmOverloads constructor(
 
     internal fun bind(profile: Profile, select: () -> Unit, more: () -> Unit) {
         title.text = profile.name
-        isSelected = profile.active
-        selectedMark.visibility = if (profile.active) VISIBLE else GONE
+        ageBucket = Long.MIN_VALUE
         updatedAt = profile.updatedAt
         expiresAt = profile.expire
         expiry.text = if (expiresAt > 0) date.format(Date(expiresAt)) else ""
@@ -135,25 +135,42 @@ class ProfileCard @JvmOverloads constructor(
         usage.usageProgress = if (total != null && used != null)
             (used * 1000.0 / total).toInt().coerceIn(0, 1000) else 0
         menu.contentDescription = context.getString(R.string.profiles_actions, profile.name)
+        bindSelection(profile, select, more)
+        requestLayout()
+    }
+
+    internal fun bindSelection(profile: Profile, select: () -> Unit, more: () -> Unit) {
+        isSelected = profile.active
+        selectedMark.visibility = if (profile.active) VISIBLE else GONE
         menu.setOnClickListener { more() }
         setOnClickListener { select() }
         setOnLongClickListener { more(); true }
         refresh(System.currentTimeMillis())
-        requestLayout()
     }
 
     internal fun refresh(now: Long) {
         val ms = (now - updatedAt).coerceAtLeast(0L)
         val hours = java.util.concurrent.TimeUnit.MILLISECONDS.toHours(ms).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val age = when {
-            updatedAt <= 0 -> ""
-            hours >= 24 -> resources.getQuantityString(R.plurals.profiles_age_days, hours / 24, hours / 24)
-            hours >= 1 -> resources.getQuantityString(R.plurals.profiles_age_hours, hours, hours)
-            else -> ms.elapsedIntervalString(context)
+        // Rounded minutes, hours and days change at different boundaries. Expiry
+        // is checked separately even if the elapsed label hasn't changed.
+        val bucket = when {
+            updatedAt <= 0 -> -1L
+            hours >= 24 -> hours / 24 * 1440L
+            hours >= 1 -> hours * 60L
+            else -> ms / 60_000L
         }
-        if (elapsed.text != age) {
-            elapsed.text = age
-            requestLayout()
+        if (bucket != ageBucket) {
+            ageBucket = bucket
+            val age = when {
+                updatedAt <= 0 -> ""
+                hours >= 24 -> resources.getQuantityString(R.plurals.profiles_age_days, hours / 24, hours / 24)
+                hours >= 1 -> resources.getQuantityString(R.plurals.profiles_age_hours, hours, hours)
+                else -> ms.elapsedIntervalString(context)
+            }
+            if (elapsed.text != age) {
+                elapsed.text = age
+                requestLayout()
+            }
         }
         val tint = if (expiresAt in 1..now) warning else accent
         if (lastTint != tint) {
