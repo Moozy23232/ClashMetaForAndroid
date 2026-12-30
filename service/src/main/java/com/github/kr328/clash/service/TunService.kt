@@ -177,7 +177,7 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
             setMtu(TUN_MTU)
 
             // Session Name
-            setSession("Clash")
+            setSession(self.getString(R.string.application_name))
 
             // Virtual Dns Server
             addDnsServer(TUN_DNS)
