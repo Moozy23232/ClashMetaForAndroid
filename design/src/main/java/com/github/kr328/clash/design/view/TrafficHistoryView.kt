@@ -15,13 +15,14 @@ class TrafficHistoryView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
     private val samples = LongArray(30)
+    private val points = FloatArray(samples.size)
     private var next = 0
     private var count = 0
     private var nonzero = 0
     private val line = Path()
     private val area = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeWidth = 1.5f * resources.displayMetrics.density
+        strokeWidth = 2f * resources.displayMetrics.density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -30,7 +31,7 @@ class TrafficHistoryView @JvmOverloads constructor(
 
     fun setSeriesColor(color: Int, secondary: Boolean) {
         lineColor = Color.argb(if (secondary) 0x55 else 0x95, Color.red(color), Color.green(color), Color.blue(color))
-        fillColor = Color.argb(if (secondary) 0x0C else 0x1C, Color.red(color), Color.green(color), Color.blue(color))
+        fillColor = Color.argb(if (secondary) 0x12 else 0x22, Color.red(color), Color.green(color), Color.blue(color))
         invalidate()
     }
 
@@ -67,20 +68,24 @@ class TrafficHistoryView @JvmOverloads constructor(
         val spacing = width.toFloat() / (samples.size - 1)
         val startX = width - spacing * (count - 1)
         val baseline = height.toFloat()
-        val available = baseline - paint.strokeWidth
-        line.reset()
+        val available = (baseline - paint.strokeWidth).coerceAtLeast(0f)
+        for (i in 0 until count) {
+            points[i] = baseline - (samples[(first + i) % samples.size].toDouble() / peak * available).toFloat()
+        }
+        line.rewind()
+        line.moveTo(startX, points[0])
+        // Uniformly spaced, shape-preserving cubic Hermite interpolation. Extrema have
+        // zero slope. A monotonic run gets a smooth tangent bounded by its neighbouring deltas.
+        var previous = points[1] - points[0]
         var lastX = startX
-        var lastY = baseline - (samples[first].toDouble() / peak * available).toFloat()
-        line.moveTo(lastX, lastY)
         for (i in 1 until count) {
             val x = startX + spacing * i
-            val y = baseline - (samples[(first + i) % samples.size].toDouble() / peak * available).toFloat()
-            // Flat tangents at sample boundaries give a soft curve without
-            // overshooting any measured value (no artificial traffic peaks).
-            val midX = (lastX + x) / 2
-            line.cubicTo(midX, lastY, midX, y, x, y)
+            val delta = points[i] - points[i - 1]
+            val nextSlope = if (i + 1 == count) delta else trafficTangent(delta, points[i + 1] - points[i])
+            line.cubicTo(lastX + spacing / 3, points[i - 1] + previous / 3,
+                x - spacing / 3, points[i] - nextSlope / 3, x, points[i])
+            previous = nextSlope
             lastX = x
-            lastY = y
         }
         area.set(line)
         area.lineTo(lastX, baseline)
@@ -94,3 +99,6 @@ class TrafficHistoryView @JvmOverloads constructor(
         canvas.drawPath(line, paint)
     }
 }
+
+internal fun trafficTangent(left: Float, right: Float): Float =
+    if (left * right <= 0f) 0f else 2 * left * right / (left + right)

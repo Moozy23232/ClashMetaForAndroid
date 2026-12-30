@@ -63,6 +63,9 @@
             name="hasProfileUsage"
             type="boolean" />
         <variable
+            name="canSwitchProfile"
+            type="boolean" />
+        <variable
             name="canRefreshProfile"
             type="boolean" />
         <variable
@@ -112,7 +115,7 @@
                 <include layout="@layout/dashboard_status" />
 
                 <!-- Network speed card -->
-                <LinearLayout
+                <com.github.kr328.clash.design.view.DashboardSpeedCard
                     android:id="@+id/speed_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -159,10 +162,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:id="@+id/speed_tiles"
+                        android:baselineAligned="false"
                         android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
-                        <FrameLayout
+                        <com.github.kr328.clash.design.view.DashboardSpeedTile
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="5dp"
@@ -173,7 +177,7 @@
                             <com.github.kr328.clash.design.view.TrafficHistoryView
                                 android:id="@+id/upload_chart"
                                 android:layout_width="match_parent"
-                                android:layout_height="52dp"
+                                android:layout_height="0dp"
                                 android:layout_gravity="bottom"
                                 android:importantForAccessibility="no" />
 
@@ -193,15 +197,16 @@
                                     android:orientation="horizontal">
 
                                     <View
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
                                         android:background="@drawable/ic_dash_arrow_up" />
 
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="6dp"
+                                        android:layout_marginStart="4dp"
                                         android:text="@string/dash_upload"
+                                        android:textStyle="bold"
                                         android:textColor="?attr/dashTextSecondary"
                                         android:textSize="13sp" />
                                 </LinearLayout>
@@ -209,7 +214,7 @@
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
+                                    android:layout_marginTop="4dp"
                                     android:baselineAligned="true"
                                     android:orientation="horizontal">
 
@@ -220,7 +225,7 @@
                                         android:text="@{uploadSpeedValue}"
                                         android:fontFeatureSettings="tnum"
                                         android:textColor="?attr/dashTextPrimary"
-                                        android:textSize="26sp"
+                                        android:textSize="28sp"
                                         android:textStyle="bold" />
 
                                     <TextView
@@ -230,22 +235,22 @@
                                         android:maxLines="1"
                                         android:text="@{uploadSpeedUnit}"
                                         android:textColor="?attr/dashTextSecondary"
-                                        android:textSize="12sp" />
+                                        android:textSize="13sp" />
                                 </LinearLayout>
 
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:text="@{@string/dash_format_cumulative(uploadTotal)}"
                                     android:textColor="?attr/dashTextSecondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
-                        </FrameLayout>
+                        </com.github.kr328.clash.design.view.DashboardSpeedTile>
 
-                        <FrameLayout
+                        <com.github.kr328.clash.design.view.DashboardSpeedTile
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="5dp"
@@ -256,7 +261,7 @@
                             <com.github.kr328.clash.design.view.TrafficHistoryView
                                 android:id="@+id/download_chart"
                                 android:layout_width="match_parent"
-                                android:layout_height="52dp"
+                                android:layout_height="0dp"
                                 android:layout_gravity="bottom"
                                 android:importantForAccessibility="no" />
 
@@ -276,15 +281,16 @@
                                     android:orientation="horizontal">
 
                                     <View
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
                                         android:background="@drawable/ic_dash_arrow_down" />
 
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="6dp"
+                                        android:layout_marginStart="4dp"
                                         android:text="@string/dash_download"
+                                        android:textStyle="bold"
                                         android:textColor="?attr/dashTextSecondary"
                                         android:textSize="13sp" />
                                 </LinearLayout>
@@ -292,7 +298,7 @@
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
+                                    android:layout_marginTop="4dp"
                                     android:baselineAligned="true"
                                     android:orientation="horizontal">
 
@@ -303,7 +309,7 @@
                                         android:text="@{downloadSpeedValue}"
                                         android:fontFeatureSettings="tnum"
                                         android:textColor="?attr/dashTextPrimary"
-                                        android:textSize="26sp"
+                                        android:textSize="28sp"
                                         android:textStyle="bold" />
 
                                     <TextView
@@ -313,22 +319,22 @@
                                         android:maxLines="1"
                                         android:text="@{downloadSpeedUnit}"
                                         android:textColor="?attr/dashTextSecondary"
-                                        android:textSize="12sp" />
+                                        android:textSize="13sp" />
                                 </LinearLayout>
 
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
+                                    android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:maxLines="1"
                                     android:text="@{@string/dash_format_cumulative(downloadTotal)}"
                                     android:textColor="?attr/dashTextSecondary"
                                     android:textSize="12sp" />
                             </LinearLayout>
-                        </FrameLayout>
+                        </com.github.kr328.clash.design.view.DashboardSpeedTile>
                     </LinearLayout>
-                </LinearLayout>
+                </com.github.kr328.clash.design.view.DashboardSpeedCard>
 
                 <!-- Outbound mode card -->
                 <LinearLayout
@@ -371,10 +377,10 @@
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:minHeight="52dp"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
                             android:layout_marginEnd="2dp"
                             android:layout_weight="1"
                             android:background="@{modeRule ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_segment_first}"
@@ -388,26 +394,26 @@
                             android:orientation="vertical">
 
                             <View
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
                                 android:background="@{modeRule ? @drawable/ic_dash_mode_rule_selected : @drawable/ic_dash_mode_rule}" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
+                                android:layout_marginTop="2dp"
                                 android:text="@string/rule"
                                 android:textColor="@{modeRule ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="14sp"
+                                android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:minHeight="52dp"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
                             android:layout_marginStart="2dp"
                             android:layout_marginEnd="2dp"
                             android:layout_weight="1"
@@ -422,26 +428,26 @@
                             android:orientation="vertical">
 
                             <View
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
                                 android:background="@{modeGlobal ? @drawable/ic_dash_mode_global_selected : @drawable/ic_dash_mode_global}" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
+                                android:layout_marginTop="2dp"
                                 android:text="@string/dash_mode_global"
                                 android:textColor="@{modeGlobal ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="14sp"
+                                android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="match_parent"
                             android:minHeight="52dp"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
                             android:layout_marginStart="2dp"
                             android:layout_weight="1"
                             android:background="@{modeDirect ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_segment_last}"
@@ -455,17 +461,17 @@
                             android:orientation="vertical">
 
                             <View
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
                                 android:background="@{modeDirect ? @drawable/ic_dash_mode_direct_selected : @drawable/ic_dash_mode_direct}" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
+                                android:layout_marginTop="2dp"
                                 android:text="@string/dash_mode_direct"
                                 android:textColor="@{modeDirect ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="14sp"
+                                android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -538,7 +544,8 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
                             android:layout_height="wrap_content"
                             android:ellipsize="end"
                             android:maxLines="1"
@@ -547,14 +554,19 @@
                             android:textSize="20sp"
                             android:textStyle="bold" />
 
-                        <View
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/ic_dash_swap_horiz" />
+                        <ImageButton
+                            android:id="@+id/profile_switch"
+                            android:layout_width="@dimen/widget_action"
+                            android:layout_height="@dimen/widget_action"
+                            android:background="@drawable/bg_dash_ripple_circle"
+                            android:contentDescription="@string/widget_switch_profile"
+                            android:onClick="@{() -> self.request(Request.SwitchProfile)}"
+                            android:padding="13dp"
+                            android:src="@drawable/ic_dash_swap_horiz"
+                            android:visibility="@{profileName != null &amp;&amp; canSwitchProfile ? View.VISIBLE : View.GONE}" />
                     </LinearLayout>
 
-                    <LinearLayout
+                    <com.github.kr328.clash.design.view.DashboardFields
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
@@ -566,7 +578,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:ellipsize="end"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="@{profileUpdated}"
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="13sp"
@@ -579,9 +591,9 @@
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="13sp"
                             android:visibility="@{profileExpire != null ? View.VISIBLE : View.GONE}" />
-                    </LinearLayout>
+                    </com.github.kr328.clash.design.view.DashboardFields>
 
-                    <LinearLayout
+                    <com.github.kr328.clash.design.view.DashboardFields
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
@@ -604,7 +616,7 @@
                             android:text="@{profileUsage}"
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="13sp" />
-                    </LinearLayout>
+                    </com.github.kr328.clash.design.view.DashboardFields>
 
                     <com.github.kr328.clash.design.view.WavyUsageView
                         android:layout_width="match_parent"

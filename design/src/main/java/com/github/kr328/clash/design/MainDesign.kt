@@ -32,6 +32,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         PatchModeGlobal,
         PatchModeDirect,
         OpenProfiles,
+        SwitchProfile,
         OpenProxy,
         RefreshProfile,
         CheckExitIp,
@@ -76,6 +77,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     fun setWidget(widget: DashboardWidget, value: String?, hint: String?) =
         widgets.set(widget, value, hint)
+
+    fun setProfileAlternatives(available: Boolean) {
+        binding.canSwitchProfile = available
+    }
 
     val pendingPowerTarget: Boolean? get() = status.pendingTarget
 
@@ -273,6 +278,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             binding.modeRule = mode == TunnelState.Mode.Rule
             binding.modeGlobal = mode == TunnelState.Mode.Global
             binding.modeDirect = mode == TunnelState.Mode.Direct
+            binding.segmentRule.isSelected = mode == TunnelState.Mode.Rule
+            binding.segmentGlobal.isSelected = mode == TunnelState.Mode.Global
+            binding.segmentDirect.isSelected = mode == TunnelState.Mode.Direct
 
             if (lastMode != null && lastMode != mode) {
                 val selected = when (mode) {

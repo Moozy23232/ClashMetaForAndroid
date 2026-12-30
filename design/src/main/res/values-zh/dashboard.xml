@@ -26,4 +26,5 @@
     <string name="widget_local_hint">无线或有线网络 · 点按刷新</string>
     <string name="widget_session">本次服务会话</string>
     <string name="widget_metrics_refresh">点按刷新</string>
+    <string name="widget_switch_profile">切换配置</string>
 </resources>
