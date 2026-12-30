@@ -80,9 +80,7 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
         }
     }
 
-    suspend fun snapshot(full: Boolean): LogcatCache.Snapshot? {
-        return cache.snapshot(full)
-    }
+    suspend fun snapshot(after: Long) = cache.snapshot(after)
 
     private fun startObserver(binder: IBinder) {
         if (!binder.isBinderAlive)
