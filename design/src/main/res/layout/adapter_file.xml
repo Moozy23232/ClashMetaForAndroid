@@ -1,113 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android">
-    <data>
-        <variable
-            name="file"
-            type="com.github.kr328.clash.design.model.File" />
-        <variable
-            name="currentTime"
-            type="com.github.kr328.clash.design.ui.ObservableCurrentTime" />
-        <variable
-            name="open"
-            type="android.view.View.OnClickListener" />
-        <variable
-            name="more"
-            type="android.view.View.OnClickListener" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_view"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="16dp"
+    android:layout_marginTop="4dp"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/bg_widget_card"
+    android:clickable="true"
+    android:clipToOutline="true"
+    android:focusable="true"
+    android:foreground="@drawable/bg_dash_tools_ripple"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="8dp"
+    android:stateListAnimator="@animator/dash_press_scale">
 
-        <import type="com.github.kr328.clash.design.util.I18nKt" />
-        <import type="com.github.kr328.clash.design.util.IntervalKt" />
-        <import type="android.view.View" />
-    </data>
+    <ImageView
+        android:id="@+id/icon_view"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginEnd="10dp"
+        android:importantForAccessibility="no"
+        android:tint="?attr/dashTextSecondary" />
 
-    <RelativeLayout
-        android:id="@+id/root_view"
-        android:layout_width="match_parent"
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_dash_inner_row"
-        android:stateListAnimator="@animator/dash_press_scale"
-        android:clickable="true"
-        android:focusable="true"
-        android:minHeight="@dimen/item_min_height"
-        android:nextFocusRight="@id/menu_view"
-        android:onClick="@{open}"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp">
-
-        <View
-            android:id="@+id/icon_view"
-            android:layout_width="@dimen/item_tailing_component_size"
-            android:layout_height="@dimen/item_tailing_component_size"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="@dimen/item_header_margin"
-            android:layout_marginEnd="@dimen/item_header_margin"
-            android:background="@{file.directory ? @drawable/ic_outline_folder : @drawable/ic_outline_article}"
-            android:backgroundTint="?attr/colorControlNormal"
-            android:gravity="center" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_toStartOf="@id/elapsed_view"
-            android:layout_toEndOf="@id/icon_view"
-            android:orientation="vertical"
-            android:paddingTop="@dimen/item_padding_vertical"
-            android:paddingBottom="@dimen/item_padding_vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@{file.name}"
-                android:textAppearance="@style/DashRowTitle" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/item_text_margin"
-                android:text="@{file.directory ? null : I18nKt.toBytesString(file.size)}"
-                android:textAppearance="@style/DashRowSummary"
-                android:visibility="@{file.directory ? View.GONE : View.VISIBLE}" />
-        </LinearLayout>
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingTop="12dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="12dp">
 
         <TextView
-            android:id="@+id/elapsed_view"
-            android:layout_width="wrap_content"
+            android:id="@+id/title_view"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_marginEnd="@dimen/item_midden_margin"
-            android:layout_toStartOf="@id/menu_view"
-            android:text="@{file.directory ? null : IntervalKt.elapsedIntervalString(currentTime.value - file.lastModified, context)}"
-            android:textAppearance="@style/DashRowCaption"
-            android:visibility="@{file.directory ? View.GONE : View.VISIBLE}" />
+            android:breakStrategy="balanced"
+            android:hyphenationFrequency="none"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/DashRowTitle" />
 
-        <View
-            android:layout_width="@dimen/divider_size"
+        <TextView
+            android:id="@+id/summary_view"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_toStartOf="@id/menu_view"
-            android:background="?attr/dashCardStroke"
-            android:minHeight="@{@dimen/item_tailing_component_size * 1.5f}" />
+            android:layout_marginTop="4dp"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/DashRowSummary"
+            android:textColor="?attr/dashTextSecondary" />
+    </LinearLayout>
 
-        <FrameLayout
-            android:id="@+id/menu_view"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:background="@drawable/bg_dash_tools_ripple"
-            android:stateListAnimator="@animator/dash_press_button"
-            android:clickable="true"
-            android:focusable="true"
-            android:nextFocusLeft="@id/root_view"
-            android:onClick="@{more}">
-
-            <View
-                android:layout_width="@dimen/item_tailing_component_size"
-                android:layout_height="@dimen/item_tailing_component_size"
-                android:layout_margin="@dimen/item_tailing_margin"
-                android:background="@drawable/ic_baseline_more_vert" />
-        </FrameLayout>
-    </RelativeLayout>
-</layout>
+    <ImageButton
+        android:id="@+id/menu_view"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_dash_ripple_rounded"
+        android:contentDescription="@string/more"
+        android:padding="13dp"
+        android:src="@drawable/ic_baseline_more_vert"
+        android:stateListAnimator="@animator/dash_press_button"
+        android:tint="?attr/dashTextSecondary" />
+</LinearLayout>

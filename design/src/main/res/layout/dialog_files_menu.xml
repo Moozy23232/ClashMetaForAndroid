@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<layout xmlns:android="http://schemas.android.com/apk/res/android">
     <data>
         <variable
             name="master"
@@ -25,41 +24,34 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+        <TextView
+            style="@style/ProfileMenuItem"
             android:onClick="@{() -> master.requestImport(self, file)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
             android:visibility="@{!file.isDirectory &amp;&amp; (!currentInBase || configurationEditable) ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_baseline_get_app"
-            app:text="@string/import_" />
+            android:drawableStart="@drawable/ic_baseline_get_app"
+            android:text="@string/import_" />
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+        <TextView
+            style="@style/ProfileMenuItem"
             android:onClick="@{() -> master.requestExport(self, file)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
             android:visibility="@{!file.isDirectory &amp;&amp; file.size > 0 ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_baseline_publish"
-            app:text="@string/export" />
+            android:drawableStart="@drawable/ic_baseline_publish"
+            android:text="@string/export" />
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+        <TextView
+            style="@style/ProfileMenuItem"
             android:onClick="@{() -> master.requestRename(self, file)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
             android:visibility="@{!currentInBase ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_baseline_edit"
-            app:text="@string/rename" />
+            android:drawableStart="@drawable/ic_baseline_edit"
+            android:text="@string/rename" />
 
-        <com.github.kr328.clash.design.view.LargeActionLabel
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+        <TextView
+            style="@style/ProfileMenuItem"
             android:onClick="@{() -> master.requestDelete(self, file)}"
-            android:padding="@dimen/bottom_sheet_menu_items_padding"
-            android:theme="@style/ThemeOverlay.ControlColorError"
+            android:theme="@style/ProfileMenuDanger"
+            android:textColor="?attr/dashDelayBad"
             android:visibility="@{!currentInBase ? View.VISIBLE : View.GONE}"
-            app:icon="@drawable/ic_outline_delete"
-            app:text="@string/delete" />
+            android:drawableStart="@drawable/ic_outline_delete"
+            android:text="@string/delete" />
     </LinearLayout>
 </layout>

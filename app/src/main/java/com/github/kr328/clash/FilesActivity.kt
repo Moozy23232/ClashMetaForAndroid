@@ -2,13 +2,9 @@
 
 package com.github.kr328.clash
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import com.github.kr328.clash.common.util.grantPermissions
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.common.util.uuid
@@ -24,6 +20,14 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 
 class FilesActivity : BaseActivity<FilesDesign>() {
+    private var listingDue = true
+
+    override fun onStart() {
+        // An editor may have changed the document while the browser was away.
+        listingDue = true
+        super.onStart()
+    }
+
     override suspend fun main() {
         val uuid = intent.uuid ?: return finish()
         val profile = withProfile { queryByUUID(uuid) } ?: return finish()
@@ -43,12 +47,7 @@ class FilesActivity : BaseActivity<FilesDesign>() {
         while (isActive) {
             select<Unit> {
                 events.onReceive {
-                    when (it) {
-                        Event.ActivityStart, Event.ActivityStop -> {
-                            design.fetch(client, stack, root)
-                        }
-                        else -> Unit
-                    }
+                    if (it == Event.ActivityStart && listingDue) design.fetch(client, stack, root)
                 }
                 design.requests.onReceive {
                     try {
@@ -127,6 +126,9 @@ class FilesActivity : BaseActivity<FilesDesign>() {
     }
 
     private suspend fun FilesDesign.fetch(client: FilesClient, stack: Stack<String>, root: String) {
+        if (!activityStarted || isFinishing) return
+        // A result callback can already have refreshed this start before its event is consumed.
+        listingDue = false
         val documentId = stack.lastOrNull() ?: root
         val files = if (stack.empty()) {
             val list = client.list(documentId)
@@ -137,6 +139,6 @@ class FilesActivity : BaseActivity<FilesDesign>() {
             client.list(documentId)
         }
 
-        swapFiles(files, stack.empty())
+        if (activityStarted && !isFinishing && !listingDue) swapFiles(files, stack.empty())
     }
 }
