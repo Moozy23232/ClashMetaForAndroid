@@ -24,7 +24,7 @@ class ProvidersDesign(
         get() = binding.root
 
     private val adapter = ProviderAdapter(context, providers) { index, provider ->
-        requests.trySend(Request.Update(index, provider))
+        requests.trySend(Request.Update(index, provider)).isSuccess
     }
 
     fun updateElapsed() {
@@ -52,12 +52,5 @@ class ProvidersDesign(
         binding.mainList.recyclerList.applyLinearAdapter(context, adapter)
     }
 
-    fun requestUpdateAll() {
-        adapter.states.filter { !it.updating }.forEachIndexed { index, state ->
-            state.updating = true
-            if (state.provider.vehicleType != Provider.VehicleType.Inline) {
-                requests.trySend(Request.Update(index, state.provider))
-            }
-        }
-    }
+    fun requestUpdateAll() = adapter.requestUpdateAll()
 }
