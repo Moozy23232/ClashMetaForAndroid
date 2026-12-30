@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -38,19 +39,35 @@ internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this)
 
 /** Apply column insets before RecyclerView measures any rows, including on the first frame. */
 class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
+    internal val surfacePress = DashboardSurfacePress(this)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        surfacePress.observe(event)
+        return super.dispatchTouchEvent(event)
+    }
+
     internal var header: View? = null
     internal var sway: DashboardSway? = null
     internal var pageSelected = true
         set(value) {
             field = value
             findViewById<StatusCardLayout>(R.id.status_card)?.motion?.sync()
-            if (!value) findViewById<DashboardModeGroup>(R.id.outbound_modes)?.settle()
+            if (!value) {
+                surfacePress.reset()
+                findViewById<DashboardModeGroup>(R.id.outbound_modes)?.settle()
+            }
             sway?.sync()
         }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) surfacePress.reset()
         sway?.sync()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow && !isShown) surfacePress.reset()
     }
 
     override fun onAttachedToWindow() {
@@ -59,6 +76,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
     }
 
     override fun onDetachedFromWindow() {
+        surfacePress.reset()
         sway?.detach()
         super.onDetachedFromWindow()
     }
@@ -208,6 +226,7 @@ internal class DashboardBoard(
     }
 
     private fun render() {
+        list.surfacePress.reset()
         sway.edit(editing)
         available = if (editing) DashboardWidget.entries.filterNot(draft.cards::contains) else emptyList()
         edit.setImageResource(if (editing) R.drawable.ic_dash_check else R.drawable.ic_baseline_edit)
@@ -220,7 +239,20 @@ internal class DashboardBoard(
 
     // A vertical RecyclerView first measures rows with an unbounded height.
     // Size the edit shield after the content, even when it's the only MATCH_PARENT child.
-    private class CardFrame(context: Context) : FrameLayout(context) {
+    private inner class CardFrame(context: Context) : FrameLayout(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val handled = super.dispatchTouchEvent(event)
+            // A real button (including the outbound elastic group) already has its own
+            // feedback. Only observe a down that nobody inside the card consumed.
+            if (!handled && !editing && event.actionMasked == MotionEvent.ACTION_DOWN && childCount == 1) {
+                val card = getChildAt(0)
+                if (card.isEnabled && card.isShown && event.x >= card.left && event.x < card.right &&
+                    event.y >= card.top && event.y < card.bottom
+                ) list.surfacePress.begin(card, event)
+            }
+            return handled
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             for (i in 0 until childCount) {
@@ -253,14 +285,17 @@ internal class DashboardBoard(
             Row(CardFrame(context))
 
         override fun onViewDetachedFromWindow(holder: Row) {
+            list.surfacePress.unbind(holder.box)
             (holder.itemView as SwayRow).resetPose()
         }
 
         override fun onViewRecycled(holder: Row) {
+            list.surfacePress.unbind(holder.box)
             (holder.itemView as SwayRow).held = false
         }
 
         override fun onBindViewHolder(holder: Row, position: Int) = with(holder.box) {
+            list.surfacePress.unbind(this)
             (holder.itemView as SwayRow).seed = if (editing && position < draft.cards.size)
                 draft.cards[position].ordinal else -1
             removeAllViews()

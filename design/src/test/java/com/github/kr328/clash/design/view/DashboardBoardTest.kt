@@ -395,6 +395,11 @@ class DashboardBoardTest {
             repeat(32) { idle(16) }
             val before = shot()
             val plain = before.getPixel(cx, edge)
+            val surface = card.context.resolveThemedColor(R.attr.dashCard)
+            val halo = before.getPixel(cx, cy - (button.width * 0.46f).toInt() - 5)
+            val contrast = if (dark) android.graphics.Color.red(halo) - android.graphics.Color.red(surface)
+                else android.graphics.Color.green(surface) - android.graphics.Color.green(halo)
+            assertTrue("halo difference $contrast", contrast in (if (dark) 27..42 else 17..28))
             val accent = card.context.resolveThemedColor(R.attr.dashAccent)
             button.performClick()
             assertEquals(true, status.pendingTarget)
@@ -763,6 +768,134 @@ class DashboardBoardTest {
         assertFalse(group.ticking)
         assertTrue(rule.isSelected)
         assertEquals(0, sent)
+    }
+
+    private var downTime = 0L
+    private fun surfaceTouch(target: View, action: Int, dy: Float = 0f, title: Boolean = true) {
+        val bounds = android.graphics.Rect()
+        target.getDrawingRect(bounds)
+        list.offsetDescendantRectToMyCoords(target, bounds)
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) downTime = now
+        val touch = MotionEvent.obtain(downTime, now, action,
+            if (title) bounds.left + 37f else bounds.exactCenterX(),
+            (if (title) bounds.top + 24f else bounds.exactCenterY()) + dy, 0)
+        try { list.dispatchTouchEvent(touch) } finally { touch.recycle() }
+    }
+
+    @Test fun passiveSurfacesReboundWithoutClickActionsOrMovingTheNextRow() {
+        saved = DashboardLayout(cards = listOf(DashboardWidget.Status, DashboardWidget.Speed,
+            DashboardWidget.Outbound)).encode()
+        for (rtl in listOf(false, true)) {
+            setup(390, rtl = rtl, dark = !rtl)
+            for (id in listOf(R.id.status_card, R.id.speed_card, R.id.mode_card)) {
+                val card = child(id)
+                assertFalse(card.isClickable)
+                assertFalse(card.hasOnClickListeners())
+                val frame = card.parent as View
+                val anchor = list.getChildAt(1).top
+                val height = card.height
+                val original = card.importantForAccessibility
+                surfaceTouch(card, MotionEvent.ACTION_DOWN)
+                repeat(12) { idle(16) }
+                assertEquals("title $id", 0.975f, card.scaleX, 0.002f)
+                assertEquals(card.scaleX, card.scaleY, 0f)
+                assertEquals(1f, frame.scaleX, 0f)
+                assertEquals(height, card.height)
+                assertEquals(anchor, list.getChildAt(1).top)
+                surfaceTouch(card, MotionEvent.ACTION_UP)
+                repeat(22) { idle(16) }
+                assertEquals(1f, card.scaleX, 0f)
+                // A quick tap in the empty margin still gets the full spring.
+                repeat(3) {
+                    surfaceTouch(card, MotionEvent.ACTION_DOWN, -12f)
+                    surfaceTouch(card, MotionEvent.ACTION_UP, -12f)
+                    idle(16)
+                }
+                var min = 1f
+                repeat(28) { idle(16); min = minOf(min, card.scaleX) }
+                assertTrue(min < 0.99f)
+                assertEquals(1f, card.scaleX, 0f)
+                assertEquals(original, card.importantForAccessibility)
+                assertFalse(card.isClickable)
+                assertFalse(frame.isClickable)
+            }
+            assertEquals(0, power)
+        }
+    }
+
+    @Test fun passivePressYieldsToInnerControlsScrollCancellationAndEditor() {
+        val cards = DashboardWidget.entries.toMutableList()
+        cards.remove(DashboardWidget.Outbound)
+        cards.add(1, DashboardWidget.Outbound)
+        saved = DashboardLayout(cards = cards).encode()
+        setup(360)
+        val card = child(R.id.status_card)
+        val mode = child(R.id.mode_card)
+        val button = child(R.id.power_button)
+        val global = child(R.id.segment_global)
+        var clicks = 0
+        global.setOnClickListener { clicks++ }
+        for ((target, parent) in listOf(button to card, global to mode)) {
+            surfaceTouch(target, MotionEvent.ACTION_DOWN, title = false)
+            repeat(9) { idle(16) }
+            assertEquals(1f, parent.scaleX, 0f)
+            surfaceTouch(target, MotionEvent.ACTION_UP, title = false)
+            idle()
+        }
+        assertEquals(1, clicks)
+        assertEquals(1, power)
+        fun hold() {
+            surfaceTouch(card, MotionEvent.ACTION_DOWN)
+            repeat(10) { idle(16) }
+            assertTrue(card.scaleX < 0.99f)
+        }
+        hold()
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        assertEquals(1f, card.scaleX, 0f)
+        hold()
+        (list as DashboardList).pageSelected = false
+        assertEquals(1f, card.scaleX, 0f)
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        (list as DashboardList).pageSelected = true
+        hold()
+        tap(R.id.widget_edit)
+        assertEquals(1f, card.scaleX, 0f)
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        tap(R.id.widget_cancel)
+        hold()
+        surfaceTouch(card, MotionEvent.ACTION_MOVE, -24f)
+        assertEquals(1f, card.scaleX, 0f)
+        surfaceTouch(card, MotionEvent.ACTION_MOVE, -130f)
+        list.stopScroll()
+        assertTrue(list.computeVerticalScrollOffset() > 0)
+        list.scrollToPosition(0)
+        idle()
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        hold()
+        list.scrollToPosition(cards.lastIndex)
+        idle()
+        assertEquals(1f, card.scaleX, 0f)
+        assertEquals(1, power)
+        assertEquals(1, clicks)
+    }
+
+    @Test fun passiveSurfacesRespectDisabledSystemAnimations() {
+        setup(320, 2f)
+        val resolver = activity.contentResolver
+        val key = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        val previous = android.provider.Settings.Global.getFloat(resolver, key, 1f)
+        val card = child(R.id.status_card)
+        try {
+            android.provider.Settings.Global.putFloat(resolver, key, 0f)
+            surfaceTouch(card, MotionEvent.ACTION_DOWN)
+            repeat(10) { idle(16) }
+            assertEquals(1f, card.scaleX, 0f)
+            surfaceTouch(card, MotionEvent.ACTION_UP)
+            assertFalse(card.isClickable)
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, key, previous)
+        }
     }
 
     @Test fun pressReboundsAndKeepsTheOriginalLayout() {
