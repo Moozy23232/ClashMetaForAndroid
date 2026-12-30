@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.ShellDesign
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -225,9 +226,10 @@ class DashboardControlsTest {
             val shell = LayoutInflater.from(ctx).inflate(R.layout.design_shell, null)
             val nav = shell.child(R.id.bottom_nav)
             (nav.parent as? ViewGroup)?.removeView(nav)
-            val height = 72 + ((scale - 1) * 16).toInt()
+            val height = ShellDesign.navHeight(ctx)
+            val width = 320 - 2 * ctx.resources.getDimensionPixelSize(R.dimen.dash_bottom_nav_side)
             val host = FrameLayout(ctx)
-            host.addView(nav, FrameLayout.LayoutParams(288, height))
+            host.addView(nav, FrameLayout.LayoutParams(width, height))
             activity.setContentView(host)
             val row = nav.child(R.id.nav_row)
             row.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -252,7 +254,7 @@ class DashboardControlsTest {
             }
             slider.selected(0)
             shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
-            nav.place(288, height)
+            nav.place(width, height)
             fun send(index: Int, action: Int, dx: Float = 0f, dy: Float = 0f) {
                 val v = items[index]
                 val event = MotionEvent.obtain(0L, SystemClock.uptimeMillis(), action,
@@ -289,7 +291,7 @@ class DashboardControlsTest {
             assertTrue(abs(marker.translationX - items[0].left - pitch * 0.38f) < 2)
             assertEquals(0, ticks.size)
             row.requestLayout()
-            nav.place(288, height)
+            nav.place(width, height)
             for (step in listOf(0.62f, 0.9f, 1f, 1.2f, 1.7f, 2.9f, 8f, 8f)) {
                 send(0, MotionEvent.ACTION_MOVE, pitch * step)
                 assertTrue(marker.translationX >= 0 && marker.translationX + marker.width <= row.width)

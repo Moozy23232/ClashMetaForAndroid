@@ -627,6 +627,144 @@ class DashboardBoardTest {
         assertFalse(button.rotating || flag.spinning)
     }
 
+    @Test fun outboundGrowsAboveTheAdjacentCellsAndSpringsBackWithoutMovingItsHitArea() {
+        for ((size, font, rtl) in listOf(Triple(390, 1f, false), Triple(320, 2f, true),
+            Triple(720, 1.3f, false))) {
+            saved = DashboardLayout(cards = listOf(DashboardWidget.Status, DashboardWidget.Outbound)).encode()
+            setup(size, scale = font, rtl = rtl, dark = !rtl)
+            val group = child(R.id.outbound_modes) as DashboardModeGroup
+            val card = child(R.id.mode_card)
+            val middle = child(R.id.segment_global)
+            val accent = card.context.resolveThemedColor(R.attr.dashAccent)
+            var clicks = 0
+            middle.setOnClickListener { clicks++ }
+            group.showMode(middle.id)
+            val bounds = listOf(middle.left, middle.right, middle.top, middle.bottom)
+            val cx = middle.left + middle.width / 2f
+            val cy = middle.top + middle.height / 2f
+            var down = 0L
+            fun event(action: Int, x: Float = 0f, y: Float = 0f) {
+                val now = SystemClock.uptimeMillis()
+                if (action == MotionEvent.ACTION_DOWN) down = now
+                val touch = MotionEvent.obtain(down, now, action, cx + x, cy + y, 0)
+                group.dispatchTouchEvent(touch)
+                touch.recycle()
+            }
+            fun measureFill(): IntRange {
+                assertEquals(bounds, listOf(middle.left, middle.right, middle.top, middle.bottom))
+                assertTrue(middle.matrix.isIdentity)
+                val image = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+                card.draw(Canvas(image))
+                val y = group.top + cy.toInt()
+                val left = (0 until card.width).first { image.getPixel(it, y) == accent }
+                val right = (card.width - 1 downTo 0).first { image.getPixel(it, y) == accent }
+                image.recycle()
+                return left..right
+            }
+            val original = measureFill()
+            event(MotionEvent.ACTION_DOWN)
+            repeat(14) { idle(16) }
+            val lifted = measureFill()
+            assertTrue(lifted.first <= original.first - 6 && lifted.last >= original.last + 6)
+            event(MotionEvent.ACTION_MOVE, 70f, -4f)
+            repeat(9) { idle(16) }
+            val pulled = measureFill()
+            assertTrue(pulled.last > lifted.last + 4)
+            assertTrue(pulled.last - original.last <= minOf(middle.width, middle.height) * 7f / 32 * 1.4f + 10)
+            event(MotionEvent.ACTION_MOVE, -70f, 4f)
+            repeat(9) { idle(16) }
+            assertTrue(measureFill().first < lifted.first - 4)
+            event(MotionEvent.ACTION_UP, -70f, 4f)
+            repeat(65) { idle(16) }
+            assertEquals(original, measureFill())
+            assertFalse(group.ticking)
+            assertEquals(0, clicks)
+            event(MotionEvent.ACTION_DOWN)
+            event(MotionEvent.ACTION_UP)
+            var maximum = 0
+            repeat(19) {
+                idle(16)
+                val range = measureFill()
+                maximum = maxOf(maximum, range.last - range.first)
+            }
+            assertEquals(1, clicks)
+            assertTrue(maximum >= original.last - original.first + 13)
+            repeat(60) { idle(16) }
+            assertEquals(original, measureFill())
+            assertFalse(group.ticking)
+            event(MotionEvent.ACTION_DOWN)
+            repeat(6) { idle(16) }
+            event(MotionEvent.ACTION_CANCEL)
+            repeat(65) { idle(16) }
+            assertFalse(group.ticking)
+            assertEquals(1, clicks)
+            assertEquals(original, measureFill())
+            event(MotionEvent.ACTION_DOWN)
+            (list as DashboardList).pageSelected = false
+            event(MotionEvent.ACTION_UP)
+            idle()
+            assertEquals(1, clicks)
+            assertFalse(group.ticking)
+            assertEquals(original, measureFill())
+            (list as DashboardList).pageSelected = true
+            val resolver = group.context.contentResolver
+            val key = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+            val previous = android.provider.Settings.Global.getFloat(resolver, key, 1f)
+            try {
+                android.provider.Settings.Global.putFloat(resolver, key, 0f)
+                event(MotionEvent.ACTION_DOWN)
+                idle(160)
+                assertEquals(original, measureFill())
+                event(MotionEvent.ACTION_UP)
+                idle()
+                assertEquals(2, clicks)
+                assertFalse(group.ticking)
+                group.showMode(R.id.segment_direct)
+                assertTrue(child(R.id.segment_direct).isSelected)
+                assertFalse(group.ticking)
+            } finally {
+                android.provider.Settings.Global.putFloat(resolver, key, previous)
+            }
+        }
+    }
+
+    @Test fun outboundLetsVerticalScrollingCancelTheModeRequest() {
+        val cards = DashboardWidget.entries.toMutableList()
+        cards.remove(DashboardWidget.Outbound)
+        cards.add(1, DashboardWidget.Outbound)
+        saved = DashboardLayout(cards = cards).encode()
+        setup(340, scale = 1.4f)
+        val group = child(R.id.outbound_modes) as DashboardModeGroup
+        val middle = child(R.id.segment_global)
+        val rule = child(R.id.segment_rule)
+        var sent = 0
+        middle.setOnClickListener { sent++ }
+        group.showMode(rule.id)
+        val point = android.graphics.Rect()
+        middle.getDrawingRect(point)
+        list.offsetDescendantRectToMyCoords(middle, point)
+        val down = SystemClock.uptimeMillis()
+        fun event(action: Int, dy: Float) {
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                point.exactCenterX(), point.exactCenterY() + dy, 0)
+            list.dispatchTouchEvent(e)
+            e.recycle()
+            idle(16)
+        }
+        assertTrue(list.canScrollVertically(1))
+        val previous = list.computeVerticalScrollOffset()
+        event(MotionEvent.ACTION_DOWN, 0f)
+        assertTrue(group.ticking)
+        for (i in 1..10) event(MotionEvent.ACTION_MOVE, i * -16f)
+        event(MotionEvent.ACTION_UP, -160f)
+        list.stopScroll()
+        repeat(65) { idle(16) }
+        assertTrue(list.computeVerticalScrollOffset() > previous)
+        assertFalse(group.ticking)
+        assertTrue(rule.isSelected)
+        assertEquals(0, sent)
+    }
+
     @Test fun pressReboundsAndKeepsTheOriginalLayout() {
         setup(390)
         val card = child(R.id.profile_card)

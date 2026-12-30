@@ -9,15 +9,6 @@
             name="forwarded"
             type="String" />
         <variable
-            name="modeRule"
-            type="boolean" />
-        <variable
-            name="modeGlobal"
-            type="boolean" />
-        <variable
-            name="modeDirect"
-            type="boolean" />
-        <variable
             name="profileName"
             type="String" />
         <variable
@@ -38,9 +29,6 @@
         <variable
             name="downloadTotal"
             type="String" />
-        <variable
-            name="colorDashTextSecondary"
-            type="int" />
         <variable
             name="profileUpdated"
             type="String" />
@@ -344,6 +332,8 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_dashboard_surface"
                     android:clipToOutline="true"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:paddingStart="@dimen/widget_inner_x"
                     android:paddingTop="@dimen/widget_inner_y"
@@ -371,7 +361,8 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <LinearLayout
+                    <com.github.kr328.clash.design.view.DashboardModeGroup
+                        android:id="@+id/outbound_modes"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
@@ -385,26 +376,24 @@
                             android:paddingBottom="6dp"
                             android:layout_marginEnd="2dp"
                             android:layout_weight="1"
-                            android:background="@{modeRule ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_segment_first}"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
                             android:id="@+id/segment_rule"
                             android:onClick="@{() -> self.requestMode(Mode.Rule)}"
-                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:background="@{modeRule ? @drawable/ic_dash_mode_rule_selected : @drawable/ic_dash_mode_rule}" />
+                                android:background="@drawable/ic_dash_mode_rule" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="@string/rule"
-                                android:textColor="@{modeRule ? @color/dash_on_accent : colorDashTextSecondary}"
+                                android:textColor="?attr/dashTextSecondary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -418,26 +407,24 @@
                             android:layout_marginStart="2dp"
                             android:layout_marginEnd="2dp"
                             android:layout_weight="1"
-                            android:background="@{modeGlobal ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_segment_middle}"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
                             android:id="@+id/segment_global"
                             android:onClick="@{() -> self.requestMode(Mode.Global)}"
-                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:background="@{modeGlobal ? @drawable/ic_dash_mode_global_selected : @drawable/ic_dash_mode_global}" />
+                                android:background="@drawable/ic_dash_mode_global" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="@string/dash_mode_global"
-                                android:textColor="@{modeGlobal ? @color/dash_on_accent : colorDashTextSecondary}"
+                                android:textColor="?attr/dashTextSecondary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -450,30 +437,28 @@
                             android:paddingBottom="6dp"
                             android:layout_marginStart="2dp"
                             android:layout_weight="1"
-                            android:background="@{modeDirect ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_segment_last}"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
                             android:id="@+id/segment_direct"
                             android:onClick="@{() -> self.requestMode(Mode.Direct)}"
-                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:background="@{modeDirect ? @drawable/ic_dash_mode_direct_selected : @drawable/ic_dash_mode_direct}" />
+                                android:background="@drawable/ic_dash_mode_direct" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="@string/dash_mode_direct"
-                                android:textColor="@{modeDirect ? @color/dash_on_accent : colorDashTextSecondary}"
+                                android:textColor="?attr/dashTextSecondary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-                    </LinearLayout>
+                    </com.github.kr328.clash.design.view.DashboardModeGroup>
                 </LinearLayout>
 
                 <!-- Profile card (FlClash style, real subscription data) -->
