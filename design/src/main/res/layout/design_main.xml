@@ -122,6 +122,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_dash_card"
+                    android:clipChildren="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="16dp">
@@ -211,24 +212,33 @@
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="8dp"
+                        android:clipChildren="false"
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
+                        <!-- 96dp touch/clip box around the 88dp visual circle:
+                             the settle pulse scales past 1.0, and without the
+                             4dp breathing room the parent clipped the circle
+                             into flat edges on all four sides. MainDesign
+                             also sets a circular outline + clipToOutline so
+                             the ripple is strictly round. -->
                         <FrameLayout
                             android:id="@+id/power_button"
-                            android:layout_width="88dp"
-                            android:layout_height="88dp"
+                            android:layout_width="96dp"
+                            android:layout_height="96dp"
                             android:stateListAnimator="@animator/dash_press_scale"
                             android:clickable="true"
                             android:contentDescription="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
+                            android:elevation="0dp"
                             android:focusable="false"
                             android:foreground="@drawable/bg_dash_ripple_circle"
                             android:onClick="@{() -> self.request(Request.ToggleStatus)}">
 
                             <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
+                                android:layout_width="88dp"
+                                android:layout_height="88dp"
+                                android:layout_gravity="center"
                                 android:background="@{clashRunning ? @drawable/bg_dash_power_on : @drawable/bg_dash_power_off}" />
 
                             <View
@@ -247,7 +257,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="4dp"
                             android:text="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="12sp" />

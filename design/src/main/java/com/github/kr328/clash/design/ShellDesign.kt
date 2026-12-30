@@ -13,6 +13,8 @@ import com.github.kr328.clash.design.databinding.DesignShellBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -33,6 +35,10 @@ class ShellDesign(context: Context) : Design<Int>(context) {
 
     val currentTab: Int
         get() = binding.shellPages.currentItem
+
+    // Page whose onPageSelected must be swallowed: the invisible
+    // non-animated jump to the target's neighbour during a far tab switch.
+    private var suppressedPage = NO_SUPPRESSED_PAGE
 
     private val pageContainers = List(TAB_COUNT) {
         FrameLayout(context).apply {
@@ -81,6 +87,10 @@ class ShellDesign(context: Context) : Design<Int>(context) {
             offscreenPageLimit = TAB_COUNT - 1
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
+                    if (position == suppressedPage) {
+                        suppressedPage = NO_SUPPRESSED_PAGE
+                        return
+                    }
                     updateNavSelection(position)
                     tabChanges.trySend(position)
                 }
@@ -109,8 +119,29 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     // data-binding generated Java, which cannot see Kotlin defaults.
     @JvmOverloads
     fun selectTab(index: Int, animate: Boolean = true) {
-        if (index == binding.shellPages.currentItem) return
-        binding.shellPages.setCurrentItem(index, animate)
+        val pages = binding.shellPages
+        val current = pages.currentItem
+        if (index == current) return
+
+        val distance = index - current
+        if (!animate || abs(distance) <= 1) {
+            suppressedPage = NO_SUPPRESSED_PAGE
+            pages.setCurrentItem(index, animate)
+            return
+        }
+
+        // FlClash-style far switch: jump invisibly to the page next to the
+        // target, then slide a single page into it, instead of scrolling
+        // through every page in between. Direction follows the target's
+        // relative position. The neighbour's onPageSelected is swallowed
+        // so nav state and tabChanges only ever see the target; selecting
+        // the target up-front also keeps rapid re-taps consistent, since
+        // ViewPager2.currentItem already reports the destination.
+        val neighbour = index - distance.sign
+        suppressedPage = neighbour
+        pages.setCurrentItem(neighbour, false)
+        updateNavSelection(index)
+        pages.setCurrentItem(index, true)
     }
 
     private fun updateNavSelection(selected: Int) {
@@ -173,5 +204,6 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         const val TAB_PROFILES = 2
         const val TAB_TOOLS = 3
         const val TAB_COUNT = 4
+        private const val NO_SUPPRESSED_PAGE = -1
     }
 }

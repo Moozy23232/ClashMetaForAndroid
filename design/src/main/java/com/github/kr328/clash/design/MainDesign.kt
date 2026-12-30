@@ -1,7 +1,9 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
+import android.graphics.Outline
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.TunnelState
@@ -58,8 +60,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 binding.powerButton.scaleX = 1f
                 binding.powerButton.scaleY = 1f
                 binding.powerButton.animate()
-                    .scaleX(1.07f)
-                    .scaleY(1.07f)
+                    .scaleX(1.05f)
+                    .scaleY(1.05f)
                     .setDuration(140)
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
@@ -172,6 +174,31 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     init {
         binding.self = this
+
+        // Strictly circular power button: clip content and the foreground
+        // ripple to the 88dp visual circle inside the 96dp touch box
+        // (4dp inset), with no elevation shadow. Without this the scaled
+        // pulse was clipped by the parent into flat edges.
+        binding.powerButton.apply {
+            elevation = 0f
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val inset = (4f * view.resources.displayMetrics.density).toInt()
+                    if (view.width <= inset * 2 || view.height <= inset * 2) {
+                        outline.setEmpty()
+                        return
+                    }
+                    outline.setOval(
+                        inset,
+                        inset,
+                        view.width - inset,
+                        view.height - inset
+                    )
+                }
+            }
+            clipToOutline = true
+            post { invalidateOutline() }
+        }
 
         binding.colorDashTextSecondary =
             context.resolveThemedColor(R.attr.dashTextSecondary)
