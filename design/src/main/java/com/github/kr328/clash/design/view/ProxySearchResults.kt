@@ -16,6 +16,7 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.GroupedProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyMatches
+import com.github.kr328.clash.design.adapter.SlidingPageAdapter
 import com.github.kr328.clash.design.component.ProxyPageFactory
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.model.ProxyQuery
@@ -223,8 +224,9 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
         shown.indices.forEach(content::groupLoaded)
     }
 
-    private inner class Pages : RecyclerView.Adapter<ProxyPageFactory.Holder>() {
+    private inner class Pages : SlidingPageAdapter<ProxyPageFactory.Holder>() {
         private val factory = ProxyPageFactory(config)
+        private var queryVersion = 0
         private val adapters = shown.indices.map { index ->
             ProxyAdapter(config, { deliver(index, it, select) }, { deliver(index, it, test) })
         }
@@ -235,9 +237,12 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
             recyclerView.itemAnimator = null
         }
 
-        override fun onBindViewHolder(holder: ProxyPageFactory.Holder, position: Int) {
-            holder.recyclerView.adapter = adapters[position]
-            holder.recyclerView.scrollToPosition(0)
+        override fun bindPage(holder: ProxyPageFactory.Holder, position: Int) {
+            val list = holder.recyclerView
+            if (list.adapter === adapters[position] && list.tag == queryVersion) return
+            list.tag = queryVersion
+            list.adapter = adapters[position]
+            list.scrollToPosition(0)
         }
 
         fun submit(reset: Boolean) {
@@ -247,7 +252,10 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
                 adapter.selectable = row.selectable
                 adapter.notifyDataSetChanged()
             }
-            if (reset) notifyDataSetChanged()
+            if (reset) {
+                queryVersion++
+                notifyDataSetChanged()
+            }
         }
 
         fun locate(): Boolean {
