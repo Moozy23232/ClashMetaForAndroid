@@ -6,6 +6,13 @@ import androidx.core.view.WindowInsetsCompat
 import com.github.kr328.clash.design.ui.Insets
 
 fun View.setOnInsertsChangedListener(adaptLandscape: Boolean = true, listener: (Insets) -> Unit) {
+    setOnSurfaceInsetsListener(adaptLandscape) { insets, _ -> listener(insets) }
+}
+
+internal fun View.setOnSurfaceInsetsListener(
+    adaptLandscape: Boolean = true,
+    listener: (Insets, WindowInsetsCompat) -> Unit,
+) {
     setOnApplyWindowInsetsListener { v, ins ->
         val compat = WindowInsetsCompat.toWindowInsetsCompat(ins)
         val insets = compat.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -26,7 +33,7 @@ fun View.setOnInsertsChangedListener(adaptLandscape: Boolean = true, listener: (
             )
         }
 
-        listener(if (adaptLandscape) rInsets.landscape(v.context) else rInsets)
+        listener(if (adaptLandscape) rInsets.landscape(v.context) else rInsets, compat)
 
         compat.toWindowInsets()!!
     }

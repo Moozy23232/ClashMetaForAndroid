@@ -18,8 +18,11 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -178,14 +181,55 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         maxLines = 5
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
-    override val root = row(true).apply {
-        setBackgroundColor(bg)
-        isFocusableInTouchMode = true
-        gravity = Gravity.TOP
+    private var windowEdges = Insets.NONE
+    private val bar = row()
+    private val controls = row()
+    private val filters = row()
+    private val tabStrip = strip(row().apply {
+        addView(live)
+        addView(ended)
+    })
+
+    override val root: LinearLayout = object : LinearLayout(context) {
+        init {
+            orientation = VERTICAL
+            setBackgroundColor(bg)
+            isFocusableInTouchMode = true
+            gravity = Gravity.TOP
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // The content fills each ancestor up to the decor. Android can fit a
+            // parent during this same dispatch. Subtract its physical padding
+            // before measuring the children, without a layout feedback pass.
+            var remaining = windowEdges
+            var ancestor = parent
+            while (ancestor is View && remaining != Insets.NONE) {
+                remaining = Insets.subtract(remaining, Insets.of(ancestor.paddingLeft,
+                    ancestor.paddingTop, ancestor.paddingRight, ancestor.paddingBottom))
+                ancestor = ancestor.parent
+            }
+            setPadding(remaining.left.coerceAtLeast(0), remaining.top.coerceAtLeast(0),
+                remaining.right.coerceAtLeast(0), remaining.bottom.coerceAtLeast(0))
+            val width = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            val height = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+            // Keep the field reachable even in a short landscape window with an IME.
+            // Decide before measuring, including on legacy adjustResize windows.
+            val stack = largeType && width < dp(465) && height >= dp(420)
+            val direction = if (stack) VERTICAL else HORIZONTAL
+            if (controls.orientation != direction) {
+                controls.orientation = direction
+                tabStrip.layoutParams = if (stack) LayoutParams(MATCH_PARENT, WRAP_CONTENT) else weight()
+                record.layoutParams = LayoutParams(if (stack) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT)
+            }
+            controls.visibility = if (height < dp(232)) GONE else VISIBLE
+            bar.visibility = if (height < dp(184)) GONE else VISIBLE
+            filters.visibility = if (height < dp(132)) GONE else VISIBLE
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 
     init {
-        val bar = row()
         bar.addView(tool(R.id.requests_back, R.drawable.ic_baseline_arrow_back, R.string.close) {
             (context as? Activity)?.finish()
         })
@@ -195,25 +239,10 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         })
         bar.addView(clear)
         root.addView(bar, MATCH_PARENT, WRAP_CONTENT)
-        val controls = row()
-        val tabs = row()
-        tabs.addView(live)
-        tabs.addView(ended)
-        val tabStrip = strip(tabs)
         controls.addView(tabStrip, weight())
         controls.addView(record)
         controls.setPaddingRelative(dp(6), dp(4), dp(10), dp(4))
         root.addView(controls, MATCH_PARENT, WRAP_CONTENT)
-        if (largeType) root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            val stack = r - l < dp(465) && b - t >= dp(540)
-            val orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            if (controls.orientation != orientation) {
-                controls.orientation = orientation
-                tabStrip.layoutParams = if (stack) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else weight()
-                record.layoutParams = LinearLayout.LayoutParams(if (stack) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT)
-            }
-        }
-        val filters = row()
         val options = row()
         chips.forEach { options.addView(it) }
         filters.addView(strip(options), weight())
@@ -240,18 +269,31 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         root.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             setMargins(dp(14), dp(5), dp(14), dp(10))
         })
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            view.setPadding(safe.left, safe.top, safe.right, maxOf(ime, safe.bottom))
-            val small = ime > 0
-            bar.visibility = if (small) View.GONE else View.VISIBLE
-            controls.visibility = if (small) View.GONE else View.VISIBLE
-            insets
+        // AppCompat sub-decor may consume the bars before the content view sees
+        // them. Use Design's single window dispatch, never add the two sources.
+        if (context is AppCompatActivity) {
+            surface.onWindowInsets = ::applyWindowInsets
+        } else {
+            ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+                applyWindowInsets(insets)
+                insets
+            }
         }
+        root.doOnAttach { ViewCompat.requestApplyInsets(it) }
         root.requestFocus()
         select(null)
         show(RequestScreen(error = R.string.requests_waiting))
+    }
+
+    private fun applyWindowInsets(insets: WindowInsetsCompat) {
+        val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        // Insets are physical window edges. The keyboard overlaps navigation.
+        val next = Insets.of(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime))
+        if (windowEdges != next) {
+            windowEdges = next
+            root.requestLayout()
+        }
     }
 
     private fun strip(content: View) = HorizontalScrollView(context).apply {
