@@ -122,6 +122,69 @@ class RequestsDesignTest {
         assertTrue(page.requests.tryReceive().isFailure)
     }
 
+    @Test fun recordingCountdownDoesNotResubmitUnchangedHistoryOrLoseFilters() {
+        open(390, false, 1f, false)
+        val root = find<RecyclerView>(R.id.requests_list)
+        val screen = sample.copy(remaining = 120_000L)
+        page.show(screen)
+        find<View>(R.id.requests_ended).performClick()
+        find<EditText>(R.id.requests_search).setText("example")
+        flush()
+        val adapter = root.adapter as androidx.recyclerview.widget.ListAdapter<*, *>
+        val snapshot = adapter.currentList
+        assertTrue("cdn.example" in texts())
+        page.show(screen.copy(remaining = 119_000L, total = 9))
+        flush()
+        assertSame(snapshot, adapter.currentList)
+        assertTrue(texts().any { it.contains("01:59") })
+        assertTrue(texts().any { it == page.root.context.getString(R.string.requests_active, 9) })
+        val updated = screen.copy(ended = listOf(entry(8, Route.DIRECT)))
+        page.show(updated)
+        flush()
+        assertTrue("shop.example" in texts())
+        assertFalse("cdn.example" in texts())
+        page.show(updated.copy(error = R.string.requests_waiting))
+        flush()
+        assertFalse("shop.example" in texts())
+        page.show(updated.copy(frozen = true, remaining = 0))
+        flush()
+        assertTrue("shop.example" in texts())
+        assertTrue(page.root.context.getString(R.string.requests_frozen) in texts())
+        find<View>(R.id.requests_proxy).performClick()
+        flush()
+        assertFalse("shop.example" in texts())
+        page.show(RequestScreen("different", ended = updated.ended))
+        flush()
+        assertTrue(find<View>(R.id.requests_active).isSelected)
+        assertTrue(page.requests.tryReceive().isFailure)
+    }
+
+    @Test fun elapsedOnlyUpdatesDoNotHideLaterRateOrTotalChanges() {
+        open(390, false, 1f, false)
+        val original = entry(0, Route.DIRECT)
+        fun render(item: ObservedConnection) {
+            page.show(RequestScreen("a", active = listOf(item), total = 1))
+            flush()
+        }
+        render(original)
+        val first = texts().single { it.startsWith("↑") }
+        val older = original.copy(seen = original.start + 63_000L)
+        render(older)
+        assertTrue("01:03" in texts())
+        assertTrue(first in texts())
+        val rate = older.copy(upRate = 128L, downRate = 512L)
+        render(rate)
+        val second = texts().single { it.startsWith("↑") }
+        assertTrue("128 B/s" in second && "512 B/s" in second)
+        assertFalse(first in texts())
+        render(rate.copy(up = 2L, down = 5L))
+        val third = texts().single { it.startsWith("↑") }
+        assertTrue("7 B" in third && "128 B/s" in third)
+        assertFalse(second in texts())
+        render(rate.copy(upRate = null, downRate = null))
+        assertFalse(texts().any { it.startsWith("↑") })
+    }
+
     @Test fun lateOwnerRebindsLabelAndIconWithoutPickingASharedPackage() {
         open(390, false, 1f, false)
         val row = entry(0, Route.DIRECT).copy(app = "", process = "org.example.shared")

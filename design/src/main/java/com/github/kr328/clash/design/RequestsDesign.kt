@@ -47,9 +47,10 @@ data class ObservedConnection(
     fun matches(filter: Route?, text: String): Boolean {
         if (filter != null && route != filter) return false
         if (text.isBlank()) return true
-        return listOf(host, ip, network, app, process, rule, payload, route.name,
-            if (uid > 0) uid.toString() else "").any { it.contains(text, true) } ||
-            path.any { it.contains(text, true) }
+        return host.contains(text, true) || ip.contains(text, true) || network.contains(text, true) ||
+            app.contains(text, true) || process.contains(text, true) || rule.contains(text, true) ||
+            payload.contains(text, true) || route.name.contains(text, true) ||
+            (uid > 0 && uid.toString().contains(text, true)) || path.any { it.contains(text, true) }
     }
 }
 
@@ -313,6 +314,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             dismiss()
         }
         val controlsChanged = record.background == null || (screen.remaining > 0) != (next.remaining > 0) || screen.frozen != next.frozen
+        // RequestFeed reuses the exact same closed snapshot until its cursor changes.
+        val sameHistory = past && screen.ended === next.ended && screen.error == next.error
         screen = next
         val recording = next.remaining > 0
         val disabled = next.session.isEmpty()
@@ -327,7 +330,14 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         }
         live.update(context.getString(if (next.frozen) R.string.requests_snapshot else R.string.requests_active, next.total))
         ended.update(context.getString(R.string.requests_ended, next.ended.size))
-        redraw(false)
+        val status = when {
+            next.session.isEmpty() -> ""
+            next.frozen -> context.getString(R.string.requests_frozen)
+            recording -> context.getString(R.string.requests_recording, duration(next.remaining))
+            else -> context.getString(R.string.requests_tip)
+        }
+        adapter.updateStatus(if (next.partial) status + " · " + context.getString(R.string.requests_partial) else status)
+        if (!sameHistory) redraw(false)
     }
 
     private fun select(route: ObservedConnection.Route?) {
@@ -352,13 +362,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         val matches = if (filter == null && query.isEmpty()) entries else entries.filter { it.matches(filter, query) }
         val shown = if (newest) matches else matches.asReversed()
         val visible = mutableListOf<Cell>()
-        val status = when {
-            screen.frozen -> context.getString(R.string.requests_frozen)
-            screen.remaining > 0 -> context.getString(R.string.requests_recording, duration(screen.remaining))
-            else -> context.getString(R.string.requests_tip)
-        }
-        val partial = if (screen.partial) " · " + context.getString(R.string.requests_partial) else ""
-        if (screen.session.isNotEmpty()) visible += Cell("status", status + partial)
+        if (screen.session.isNotEmpty()) visible += Cell("status", "")
         if (screen.error == 0) {
             var last = Long.MIN_VALUE
             for (item in shown) {
@@ -500,6 +504,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
 
         fun bind(cell: Cell, statsOnly: Boolean) {
             val r = requireNotNull(cell.item)
+            val previous = if (statsOnly) bound?.item else null
             bound = cell
             if (!statsOnly) {
                 host.text = destination(r)
@@ -519,8 +524,12 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                     icon.setColorFilter(secondary)
                 } else icon.setImageDrawable(drawable)
             }
-            val elapsed = duration(r.seen - r.start)
-            if (time.text != elapsed) time.text = elapsed
+            if (previous == null || previous.seen != r.seen) {
+                val elapsed = duration(r.seen - r.start)
+                if (time.text != elapsed) time.text = elapsed
+            }
+            if (previous != null && previous.up == r.up && previous.down == r.down &&
+                previous.upRate == r.upRate && previous.downRate == r.downRate) return
             val summary = context.getString(R.string.requests_total, bytes(r.up + r.down))
             val value = if (cell.closed) summary else rate(r) + (if (largeType) "\n" else "   ") + summary
             if (traffic.text != value) traffic.text = value
@@ -537,6 +546,16 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                     upRate = next.upRate, downRate = next.downRate) == next && a.closed == b.closed) "stats" else null
         }
     }) {
+        private var statusText = ""
+
+        // A recording countdown is independent of the history list. A recycled or newly
+        // inserted heading always binds the latest value, including after an async diff.
+        fun updateStatus(text: String) {
+            if (text == statusText) return
+            statusText = text
+            if (currentList.firstOrNull()?.key == "status") notifyItemChanged(0, "status")
+        }
+
         override fun getItemViewType(position: Int) = if (getItem(position).item == null) 0 else 1
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
             if (type == 1) ConnectionHolder(row()) else Heading(label(13, secondary).apply {
@@ -548,7 +567,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val cell = getItem(position)
             if (holder is ConnectionHolder) holder.bind(cell, false)
-            else (holder.itemView as TextView).text = cell.title
+            else (holder.itemView as TextView).text = if (cell.key == "status") statusText else cell.title
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
