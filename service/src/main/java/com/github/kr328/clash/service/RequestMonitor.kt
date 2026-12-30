@@ -1,5 +1,6 @@
 package com.github.kr328.clash.service
 
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import com.github.kr328.clash.core.Clash
@@ -19,8 +20,31 @@ internal class RequestMonitor(
     private val ready: () -> Boolean,
     private val read: () -> String,
     private val owner: (String) -> Int,
+    private val vpnReady: () -> Boolean = { true },
+    private val observe: (Boolean) -> Unit = {},
 ) {
-    private fun fresh() = RequestWindow(UUID.randomUUID().toString(), read, owner)
+    private val observationLock = Any()
+    @Volatile private var observing = false
+
+    // Never wait for a tracker scan on service teardown. The native switch only
+    // installs/drops an empty, bounded cache for the existing process callback.
+    private fun observeOwners(requested: Boolean) = synchronized(observationLock) {
+        val enable = requested && !disposed && vpnReady()
+        if (enable != observing) {
+            observe(enable)
+            observing = enable
+        }
+    }
+
+    private fun fresh() = RequestWindow(UUID.randomUUID().toString(), read) {
+        if (observing && !disposed && vpnReady()) owner(it) else -1
+    }
+
+    private fun resetWindow() {
+        observeOwners(false)
+        window = fresh()
+    }
+
     private var window = fresh()
     private var timer: Job? = null
     private var forget: Job? = null
@@ -29,6 +53,7 @@ internal class RequestMonitor(
     // The service teardown path must never block on a tracker scan or a Binder call.
     fun dispose() {
         disposed = true
+        observeOwners(false)
         scope.cancel()
     }
 
@@ -37,13 +62,15 @@ internal class RequestMonitor(
         timer = null
         window.deadline = 0
         window.frozen = true
+        observeOwners(false)
     }
 
     private fun begin(now: Long) {
-        window = fresh()
+        resetWindow()
+        observeOwners(true)
         window.deadline = now + LIMIT
         val target = window
-        target.sample(now, wall())
+        target.sample(now, wall(), observing)
         timer = scope.launch {
             while (isActive) {
                 delay(500)
@@ -54,7 +81,9 @@ internal class RequestMonitor(
                         finish()
                         return@launch
                     }
-                    if (ready()) target.sample(tick, wall())
+                    val available = ready()
+                    observeOwners(available)
+                    if (available) target.sample(tick, wall(), observing)
                 }
             }
         }
@@ -66,7 +95,7 @@ internal class RequestMonitor(
         val now = elapsed()
         if (window.deadline > 0 && now >= window.deadline) finish()
         if (action == "leave") {
-            if (client == window.id && !window.frozen && window.deadline == 0L) window = fresh()
+            if (client == window.id && !window.frozen && window.deadline == 0L) resetWindow()
             return null
         }
         val available = ready()
@@ -78,19 +107,20 @@ internal class RequestMonitor(
                 "clear" -> {
                     timer?.cancel()
                     timer = null
-                    window = fresh()
+                    resetWindow()
                 }
             }
         }
         forget?.cancel()
         if (!window.frozen && window.deadline == 0L) {
-            if (available && action != "more") window.sample(now, wall())
+            observeOwners(available)
+            if (available && action != "more") window.sample(now, wall(), observing)
             // Also release ordinary observations after an abrupt UI process death.
             val current = window
             forget = scope.launch {
                 delay(15_000)
                 synchronized(this@RequestMonitor) {
-                    if (isActive && window === current) window = fresh()
+                    if (isActive && window === current) resetWindow()
                 }
             }
         }
@@ -107,7 +137,9 @@ internal class RequestMonitor(
             SystemClock::elapsedRealtime, System::currentTimeMillis,
             { StatusProvider.serviceRunning && StatusProvider.profileReady },
             { Clash.queryConnections() },
-            { if (StatusProvider.vpnReady) Clash.queryConnectionOwner(it) else -1 },
+            { Clash.queryConnectionOwner(it) },
+            { Build.VERSION.SDK_INT >= 29 && StatusProvider.vpnReady },
+            { Clash.observeRequestOwners(it) },
         )
     }
 }

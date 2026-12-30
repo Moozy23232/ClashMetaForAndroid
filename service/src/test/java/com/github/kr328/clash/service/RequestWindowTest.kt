@@ -153,4 +153,88 @@ class RequestWindowTest {
             assertEquals(pair.first, end.rows("ended").last().getString("route"))
         }
     }
+
+    @Test fun lookupBudgetPrioritizesNewIdsAndDoesNotKeepRetryingOrSerializeAttempts() {
+        val attempts = mutableMapOf<String, Int>()
+        val w = RequestWindow("x", { frame }) { id ->
+            val count = (attempts[id] ?: 0) + 1
+            attempts[id] = count
+            if (id == "1" && count == 2) 10101 else -1
+        }
+        val rows = (1..21).map { i ->
+            JSONObject(sample(i)).getJSONArray("rows").getJSONObject(0).apply {
+                if (i == 1) put("process", "com.example.reader:worker")
+                if (i == 20) put("uid", 0xffffffffL)
+                if (i == 21) put("uid", 10021)
+            }
+        }
+        frame = JSONObject().put("total", 21).put("rows", org.json.JSONArray(rows)).toString()
+        fun read(t: Long): List<JSONObject> {
+            w.sample(t, 1700000000000L + t)
+            return w.page("x", 0, false, t).rows("live")
+        }
+        assertFalse(read(0).first().has("uid"))
+        assertEquals(16, attempts.size)
+        read(80)
+        assertEquals(20, attempts.size)
+        assertTrue(attempts.values.all { it == 1 })
+        val live = read(500)
+        assertEquals(10101, live.first().getInt("uid"))
+        assertEquals(10021, live.last().getInt("uid"))
+        assertFalse(attempts.containsKey("21"))
+        assertTrue(live.none { it.has("tried") || it.has("attempts") })
+        repeat(5) { assertEquals(10101, read(1000L + it * 500).first().getInt("uid")) }
+        assertTrue(attempts.values.all { it == 2 })
+    }
+
+    @Test fun oldMissingAndClosedSocketsAreNotRetried() {
+        val w = RequestWindow("x", { frame }) { owners++; -1 }
+        val start = 1700000000000L
+        w.sample(0, start)
+        w.sample(4000, start + 4000)
+        assertEquals(1, owners)
+        frame = sample(2).replace("tcp", "udp")
+        w.sample(4100, start + 4100)
+        assertEquals(1, owners)
+        frame = sample(3)
+        w.sample(4200, start + 4200)
+        frame = """{"total":0,"rows":[]}"""
+        w.sample(4700, start + 4700)
+        assertEquals(2, owners)
+        assertTrue(w.page("x", 0, false, 4700).rows("ended").none { it.has("uid") })
+    }
+
+    @Test fun ownerObservationRequiresVpnAndEndsOnLeaveExpiryOrServiceShutdown() {
+        var vpn = false
+        val switches = mutableListOf<Boolean>()
+        val m = RequestMonitor(
+            CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            { uptime }, { 1700000000000L + uptime }, { ready }, { frame },
+            { owners++; 10101 }, { vpn }, { switches.add(it) },
+        )
+        val start = m.request("read", null, 0)!!
+        assertTrue(switches.isEmpty())
+        assertEquals(0, owners)
+        vpn = true
+        m.request("read", start.token, 0)
+        assertEquals(1, owners)
+        m.request("leave", start.token, 0)
+        assertEquals(listOf(true, false), switches)
+        val live = m.request("read", null, 0)!!
+        val record = m.request("record", live.token, 0)!!
+        m.request("leave", record.token, 0)
+        assertTrue(switches.last())
+        uptime += RequestMonitor.LIMIT
+        advance(500)
+        assertFalse(switches.last())
+        m.request("clear", record.token, 0)
+        assertTrue(switches.last())
+        advance(15_001)
+        assertFalse(switches.last())
+        m.request("read", null, 0)
+        assertTrue(switches.last())
+        m.dispose()
+        assertFalse(switches.last())
+        assertNull(m.request("read", null, 0))
+    }
 }

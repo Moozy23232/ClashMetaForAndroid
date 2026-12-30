@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.RecyclerView
@@ -121,6 +122,26 @@ class RequestsDesignTest {
         assertTrue(page.requests.tryReceive().isFailure)
     }
 
+    @Test fun lateOwnerRebindsLabelAndIconWithoutPickingASharedPackage() {
+        open(390, false, 1f, false)
+        val row = entry(0, Route.DIRECT).copy(app = "", process = "org.example.shared")
+        fun render(item: ObservedConnection) {
+            page.show(RequestScreen("a", active = listOf(item), total = 1))
+            flush()
+        }
+        render(row)
+        assertTrue(texts().any { it.startsWith("UID 10112") })
+        val mark = android.graphics.drawable.ColorDrawable(android.graphics.Color.BLUE)
+        render(row.copy(app = "Reader", process = "org.example.reader", icon = mark.constantState))
+        assertTrue(texts().any { it.startsWith("Reader") })
+        assertTrue(views().filterIsInstance<ImageView>().any {
+            (it.drawable as? android.graphics.drawable.ColorDrawable)?.color == android.graphics.Color.BLUE
+        })
+        render(row.copy(uid = 0, process = ""))
+        assertTrue(texts().any { it.startsWith(activity.getString(R.string.requests_incomplete)) })
+        assertFalse(texts().any { it.startsWith("Reader") })
+    }
+
     @Test fun detailsAndExplicitRecordingControls() {
         open(390, false, 1f, false)
         val list = find<RecyclerView>(R.id.requests_list)
@@ -167,7 +188,12 @@ class RequestsDesignTest {
                 image.recycle()
                 page.show(sample.copy(frozen = true, ended = List(1024) { entry(it + 10, Route.PROXY) }))
                 find<View>(R.id.requests_ended).performClick()
-                flush()
+                // AsyncListDiffer may still be computing the 1024-row diff on a
+                // busy test host. Wait for the submission, not a fixed 40 ms.
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                do {
+                    flush()
+                } while (list.adapter!!.itemCount < 1024 && System.nanoTime() < deadline)
                 assertTrue(list.childCount < 35)
                 assertTrue(list.adapter!!.itemCount >= 1024)
             }

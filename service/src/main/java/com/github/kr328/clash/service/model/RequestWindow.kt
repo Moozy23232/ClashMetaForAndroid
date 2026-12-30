@@ -17,7 +17,10 @@ internal class RequestWindow(
     private val active = linkedMapOf<String, JSONObject>()
     // The same active ID may briefly leave a truncated window. Keep its first
     // observation across gaps, never reinterpret it using a new same-named adapter.
-    private data class First(val start: Long, val route: String)
+    private data class First(
+        val start: Long, val route: String, var uid: Int = 0, var attempts: Int = 0,
+        var attemptedAt: Long = 0,
+    )
     private val firstRoutes = LinkedHashMap<String, First>()
     private val ended = ArrayDeque<String>()
     private var serial = 0L
@@ -30,37 +33,61 @@ internal class RequestWindow(
     var deadline = 0L
     var frozen = false
 
-    fun sample(time: Long, wall: Long) {
+    // Try new live IDs first, then at most one retry for a young connection
+    // present in two consecutive frames. Never query a closed/history row.
+    private fun resolveOwners(rows: Map<String, JSONObject>, time: Long, wall: Long, enabled: Boolean) {
+        val pending = Array(2) { mutableListOf<String>() }
+        for ((key, row) in rows) {
+            val start = row.getLong("start")
+            val previous = active[key]?.takeIf { it.getLong("start") == start }
+            val first = firstRoutes[key]?.takeIf { it.start == start }
+                ?: First(start, previous?.getString("route") ?: row.getString("route"),
+                    previous?.optInt("uid") ?: 0).also { firstRoutes[key] = it }
+            row.put("route", first.route)
+            val uid = row.optLong("uid")
+            if (uid in 1L..Int.MAX_VALUE.toLong()) first.uid = uid.toInt()
+            if (first.uid > 0) {
+                row.put("uid", first.uid)
+                continue
+            }
+            row.remove("uid")
+            if (!enabled) continue
+            val young = wall - start in 0..3000L
+            // An idle UDP tracker can outlive the originating socket.
+            if (!young && row.optString("net").equals("udp", true)) continue
+            when (first.attempts) {
+                0 -> pending[0].add(key)
+                1 -> if (young && previous != null && !failure && time - first.attemptedAt >= 250) pending[1].add(key)
+            }
+        }
+        var budget = 16
+        for (queue in pending) for (key in queue) {
+            if (budget-- <= 0) return
+            val first = firstRoutes.getValue(key)
+            first.attempts++
+            first.attemptedAt = time
+            val result = runCatching { owner(key) }.getOrDefault(-1)
+            if (result > 0) {
+                first.uid = result
+                rows.getValue(key).put("uid", result)
+            }
+        }
+    }
+
+    fun sample(time: Long, wall: Long, lookupOwners: Boolean = true) {
         try {
             val frame = JSONObject(read())
             val rows = frame.getJSONArray("rows")
             val total = frame.getInt("total")
             require(total >= rows.length() && rows.length() <= 128)
             val next = linkedMapOf<String, JSONObject>()
-            var ownerBudget = 16
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
                 val key = row.getString("id")
                 require(key.isNotEmpty() && key !in next)
                 val started = row.getLong("start")
                 val previous = active[key]?.takeIf { it.getLong("start") == started }
-                val first = firstRoutes[key]?.takeIf { it.start == started }
-                if (first != null) row.put("route", first.route)
-                else if (previous != null) row.put("route", previous.getString("route"))
                 row.getString("route")
-                val uid = row.optLong("uid")
-                if (uid <= 0 || uid > Int.MAX_VALUE) {
-                    row.remove("uid")
-                    if (previous?.has("uid") == true) row.put("uid", previous.getInt("uid"))
-                    else if (previous?.optBoolean("tried") == true) row.put("tried", true)
-                    else if (row.optString("process").isBlank() && ownerBudget > 0) {
-                        // No app enumeration, DNS, or raw socket addresses in the IPC response.
-                        ownerBudget--
-                        row.put("tried", true)
-                        val result = runCatching { owner(key) }.getOrDefault(-1)
-                        if (result > 0) row.put("uid", result)
-                    }
-                }
                 row.put("seen", wall)
                 if (previous != null && time > sampledAt && time - sampledAt <= 3000 && !failure) {
                     for (field in listOf("up", "down")) {
@@ -70,6 +97,7 @@ internal class RequestWindow(
                 }
                 next[key] = row
             }
+            resolveOwners(next, time, wall, lookupOwners)
             // The native side returns the newest 128. Dropping out of this window does
             // not prove a connection ended. Miss a row instead of fabricating a close.
             if (total == next.size) {
@@ -81,9 +109,6 @@ internal class RequestWindow(
                     }
                 }
             } else partial = true
-            for ((key, row) in next) {
-                firstRoutes[key] = First(row.getLong("start"), row.getString("route"))
-            }
             if (total == next.size) firstRoutes.keys.retainAll(next.keys)
             while (firstRoutes.size > HISTORY) firstRoutes.remove(firstRoutes.keys.first())
             active.clear()

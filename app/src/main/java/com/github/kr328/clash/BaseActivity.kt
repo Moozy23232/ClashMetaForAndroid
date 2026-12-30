@@ -1,5 +1,6 @@
 package com.github.kr328.clash
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.content.res.Configuration
 import android.os.Build
@@ -31,6 +32,17 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import com.github.kr328.clash.design.R
+
+internal fun Activity.applyProductTaskLabel() {
+    // The page title belongs to the toolbar. Keep Recents on the product
+    // name even after a task is restored or a secondary activity opens.
+    val product = getString(R.string.application_name_meta)
+    @Suppress("DEPRECATION")
+    val task = if (Build.VERSION.SDK_INT >= 33)
+        ActivityManager.TaskDescription.Builder().setLabel(product).build()
+    else ActivityManager.TaskDescription(product)
+    setTaskDescription(task)
+}
 
 abstract class BaseActivity<D : Design<*>> : AppCompatActivity(),
     CoroutineScope by MainScope(),
@@ -102,6 +114,7 @@ abstract class BaseActivity<D : Design<*>> : AppCompatActivity(),
 
     override fun onStart() {
         super.onStart()
+        applyProductTaskLabel()
         activityStarted = true
         Remote.broadcasts.addObserver(this)
         events.trySend(Event.ActivityStart)

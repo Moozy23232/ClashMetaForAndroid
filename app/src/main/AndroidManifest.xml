@@ -63,6 +63,7 @@
         </activity>
         <activity-alias
             android:name=".MainActivityAlias"
+            android:label="@string/launch_name"
             android:exported="true"
             android:targetActivity=".MainActivity">
             <intent-filter>

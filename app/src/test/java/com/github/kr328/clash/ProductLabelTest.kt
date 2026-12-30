@@ -1,5 +1,7 @@
 package com.github.kr328.clash
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.content.res.Configuration
@@ -13,7 +15,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
@@ -29,12 +33,27 @@ class ProductLabelTest {
         assertEquals(name, pm.getApplicationLabel(app.applicationInfo).toString())
         val launch = checkNotNull(pm.getLaunchIntentForPackage(app.packageName)?.component)
         assertEquals(name, pm.getActivityInfo(launch, 0).loadLabel(pm).toString())
+        val alias = ComponentName(app, "com.github.kr328.clash.MainActivityAlias")
+        assertEquals(name, pm.getActivityInfo(alias, 0).loadLabel(pm).toString())
         val main = ComponentName(app, "com.github.kr328.clash.MainActivity")
         assertEquals(name, pm.getActivityInfo(main, 0).loadLabel(pm).toString())
         for (service in listOf("TileService", "service.ClashService", "service.TunService")) {
             val component = ComponentName(app, "com.github.kr328.clash.$service")
             assertEquals(name, pm.getServiceInfo(component, 0).loadLabel(pm).toString())
         }
+    }
+
+    @Test fun recentsLabelSurvivesSecondaryPageTitleAndRestore() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        for (title in listOf(activity.packageName, "Requests")) {
+            activity.title = title
+            activity.applyProductTaskLabel()
+            val task = ReflectionHelpers.getField<ActivityManager.TaskDescription>(activity, "mTaskDescription")
+            assertEquals(name, task.label)
+            assertEquals(title, activity.title)
+        }
+        controller.pause().stop().destroy()
     }
 
     @Test fun localizationsCannotOverrideEitherFlavorOrRelabelTheUpstreamLink() {
