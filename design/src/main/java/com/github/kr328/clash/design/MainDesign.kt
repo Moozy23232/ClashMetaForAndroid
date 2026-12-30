@@ -56,7 +56,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     private var lastTrafficTotal: Long? = null
     private val preferences = UiStore(context)
-    private val widgets = DashboardWidgets(root, status, preferences.dashboardLayout,
+    private val widgets: DashboardWidgets = DashboardWidgets(root, status, preferences.dashboardLayout,
         onSave = {
             preferences.dashboardLayout = it
             lastTrafficTotal = null
@@ -68,7 +68,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     )
 
     fun cancelEditing() = widgets.cancel()
-    fun shows(widget: DashboardWidget) = widgets.contains(widget)
+    fun shows(widget: DashboardWidget): Boolean = widgets.contains(widget)
     val exitVisible get() = widgets.exitVisible
     val durationVisible get() = widgets.durationVisible
 
