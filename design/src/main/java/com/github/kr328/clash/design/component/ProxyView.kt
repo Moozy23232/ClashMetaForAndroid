@@ -52,7 +52,6 @@ class ProxyView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val state = state ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val config = state.config
-        val density = resources.displayMetrics.density
 
         val width = when (MeasureSpec.getMode(widthMeasureSpec)) {
             MeasureSpec.UNSPECIFIED ->
@@ -63,26 +62,7 @@ class ProxyView(
                 throw IllegalArgumentException("invalid measure spec")
         }
 
-        textPaint.typeface = Typeface.DEFAULT
-        textPaint.textSize = config.textSize
-        textPaint.getFontMetrics(textMetrics)
-        val titleHeight = textMetrics.descent - textMetrics.ascent
-        textPaint.typeface = Typeface.DEFAULT
-        textPaint.textSize = config.subtitleTextSize
-        textPaint.getFontMetrics(textMetrics)
-        val subtitleHeight = textMetrics.descent - textMetrics.ascent
-        textPaint.typeface = medium
-        textPaint.textSize = config.delayTextSize
-        val latencyHeight = maxOf(22f * density, textPaint.descent() - textPaint.ascent())
-        val rowGap = (if (config.proxyLine == 1) 2f else 6f) * density
-        val verticalPadding = (if (config.proxyLine == 1) 6f else 10f) * density
-
-        val exceptHeight = (config.layoutPadding * 2 +
-                verticalPadding * 2 +
-                titleHeight +
-                rowGap +
-                maxOf(subtitleHeight, latencyHeight)).toInt()
-
+        val exceptHeight = config.rowHeight
         val height = when (MeasureSpec.getMode(heightMeasureSpec)) {
             MeasureSpec.UNSPECIFIED ->
                 exceptHeight
@@ -94,6 +74,17 @@ class ProxyView(
 
         setMeasuredDimension(width, height)
     }
+
+    // A row can still have its full intrinsic height while hidden behind the
+    // group header. Its visual and input clips must agree during that overlap.
+    internal var hiddenTop = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            importantForAccessibility = if (value > 0) IMPORTANT_FOR_ACCESSIBILITY_NO
+                else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            invalidate()
+        }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
@@ -117,6 +108,7 @@ class ProxyView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < hiddenTop) return false
         // Generous hit area around the latency label so it is easy to tap.
         val hit = delayHitRect.apply {
             set(latencyRect)
@@ -151,6 +143,7 @@ class ProxyView(
     }
 
     override fun draw(canvas: Canvas) {
+        if (hiddenTop > 0 && hiddenTop >= height) return
         val state = state ?: return super.draw(canvas)
 
         if (state.update(false))
@@ -168,6 +161,7 @@ class ProxyView(
         paint.style = Paint.Style.FILL
 
         val save = canvas.save()
+        if (hiddenTop > 0) canvas.clipRect(0, hiddenTop, width.toInt(), height.toInt())
         val pad = state.config.layoutPadding
         val radius = state.config.cardRadius
         cardPath.rewind()

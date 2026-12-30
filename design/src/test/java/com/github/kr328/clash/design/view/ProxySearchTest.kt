@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
@@ -69,8 +70,8 @@ class ProxySearchTest {
         if (v is ViewGroup) listOf(v) + (0 until v.childCount).flatMap { children(v.getChildAt(it)) }
         else listOf(v)
 
-    private fun flush() {
-        shadowOf(Looper.getMainLooper()).idleFor(170, TimeUnit.MILLISECONDS)
+    private fun flush(ms: Long = 170) {
+        shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
         val w = screen.layoutParams.width
         screen.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(790, View.MeasureSpec.EXACTLY))
@@ -180,7 +181,7 @@ class ProxySearchTest {
             assertEquals(14, adapter.itemCount)
             val header = list.getChildAt(0) as ProxyGroupHeader
             header.getChildAt(0).performClick()
-            flush()
+            flush(420)
             assertEquals(8, adapter.itemCount)
             assertEquals(2, adapter.selectedPosition(0))
             flush()
@@ -281,7 +282,7 @@ class ProxySearchTest {
             assertEquals(1 to "US East 02", tests.last())
             assertEquals(before + 2, tests.size)
             adapter.toggle(0)
-            flush()
+            flush(420)
             image.eraseColor(0)
             list.draw(Canvas(image))
             val folded = list.findViewHolderForAdapterPosition(0)!!.itemView
@@ -314,5 +315,166 @@ class ProxySearchTest {
             frame.recycle()
             bar.dismiss()
         }
+    }
+
+    private fun motionClock() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+    }
+
+    private fun groupedList(size: Int, rtl: Boolean = false): RecyclerView {
+        motionClock()
+        open(true, w = if (rtl) 320 else 390, scale = if (rtl) 2f else 1f, rtl = rtl, dark = !rtl)
+        bar.dismiss()
+        val list = view(R.id.grouped_view) as RecyclerView
+        val grid = GridLayoutManager(list.context, 6)
+        val names = listOf("Teddy", "Automatic", "Fallback", "Empty")
+        val adapter = GroupedProxyAdapter(config, names, -1, { g, n -> clicks += g to n },
+            { g, n -> tests += g to n }, {}, {}, {})
+        val selection = ProxyState("Zone 02")
+        adapter.source(0).apply {
+            selectable = true
+            states = List(size) {
+                val title = "Zone " + (it + 1).toString().padStart(2, '0')
+                ProxyViewState(config, Proxy(title, title, "VLESS · TLS", "VLESS", it + 28, false),
+                    selection, null)
+            }
+        }
+        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int) = if (adapter.isHeader(position)) 6
+                else config.spanSize(list.width - list.paddingLeft - list.paddingRight)
+        }
+        list.layoutManager = grid
+        list.itemAnimator = null
+        list.adapter = adapter
+        list.setPadding(12, 76, 12, 40)
+        flush()
+        return list
+    }
+
+    @Test fun unfoldingMovesFollowingGroupsWithoutMovingTheHeaderOrWarpingRows() {
+        for (rtl in listOf(false, true)) {
+            val list = groupedList(5, rtl)
+            val groups = list.adapter as GroupedProxyAdapter
+            fun header() = list.layoutManager!!.findViewByPosition(0) as ProxyGroupHeader
+            fun arrow() = (header().getChildAt(0) as ViewGroup).getChildAt(3)
+            fun next() = list.layoutManager!!.findViewByPosition(groups.headerPosition(1))!!.top
+            val start = header().top
+            val folded = next()
+            val bitmap = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+            for (opening in listOf(true, false)) {
+                val positions = mutableListOf<Int>()
+                val angles = mutableListOf<Float>()
+                assertTrue(arrow().performClick())
+                repeat(27) { step ->
+                    flush(16)
+                    assertEquals("header at step $step", start, header().top)
+                    positions.add(next())
+                    angles.add(arrow().rotation)
+                    for (node in children(list).filterIsInstance<ProxyView>()) {
+                        assertEquals(config.rowHeight, node.height)
+                        if (node.hiddenTop > 0) assertEquals(header().bottom, node.top + node.hiddenTop)
+                    }
+                    bitmap.eraseColor(0)
+                    screen.draw(Canvas(bitmap))
+                    val center = bitmap.width / 2
+                    if (next() == folded) assertNotEquals(config.groupSurface, bitmap.getPixel(list.paddingLeft + 6, next() - 7))
+                    assertEquals(config.groupSurface, bitmap.getPixel(center, next() - 8))
+                    assertNotEquals(config.groupSurface, bitmap.getPixel(center, next()))
+                }
+                assertNull(groups.unfold)
+                assertTrue("positions $positions", positions.distinct().size >= 7)
+                assertTrue("angles $angles", angles.any { it in 8f..82f })
+                assertTrue("positions $positions", positions.zipWithNext().all { (a, b) -> if (opening) a <= b else a >= b })
+                if (opening) {
+                    assertEquals(9, groups.itemCount)
+                    assertTrue(next() > folded)
+                    assertEquals(90f, arrow().rotation, 0f)
+                } else {
+                    assertEquals(4, groups.itemCount)
+                    assertEquals(folded, next())
+                    assertEquals(0f, arrow().rotation, 0f)
+                }
+            }
+            bitmap.recycle()
+        }
+        assertTrue(clicks.isEmpty() && tests.isEmpty())
+    }
+
+    @Test fun longUnfoldStaysVirtualEvenWhenReversedScrolledOrPinned() {
+        val list = groupedList(1200)
+        val groups = list.adapter as GroupedProxyAdapter
+        val grid = list.layoutManager as GridLayoutManager
+        val max = (list.height / config.rowHeight + 1) * 2
+        groups.toggle(0)
+        repeat(4) { flush(16) }
+        assertTrue(groups.itemCount in 5..max + 4)
+        val mid = checkNotNull(groups.unfold).progress
+        assertTrue("mid $mid", mid > 0f && mid < 1f)
+        groups.toggle(0)
+        assertEquals(mid, groups.unfold!!.progress, 0.0001f)
+        repeat(3) { flush(16) }
+        groups.toggle(0)
+        repeat(27) {
+            flush(16)
+            assertTrue(list.childCount <= max + 4)
+        }
+        assertEquals(1204, groups.itemCount)
+        assertEquals("Zone 01", (grid.findViewByPosition(1) as ProxyView).state!!.title)
+        grid.scrollToPositionWithOffset(601, -14)
+        flush()
+        val pinned = ProxyGroupHeader(list.context, pinned = true)
+        groups.bindHeader(pinned, 0)
+        pinned.measure(View.MeasureSpec.makeMeasureSpec(list.width - 24, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        pinned.layout(0, 0, pinned.measuredWidth, pinned.measuredHeight)
+        pinned.getChildAt(0).performClick()
+        repeat(4) { flush(16) }
+        assertTrue(groups.unfold!!.first >= 600)
+        assertTrue((pinned.getChildAt(0) as ViewGroup).getChildAt(3).rotation in 1f..89f)
+        assertTrue(children(list).filterIsInstance<ProxyView>().all { it.state!!.title.substringAfter(" ").toInt() > 600 })
+        repeat(27) { flush(16) }
+        assertEquals(4, groups.itemCount)
+        assertEquals(list.paddingTop, grid.findViewByPosition(0)!!.top)
+        groups.toggle(0)
+        repeat(3) { flush(16) }
+        list.smoothScrollBy(0, 120)
+        repeat(4) { flush(16) }
+        assertNull(groups.unfold)
+        assertEquals(1204, groups.itemCount)
+        assertTrue(clicks.isEmpty() && tests.isEmpty())
+    }
+
+    @Test fun zeroScaleEmptyGroupsAndSearchChangesCannotLeaveAPartialWindow() {
+        val list = groupedList(300)
+        val groups = list.adapter as GroupedProxyAdapter
+        groups.toggle(3)
+        assertNull(groups.unfold)
+        val scale = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        val resolver = activity.contentResolver
+        val previous = android.provider.Settings.Global.getFloat(resolver, scale, 1f)
+        try {
+            android.provider.Settings.Global.putFloat(resolver, scale, 0f)
+            groups.toggle(0)
+            assertNull(groups.unfold)
+            assertEquals(304, groups.itemCount)
+            groups.toggle(0)
+            assertEquals(4, groups.itemCount)
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, scale, previous)
+        }
+        open(true)
+        input.setText("US")
+        flush()
+        val searching = (results.getChildAt(0) as RecyclerView).adapter as GroupedProxyAdapter
+        searching.toggle(0)
+        repeat(4) { flush(16) }
+        assertNotNull(searching.unfold)
+        input.setText("Frankfurt")
+        flush(450)
+        assertNull(searching.unfold)
+        val cards = children(results).filterIsInstance<ProxyView>()
+        assertTrue(cards.isNotEmpty() && cards.all { it.hiddenTop == 0 && it.state!!.title.startsWith("Frankfurt") })
+        assertTrue(clicks.isEmpty() && tests.isEmpty())
     }
 }

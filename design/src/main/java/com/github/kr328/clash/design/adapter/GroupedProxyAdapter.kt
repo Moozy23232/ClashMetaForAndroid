@@ -1,6 +1,11 @@
 package com.github.kr328.clash.design.adapter
 
+import android.animation.ValueAnimator
+import android.os.Build
+import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.component.ProxyGroupDecoration
@@ -25,12 +30,37 @@ class GroupedProxyAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private class Header(val view: ProxyGroupHeader) : RecyclerView.ViewHolder(view)
     private val surface = ProxyGroupDecoration(config, this)
+    private var list: RecyclerView? = null
+    private var pinned: ProxyGroupHeader? = null
+    private var pinnedGroup = -1
+    internal var unfold: ProxyUnfold? = null
+        private set
+
+    private val scrolling = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (newState != RecyclerView.SCROLL_STATE_IDLE) settle()
+        }
+    }
+    private val attachment = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+        override fun onViewDetachedFromWindow(view: View) = settle()
+    }
+
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        list = recyclerView
+        recyclerView.addOnScrollListener(scrolling)
+        recyclerView.addOnAttachStateChangeListener(attachment)
         recyclerView.addItemDecoration(surface)
         recyclerView.addOnLayoutChangeListener(surface)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        list = null
+        pinned = null
+        pinnedGroup = -1
+        settle()
+        recyclerView.removeOnScrollListener(scrolling)
+        recyclerView.removeOnAttachStateChangeListener(attachment)
         recyclerView.removeOnLayoutChangeListener(surface)
         recyclerView.removeItemDecoration(surface)
     }
@@ -46,7 +76,12 @@ class GroupedProxyAdapter(
     init { rebuildStarts() }
 
     private fun rebuildStarts() {
-        for (i in names.indices) starts[i+1] = starts[i] + 1 + if (collapsed[i]) 0 else adapters[i].itemCount
+        val motion = unfold
+        for (i in names.indices) starts[i + 1] = starts[i] + 1 + when {
+            motion?.group == i -> motion.count
+            collapsed[i] -> 0
+            else -> adapters[i].itemCount
+        }
     }
 
     internal fun source(group: Int) = adapters[group]
@@ -54,6 +89,7 @@ class GroupedProxyAdapter(
     /** Bind a search projection. The main list's scroll and expansion state remain untouched. */
     internal fun setMatches(rows: List<ProxyMatches>) {
         check(filtered && rows.size == names.size)
+        settle()
         rows.forEachIndexed { group, row ->
             parents[group] = row.parent
             adapters[group].states = row.nodes
@@ -84,18 +120,102 @@ class GroupedProxyAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val group = groupAt(position)
         if (holder is Header) bindHeader(holder.view, group)
-        else adapters[group].onBindViewHolder(holder as ProxyAdapter.Holder, position - starts[group] - 1)
+        else {
+            val offset = unfold?.takeIf { it.group == group }?.first ?: 0
+            val node = holder as ProxyAdapter.Holder
+            node.view.hiddenTop = 0
+            adapters[group].onBindViewHolder(node, offset + position - starts[group] - 1)
+        }
     }
 
     fun bindHeader(view: ProxyGroupHeader, group: Int) {
+        if (view.pinned) {
+            pinned = view
+            pinnedGroup = group
+        }
         view.showActions(locateVisible = !filtered || adapters[group].states.any { it.proxy.name == parents[group]?.now },
             testVisible = !filtered)
         view.bind(names[group], parents[group]?.now.orEmpty(), collapsed[group], testing[group],
             { toggle(group) }, { locate(group) }, { testGroup(group) },
-            hasRows = !collapsed[group] && adapters[group].itemCount > 0)
+            hasRows = starts[group + 1] > starts[group] + 1, unfolding = unfold?.group == group)
+        unfold?.takeIf { it.group == group }?.let { view.turn(it.progress) }
+    }
+
+    private fun window(group: Int, view: RecyclerView): ProxyUnfold? {
+        val grid = view.layoutManager as? GridLayoutManager ?: return null
+        if (!view.isShown || !view.isLaidOut || view.height == 0 || adapters[group].itemCount == 0 ||
+            (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) ||
+            Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
+        ) return null
+        val header = grid.findViewByPosition(starts[group]) ?: pinned?.takeIf { pinnedGroup == group }
+            ?: return null
+        val columns = grid.spanCount / config.spanSize(view.width - view.paddingLeft - view.paddingRight)
+        val height = config.rowHeight
+        val top = if (header === pinned) 0 else (header.top - view.paddingTop).coerceAtLeast(0)
+        var first = 0
+        var clipped = 0
+        // When the real header has scrolled away, fold the rows currently
+        // underneath its sticky copy, without flashing the first proxies.
+        if (!collapsed[group] && (header === pinned || header.top < view.paddingTop)) {
+            val line = view.paddingTop + header.height
+            for (i in 0 until view.childCount) {
+                val row = view.getChildAt(i)
+                val position = view.getChildAdapterPosition(row)
+                if (position <= starts[group] || position >= starts[group + 1] || row.bottom <= line) continue
+                first = (position - starts[group] - 1) / columns * columns
+                clipped = (line - row.top).coerceIn(0, height - 1)
+                break
+            }
+        }
+        val count = minOf(adapters[group].itemCount - first, (view.height / height + 1) * columns)
+        return ProxyUnfold(group, first, count, columns, height, clipped, top, header.height, collapsed[group])
+    }
+
+    internal fun settle() {
+        val motion = unfold ?: return
+        motion.stop()
+        unfold = null
+        rebuildStarts()
+        val view = list ?: return
+        val group = motion.group
+        val grid = view.layoutManager as? GridLayoutManager
+        if (!collapsed[group] && (motion.first != 0 || motion.clipped != 0)) {
+            grid?.scrollToPositionWithOffset(starts[group] + 1 + motion.first, motion.headerHeight - motion.clipped)
+        } else {
+            grid?.scrollToPositionWithOffset(starts[group], motion.headerTop)
+        }
+        if (pinnedGroup == group) pinned?.turn(if (collapsed[group]) 0f else 1f)
+        notifyDataSetChanged()
+        collapsedChanged()
     }
 
     fun toggle(group: Int) {
+        if (group !in names.indices) return
+        if (unfold?.group != group) settle()
+        val view = list
+        val motion = unfold ?: view?.let { window(group, it) }
+        if (view == null || motion == null) {
+            toggleNow(group)
+            return
+        }
+        view.stopScroll()
+        collapsed[group] = !collapsed[group]
+        if (unfold == null) {
+            unfold = motion
+            rebuildStarts()
+            (view.layoutManager as GridLayoutManager).scrollToPositionWithOffset(starts[group], motion.headerTop)
+            notifyDataSetChanged()
+        } else notifyItemChanged(starts[group])
+        collapsedChanged()
+        motion.move(!collapsed[group], {
+            val header = view.layoutManager?.findViewByPosition(starts[group]) as? ProxyGroupHeader
+            header?.turn(motion.progress)
+            if (pinnedGroup == group) pinned?.turn(motion.progress)
+            view.invalidateItemDecorations()
+        }, ::settle)
+    }
+
+    private fun toggleNow(group: Int) {
         val oldCount = if (collapsed[group]) 0 else adapters[group].itemCount
         collapsed[group] = !collapsed[group]
         rebuildStarts()
@@ -107,7 +227,8 @@ class GroupedProxyAdapter(
     }
 
     fun selectedPosition(group: Int): Int {
-        if (collapsed[group]) toggle(group)
+        settle()
+        if (collapsed[group]) toggleNow(group)
         val index = adapters[group].states.indexOfFirst { it.proxy.name == parents[group]?.now }
         return if (index >= 0) starts[group] + 1 + index else starts[group]
     }
@@ -127,6 +248,7 @@ class GroupedProxyAdapter(
             proxies.map { ProxyViewState(config, it, parent, if (it.isGroup) links[it.name] else null) }
         }
         withContext(Dispatchers.Main) {
+            if (unfold?.group == group) settle()
             val adapter = adapters[group]
             val oldCount = adapter.itemCount
             parents[group] = parent

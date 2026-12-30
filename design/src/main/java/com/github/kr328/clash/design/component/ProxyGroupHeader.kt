@@ -16,7 +16,7 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.resolveThemedColor
 
 /** Reusable group control: one physical header in the list and one pinned copy. */
-class ProxyGroupHeader(context: Context, pinned: Boolean = false) : FrameLayout(context) {
+class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
     private val fg = context.resolveThemedColor(R.attr.dashTextPrimary)
@@ -79,6 +79,10 @@ class ProxyGroupHeader(context: Context, pinned: Boolean = false) : FrameLayout(
         })
     }
 
+    internal fun turn(progress: Float) {
+        expand.rotation = progress * 90f
+    }
+
     fun showActions(locateVisible: Boolean, testVisible: Boolean) {
         locate.visibility = if (locateVisible) VISIBLE else GONE
         test.visibility = if (testVisible) VISIBLE else GONE
@@ -86,9 +90,9 @@ class ProxyGroupHeader(context: Context, pinned: Boolean = false) : FrameLayout(
 
     fun bind(name: String, selected: String, collapsed: Boolean, testing: Boolean,
              toggle: () -> Unit, locateSelected: () -> Unit, testGroup: () -> Unit,
-             hasRows: Boolean = !collapsed) {
+             hasRows: Boolean = !collapsed, unfolding: Boolean = false) {
         val radius = dp(23).toFloat()
-        val end = if (hasRows) 0f else radius
+        val end = if (hasRows && !unfolding) 0f else radius
         surface.cornerRadii = floatArrayOf(radius, radius, radius, radius, end, end, end, end)
         val params = row.layoutParams as LayoutParams
         val margin = if (hasRows) 0 else dp(5)
@@ -98,7 +102,7 @@ class ProxyGroupHeader(context: Context, pinned: Boolean = false) : FrameLayout(
         }
         title.text = name
         subtitle.text = selected.ifEmpty { "—" }
-        expand.rotation = if (collapsed) 0f else 90f
+        turn(if (collapsed) 0f else 1f)
         expand.contentDescription = context.getString(
             if (collapsed) R.string.proxy_group_expand else R.string.proxy_group_collapse
         )
