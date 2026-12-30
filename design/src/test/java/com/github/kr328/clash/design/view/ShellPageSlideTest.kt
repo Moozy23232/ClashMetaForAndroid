@@ -43,12 +43,12 @@ class ShellPageSlideTest {
         repeat(count) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
     }
 
-    private fun shell(width: Int, rtl: Boolean): ShellDesign {
+    private fun shell(width: Int, rtl: Boolean, scale: Float = if (rtl) 2f else 1f): ShellDesign {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
         val base = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
-            fontScale = if (rtl) 2f else 1f
+            fontScale = scale
         })
         val context = ContextThemeWrapper(base, if (rtl) R.style.AppThemeDark else R.style.AppThemeLight)
         val shell = ShellDesign(context)
@@ -61,6 +61,66 @@ class ShellPageSlideTest {
         assertEquals(width, shell.root.width)
         while (shell.tabChanges.tryReceive().isSuccess) Unit
         return shell
+    }
+
+    @Test fun compactBarSharesOneMeasuredFrameWithItsGlassAndPageClearance() {
+        for ((width, rtl, scale) in listOf(Triple(320, true, 2f), Triple(390, false, 1f),
+            Triple(390, true, 1f), Triple(720, false, 1.5f))) {
+            val shell = shell(width, rtl, scale)
+            fun view(id: Int) = checkNotNull(shell.root.findViewById<View>(id))
+            val overlay = view(R.id.bottom_nav_overlay)
+            val bar = view(R.id.bottom_nav)
+            val marker = view(R.id.nav_indicator)
+            val tint = view(R.id.nav_tint)
+            val blur = view(R.id.nav_blur)
+            val row = view(R.id.nav_row)
+            assertEquals(20, bar.left)
+            assertEquals(width - 20, bar.right)
+            assertEquals(66 + (16 * (scale - 1f)).toInt(), bar.height)
+            assertEquals(bar.height + 16, overlay.height)
+            assertEquals(overlay.height, ShellDesign.bottomOverlayHeight(bar.context))
+            assertEquals(690, overlay.bottom)
+            val layers = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                assertTrue(blur.isShown)
+                listOf(tint, blur, row)
+            } else {
+                assertEquals(View.GONE, blur.visibility)
+                listOf(tint, row)
+            }
+            for (layer in layers) {
+                assertEquals(bar.width, layer.width)
+                assertEquals(bar.height, layer.height)
+            }
+            val labels = listOf(R.id.nav_dashboard_text, R.id.nav_proxy_text,
+                R.id.nav_profiles_text, R.id.nav_tools_text)
+            shell.setUpdateAvailable(true)
+            for (index in listOf(0, 3, 1, 2)) {
+                if (index != 0) assertTrue(view(tabs[index]).performClick())
+                frames(25)
+                val item = view(tabs[index])
+                val label = view(labels[index]) as android.widget.TextView
+                assertTrue(item.width >= 48 && item.height >= 48)
+                assertTrue(label.top >= 24 && label.bottom <= item.height)
+                assertTrue(label.layout.height <= label.height)
+                assertEquals(0, label.layout.getEllipsisCount(0))
+                if (index == 0 && label.text != bar.context.getString(R.string.dashboard)) {
+                    assertEquals(bar.context.getString(R.string.dashboard), label.contentDescription)
+                }
+                if (scale == 1f) assertEquals(11f, label.textSize, 0.01f)
+                assertEquals(item.height, marker.height)
+                assertEquals(item.width, marker.width)
+                assertEquals(item.left.toFloat(), marker.x, 1f)
+                assertEquals(6f, marker.y, 0.1f)
+                assertEquals(bar.height / 2f, marker.y + marker.height / 2f, 0.5f)
+                assertEquals(listOf(item), tabs.map { view(it) }.filter { it.isSelected })
+                assertTrue(view(R.id.nav_update_badge).isShown)
+            }
+            // The system navigation inset belongs below the capsule, once.
+            overlay.setPadding(0, 0, 0, 37)
+            frames(2)
+            assertEquals(ShellDesign.bottomOverlayHeight(bar.context) + 37, overlay.height)
+            assertEquals(690, overlay.bottom)
+        }
     }
 
     private fun matches(pixel: Int, color: Int) =

@@ -79,27 +79,14 @@ class DashboardDetailTest {
     @Test fun modePressNeverCoversIconsOrLabelsEvenWhenRejected() {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
-        val plain = listOf(R.drawable.bg_dash_segment_first, R.drawable.bg_dash_segment_middle,
-            R.drawable.bg_dash_segment_last)
-        val icons = listOf(R.drawable.ic_dash_mode_rule, R.drawable.ic_dash_mode_global,
-            R.drawable.ic_dash_mode_direct)
-        val active = listOf(R.drawable.ic_dash_mode_rule_selected, R.drawable.ic_dash_mode_global_selected,
-            R.drawable.ic_dash_mode_direct_selected)
         for (dark in listOf(true, false)) {
             val screen = configure(1f, dark, false)
             activity.setContentView(screen)
             screen.place(390)
             val buttons = listOf(R.id.segment_rule, R.id.segment_global, R.id.segment_direct)
                 .map { screen.findViewById<LinearLayout>(it)!! }
-            fun select(index: Int) {
-                buttons.forEachIndexed { i, item ->
-                    item.isSelected = i == index
-                    item.setBackgroundResource(if (item.isSelected) R.drawable.bg_dash_segment_selected else plain[i])
-                    item.getChildAt(0).setBackgroundResource(if (item.isSelected) active[i] else icons[i])
-                    (item.getChildAt(1) as TextView).setTextColor(item.context.resolveThemedColor(
-                        if (item.isSelected) R.attr.dashOnAccentColor else R.attr.dashTextSecondary))
-                }
-            }
+            val group = screen.findViewById<DashboardModeGroup>(R.id.outbound_modes)!!
+            fun select(index: Int) = group.showMode(buttons[index].id)
             fun frame(selected: Int) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
                     .idleFor(16, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -134,8 +121,8 @@ class DashboardDetailTest {
                     val down = android.os.SystemClock.uptimeMillis()
                     fun touch(action: Int) {
                         val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(),
-                            action, button.width / 2f, button.height / 2f, 0)
-                        button.dispatchTouchEvent(event)
+                            action, button.left + button.width / 2f, button.height / 2f, 0)
+                        group.dispatchTouchEvent(event)
                         event.recycle()
                     }
                     touch(android.view.MotionEvent.ACTION_DOWN)

@@ -44,6 +44,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
         set(value) {
             field = value
             findViewById<StatusCardLayout>(R.id.status_card)?.motion?.sync()
+            if (!value) findViewById<DashboardModeGroup>(R.id.outbound_modes)?.settle()
             sway?.sync()
         }
 

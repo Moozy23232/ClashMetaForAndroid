@@ -1,4 +1,5 @@
 <resources>
+    <string name="dash_home_short">首页</string>
     <string name="widget_edit">编辑仪表盘</string>
     <string name="widget_finish">保存仪表盘</string>
     <string name="widget_cancel">取消编辑</string>

@@ -93,6 +93,21 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         binding.self = this
         navItems.forEachIndexed { index, item -> slider.bind(index, item.icon, item.text) }
 
+        // Reserve the wider selected typeface even while unselected. Changing tabs
+        // should never make the label jump between its long and short forms.
+        val title = context.getString(R.string.dashboard)
+        val home = context.getString(R.string.dash_home_short)
+        val titlePaint = android.graphics.Paint(binding.navDashboardText.paint).apply { typeface = selectedLabel }
+        binding.navDashboardText.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
+            val usable = right - left - view.paddingLeft - view.paddingRight
+            val compact = usable > 0 && titlePaint.measureText(title) > usable
+            val label = if (compact) home else title
+            if (binding.navDashboardText.text != label) {
+                binding.navDashboardText.text = label
+                view.contentDescription = if (compact) title else null
+            }
+        }
+
         binding.shellPages.apply {
             adapter = PageAdapter()
             // Keep neighbouring pages alive so swiping is instant; pages
@@ -203,10 +218,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                 if (isSelected) item.iconSelected else item.iconUnselected
             )
             item.text.setTextColor(if (isSelected) accent else secondary)
-            item.text.setTypeface(
-                null,
-                if (isSelected) Typeface.BOLD else Typeface.NORMAL
-            )
+            item.text.typeface = if (isSelected) selectedLabel else Typeface.DEFAULT
         }
         slider.selected(selected)
     }
@@ -246,6 +258,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     }
 
     companion object {
+        private val selectedLabel = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         const val TAB_DASHBOARD = 0
         const val TAB_PROXY = 1
         const val TAB_PROFILES = 2
@@ -258,12 +271,13 @@ class ShellDesign(context: Context) : Design<Int>(context) {
             ((context.resources.configuration.fontScale - 1f).coerceAtLeast(0f) *
                 16f * context.resources.displayMetrics.density).toInt()
 
-        private fun navHeight(context: Context): Int =
+        internal fun navHeight(context: Context): Int =
             context.resources.getDimensionPixelSize(R.dimen.dash_bottom_nav_height) +
                 navExtraHeight(context)
 
         fun bottomOverlayHeight(context: Context): Int =
-            context.resources.getDimensionPixelSize(R.dimen.dash_bottom_nav_overlay) +
-                navExtraHeight(context)
+            navHeight(context) +
+                context.resources.getDimensionPixelSize(R.dimen.dash_bottom_nav_top) +
+                context.resources.getDimensionPixelSize(R.dimen.dash_bottom_nav_bottom)
     }
 }

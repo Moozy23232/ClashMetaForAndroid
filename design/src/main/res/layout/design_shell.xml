@@ -48,16 +48,16 @@
                  the full AT_MOST height inside a wrap_content parent,
                  which stretched the pill (and the blurred snapshot)
                  over the whole screen and pushed the nav row to the
-                 top. ShellDesign grows this 72dp base height for large
+                 top. ShellDesign grows this 66dp base height for large
                  font sizes and reserves the same space in the pages. -->
             <FrameLayout
                 android:id="@+id/bottom_nav"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/dash_bottom_nav_height"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="12dp">
+                android:layout_marginStart="@dimen/dash_bottom_nav_side"
+                android:layout_marginEnd="@dimen/dash_bottom_nav_side"
+                android:layout_marginTop="@dimen/dash_bottom_nav_top"
+                android:layout_marginBottom="@dimen/dash_bottom_nav_bottom">
 
                 <!-- Shared hardware backdrop (API 31+). The glass tint
                      stays consistent throughout scroll and tab motion. -->
@@ -104,8 +104,8 @@
                         android:gravity="center"
                         android:onClick="@{() -> self.selectTab(0)}"
                         android:orientation="vertical"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp">
 
                         <View
                             android:id="@+id/nav_dashboard_icon"
@@ -118,14 +118,13 @@
                             android:id="@+id/nav_dashboard_text"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="3dp"
                             android:gravity="center"
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:text="@string/dashboard"
                             android:textColor="?attr/dashAccentInk"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:textSize="@dimen/dash_bottom_nav_label" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -138,8 +137,8 @@
                         android:gravity="center"
                         android:onClick="@{() -> self.selectTab(1)}"
                         android:orientation="vertical"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp">
 
                         <View
                             android:id="@+id/nav_proxy_icon"
@@ -152,13 +151,13 @@
                             android:id="@+id/nav_proxy_text"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="3dp"
                             android:gravity="center"
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:text="@string/proxy"
                             android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="@dimen/dash_bottom_nav_label" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -171,8 +170,8 @@
                         android:gravity="center"
                         android:onClick="@{() -> self.selectTab(2)}"
                         android:orientation="vertical"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp">
 
                         <View
                             android:id="@+id/nav_profiles_icon"
@@ -185,13 +184,13 @@
                             android:id="@+id/nav_profiles_text"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="3dp"
                             android:gravity="center"
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:text="@string/profile"
                             android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="@dimen/dash_bottom_nav_label" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -204,8 +203,8 @@
                         android:gravity="center"
                         android:onClick="@{() -> self.selectTab(3)}"
                         android:orientation="vertical"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp">
 
                         <FrameLayout
                             android:layout_width="32dp"
@@ -233,13 +232,13 @@
                             android:id="@+id/nav_tools_text"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="3dp"
                             android:gravity="center"
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:text="@string/dash_tools"
                             android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="@dimen/dash_bottom_nav_label" />
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>

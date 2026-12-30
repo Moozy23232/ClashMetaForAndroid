@@ -273,12 +273,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setMode(mode: TunnelState.Mode) {
         withContext(Dispatchers.Main) {
-            binding.modeRule = mode == TunnelState.Mode.Rule
-            binding.modeGlobal = mode == TunnelState.Mode.Global
-            binding.modeDirect = mode == TunnelState.Mode.Direct
-            binding.segmentRule.isSelected = mode == TunnelState.Mode.Rule
-            binding.segmentGlobal.isSelected = mode == TunnelState.Mode.Global
-            binding.segmentDirect.isSelected = mode == TunnelState.Mode.Direct
+            binding.outboundModes.showMode(when (mode) {
+                TunnelState.Mode.Rule -> R.id.segment_rule
+                TunnelState.Mode.Global -> R.id.segment_global
+                TunnelState.Mode.Direct -> R.id.segment_direct
+                TunnelState.Mode.Script -> View.NO_ID
+            })
         }
     }
 
@@ -291,8 +291,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.proxyGroupCount = "—"
         binding.profileProgress = 0
 
-        binding.colorDashTextSecondary =
-            context.resolveThemedColor(R.attr.dashTextSecondary)
         binding.uploadChart.setSeriesColor(
             context.resolveThemedColor(R.attr.dashAccent), secondary = true
         )

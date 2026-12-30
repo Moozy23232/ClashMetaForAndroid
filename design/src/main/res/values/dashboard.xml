@@ -1,4 +1,5 @@
 <resources>
+    <string name="dash_home_short">Home</string>
     <string name="widget_edit">Edit dashboard</string>
     <string name="widget_finish">Save dashboard</string>
     <string name="widget_cancel">Discard edits</string>
