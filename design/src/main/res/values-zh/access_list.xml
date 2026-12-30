@@ -1,0 +1,8 @@
+<resources>
+    <string name="access_apps">应用访问控制</string>
+    <string name="access_find">应用名或包名</string>
+    <string name="access_no_matches">没有匹配的应用</string>
+    <string name="access_count">已选 %1$d 项</string>
+    <string name="access_select_results">选中所有搜索结果</string>
+    <string name="access_clear_results">取消选中所有搜索结果</string>
+</resources>

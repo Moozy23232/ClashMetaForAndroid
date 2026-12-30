@@ -1,0 +1,8 @@
+<resources>
+    <string name="access_apps">App access</string>
+    <string name="access_find">App or package</string>
+    <string name="access_no_matches">No matching apps</string>
+    <string name="access_count">%1$d selected</string>
+    <string name="access_select_results">Select all matching apps</string>
+    <string name="access_clear_results">Deselect all matching apps</string>
+</resources>
