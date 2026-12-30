@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design.view
 
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.model.ProxyQuery
 
 /** File counts are deliberately distinct from effective runtime data. No URL or secret leaves Profile. */
 data class QuickProfile(
@@ -13,12 +14,8 @@ data class QuickGroup(
     val name: String, val current: String, val selectable: Boolean, val nodes: List<Proxy>,
 ) {
     fun search(query: String): List<Proxy> {
-        val term = query.trim()
-        if (term.isEmpty()) return nodes
-        return nodes.filter {
-            it.name.contains(term, ignoreCase = true) || it.title.contains(term, ignoreCase = true) ||
-                it.subtitle.contains(term, ignoreCase = true)
-        }
+        val filter = ProxyQuery(query)
+        return if (filter.isEmpty) nodes else nodes.filter(filter::matches)
     }
 }
 

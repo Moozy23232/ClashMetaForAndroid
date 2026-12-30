@@ -20,12 +20,13 @@ class GroupedProxyAdapter(
     private val testGroup: (Int) -> Unit,
     private val locate: (Int) -> Unit,
     private val collapsedChanged: () -> Unit,
+    private val filtered: Boolean = false,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private class Header(val view: ProxyGroupHeader) : RecyclerView.ViewHolder(view)
     private val adapters = names.mapIndexed { index, _ ->
         ProxyAdapter(config, { select(index, it) }, { testNode(index, it) })
     }
-    private val collapsed = BooleanArray(names.size) { it != initialGroup }
+    private val collapsed = BooleanArray(names.size) { !filtered && it != initialGroup }
     private val parents = Array<ProxyState?>(names.size) { null }
     private val testing = BooleanArray(names.size)
     private val starts = IntArray(names.size + 1)
@@ -34,6 +35,20 @@ class GroupedProxyAdapter(
 
     private fun rebuildStarts() {
         for (i in names.indices) starts[i+1] = starts[i] + 1 + if (collapsed[i]) 0 else adapters[i].itemCount
+    }
+
+    internal fun source(group: Int) = adapters[group]
+
+    /** Bind a search projection. The main list's scroll and expansion state remain untouched. */
+    internal fun setMatches(rows: List<ProxyMatches>) {
+        check(filtered && rows.size == names.size)
+        rows.forEachIndexed { group, row ->
+            parents[group] = row.parent
+            adapters[group].states = row.nodes
+            adapters[group].selectable = row.selectable
+        }
+        rebuildStarts()
+        notifyDataSetChanged()
     }
 
     fun headerPosition(group: Int) = starts[group]
@@ -61,6 +76,8 @@ class GroupedProxyAdapter(
     }
 
     fun bindHeader(view: ProxyGroupHeader, group: Int) {
+        view.showActions(locateVisible = !filtered || adapters[group].states.any { it.proxy.name == parents[group]?.now },
+            testVisible = !filtered)
         view.bind(names[group], parents[group]?.now.orEmpty(), collapsed[group], testing[group],
             { toggle(group) }, { locate(group) }, { testGroup(group) })
     }

@@ -55,6 +55,16 @@ class ProxyPageAdapter(
         }
     }
 
+    internal fun source(group: Int) = adapters[group]
+
+    internal fun locate(group: Int, current: String): Boolean {
+        val index = adapters[group].states.indexOfFirst { it.proxy.name == current }
+        if (index < 0) return false
+        val page = parent?.findViewHolderForAdapterPosition(group) as? ProxyPageFactory.Holder ?: return false
+        (page.recyclerView.layoutManager as GridLayoutManager).scrollToPositionWithOffset(index, 0)
+        return true
+    }
+
     fun markNodeTesting(position: Int, name: String) {
         adapters.getOrNull(position)?.markNodeTesting(name)
     }

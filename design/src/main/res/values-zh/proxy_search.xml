@@ -1,0 +1,4 @@
+<resources>
+    <string name="proxy_clear_search">清空搜索</string>
+    <string name="proxy_selection_missing">当前结果中没有已选节点</string>
+</resources>

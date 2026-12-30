@@ -33,7 +33,7 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
         contentDescription = context.getString(description)
         background = RippleDrawable(ColorStateList.valueOf(0x1AE8503F), shape(inner, 999), null)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(11), dp(11), dp(11), dp(11))
+        setPadding(dp(14), dp(14), dp(14), dp(14))
         isFocusable = true
         isClickable = true
     }
@@ -67,7 +67,7 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
             addView(subtitle)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         listOf(locate, test, expand).forEach {
-            addView(it, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) })
+            addView(it, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         }
         isClickable = true
         isFocusable = true
@@ -77,6 +77,11 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(5), dp(5), dp(5), dp(5))
         })
+    }
+
+    fun showActions(locateVisible: Boolean, testVisible: Boolean) {
+        locate.visibility = if (locateVisible) VISIBLE else GONE
+        test.visibility = if (testVisible) VISIBLE else GONE
     }
 
     fun bind(name: String, selected: String, collapsed: Boolean, testing: Boolean,

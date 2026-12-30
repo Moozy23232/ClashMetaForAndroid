@@ -61,6 +61,7 @@ import com.github.kr328.clash.design.R as DesignR
  */
 class MainActivity : BaseActivity<ShellDesign>() {
     private var dashboardPage: MainDesign? = null
+    private var proxyDesign: ProxyDesign? = null
     private var shell: ShellDesign? = null
 
     private var exitIp: ExitIpController? = null
@@ -129,7 +130,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
         // ---- Proxy page (recreated when the group list changes) ----
         val proxyRequests = Channel<ProxyDesign.Request>(Channel.UNLIMITED)
         val reloadLock = Semaphore(10)
-        var proxyDesign: ProxyDesign? = null
         var proxyNames: List<String> = emptyList()
         var proxyStates: List<ProxyState> = emptyList()
         var proxyForwarder: Job? = null
@@ -203,6 +203,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         setTabTitle()
                         surface.bottomOverlay = bottomOverlay
                     }
+                proxyDesign?.closeSearch()
                 proxyDesign = design
                 shell.bindSnackbars(design)
 
@@ -273,6 +274,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         suspend fun onTabSelected(tab: Int) {
+            if (tab != ShellDesign.TAB_PROXY) proxyDesign?.closeSearch()
             if (tab != ShellDesign.TAB_DASHBOARD) panels.close()
             when (tab) {
                 ShellDesign.TAB_DASHBOARD -> {
@@ -759,6 +761,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val shell = this.shell
+        if (shell?.currentTab == ShellDesign.TAB_PROXY && proxyDesign?.closeSearch() == true) return
         if (shell != null && shell.currentTab != ShellDesign.TAB_DASHBOARD) {
             shell.selectTab(ShellDesign.TAB_DASHBOARD)
         } else if (dashboardPage?.cancelEditing() != true) {
