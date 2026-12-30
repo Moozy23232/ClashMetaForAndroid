@@ -71,28 +71,8 @@ class MetaFeatureSettingsDesign(
             R.string.disabled
         )
 
-        val screen = preferenceScreen(context) {
-            category(R.string.age_key_category)
-
-            clickable(
-                title = R.string.age_key_type_x25519,
-                summary = R.string.age_key_generate_summary,
-            ) {
-                clicked {
-                    requestAgeKeyHelper(hybrid = false)
-                }
-            }
-
-            clickable(
-                title = R.string.age_key_type_hybrid,
-                summary = R.string.age_key_generate_summary,
-            ) {
-                clicked {
-                    requestAgeKeyHelper(hybrid = true)
-                }
-            }
-
-            category(R.string.settings)
+        val screen = preferenceScreen(context, editsSnapshot = true) {
+            category(R.string.meta_core_options)
 
             selectableList(
                 value = configuration::unifiedDelay,
@@ -130,9 +110,7 @@ class MetaFeatureSettingsDesign(
                     R.string.always,
                 ),
                 title = R.string.find_process_mode,
-            ) {
-
-            }
+            )
 
             category(R.string.sniffer_setting)
 
@@ -153,17 +131,36 @@ class MetaFeatureSettingsDesign(
                 title = R.string.strategy
             ) {
                 listener = OnChangedListener {
-                    if (configuration.sniffer.enable == false) {
-                        snifferDependencies.forEach {
-                            it.enabled = false
-                        }
-                    } else {
-                        snifferDependencies.forEach {
-                            it.enabled = true
-                        }
-                    }
+                    val enabled = configuration.sniffer.enable != false
+                    snifferDependencies.forEach { it.enabled = enabled }
                 }
             }
+
+            selectableList(
+                value = configuration.sniffer::forceDnsMapping,
+                values = booleanValues,
+                valuesText = booleanValuesText,
+                title = R.string.force_dns_mapping,
+                configure = snifferDependencies::add,
+            )
+
+            selectableList(
+                value = configuration.sniffer::parsePureIp,
+                values = booleanValues,
+                valuesText = booleanValuesText,
+                title = R.string.parse_pure_ip,
+                configure = snifferDependencies::add,
+            )
+
+            selectableList(
+                value = configuration.sniffer::overrideDestination,
+                values = booleanValues,
+                valuesText = booleanValuesText,
+                title = R.string.override_destination,
+                configure = snifferDependencies::add,
+            )
+
+            category(R.string.meta_sniff_protocols)
 
             editableTextList(
                 value = configuration.sniffer.sniff.http::ports,
@@ -213,29 +210,7 @@ class MetaFeatureSettingsDesign(
                 configure = snifferDependencies::add,
             )
 
-            selectableList(
-                value = configuration.sniffer::forceDnsMapping,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.force_dns_mapping,
-                configure = snifferDependencies::add,
-            )
-
-            selectableList(
-                value = configuration.sniffer::parsePureIp,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.parse_pure_ip,
-                configure = snifferDependencies::add,
-            )
-
-            selectableList(
-                value = configuration.sniffer::overrideDestination,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.override_destination,
-                configure = snifferDependencies::add,
-            )
+            category(R.string.meta_sniff_scope)
 
             editableTextList(
                 value = configuration.sniffer::forceDomain,
@@ -306,39 +281,59 @@ class MetaFeatureSettingsDesign(
 
             category(R.string.geox_files)
 
-            clickable (
+            clickable(
                 title = R.string.import_geoip_file,
                 summary = R.string.press_to_import,
-            ){
+            ) {
                 clicked {
                     requests.trySend(Request.ImportGeoIp)
                 }
             }
 
-            clickable (
+            clickable(
                 title = R.string.import_geosite_file,
                 summary = R.string.press_to_import,
-            ){
+            ) {
                 clicked {
                     requests.trySend(Request.ImportGeoSite)
                 }
             }
 
-            clickable (
+            clickable(
                 title = R.string.import_country_file,
                 summary = R.string.press_to_import,
-            ){
+            ) {
                 clicked {
                     requests.trySend(Request.ImportCountry)
                 }
             }
-            
-            clickable (
+
+            clickable(
                 title = R.string.import_asn_file,
                 summary = R.string.press_to_import,
-            ){
+            ) {
                 clicked {
                     requests.trySend(Request.ImportASN)
+                }
+            }
+
+            category(R.string.age_key_category)
+
+            clickable(
+                title = R.string.age_key_type_x25519,
+                summary = R.string.age_key_generate_summary,
+            ) {
+                clicked {
+                    requestAgeKeyHelper(hybrid = false)
+                }
+            }
+
+            clickable(
+                title = R.string.age_key_type_hybrid,
+                summary = R.string.age_key_generate_summary,
+            ) {
+                clicked {
+                    requestAgeKeyHelper(hybrid = true)
                 }
             }
         }
