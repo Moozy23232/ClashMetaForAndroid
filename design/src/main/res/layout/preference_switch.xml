@@ -4,6 +4,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_dash_tools_ripple"
+        android:stateListAnimator="@animator/dash_press_scale"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"

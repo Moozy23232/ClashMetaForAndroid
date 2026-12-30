@@ -36,6 +36,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         imageTintList = ColorStateList.valueOf(fg)
         contentDescription = context.getString(description)
         background = RippleDrawable(feedback, shape(inner, 999), null)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         setPadding(dp(14), dp(14), dp(14), dp(14))
         isFocusable = true
@@ -63,6 +64,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         minimumHeight = dp(62)
         setPaddingRelative(dp(14), dp(9), dp(9), dp(9))
         background = RippleDrawable(feedback, surface, null)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(title)

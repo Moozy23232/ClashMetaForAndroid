@@ -106,6 +106,13 @@ class ProxyView(
         return super.performAccessibilityAction(action, arguments)
     }
 
+    override fun onDetachedFromWindow() {
+        testingTouch = false
+        isPressed = false
+        jumpDrawablesToCurrentState()
+        super.onDetachedFromWindow()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < hiddenTop) return false

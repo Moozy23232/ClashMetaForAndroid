@@ -194,7 +194,7 @@ internal class ExitIpController(
                 !supported -> R.string.exit_probe_unsupported
                 running() -> R.string.exit_probe_title
                 else -> R.string.exit_probe_system
-            }))
+            }), holdCountry = foreground && dashboard.exitVisible && store.automaticExitCheck)
             ExitRefresh.State.Checking -> dashboard.setExitProbe(getString(R.string.exit_probe_checking), checking = true)
             is ExitRefresh.State.Unavailable -> {
                 details = getString(when (state.reason) {

@@ -54,10 +54,36 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
         maxOf(minimumWidth, labels.maxOf { widthOf(context.getString(it)) })
 
     private val mask = Path()
+    internal val motion = DashboardMotion(this)
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        motion.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        motion.detach()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (isAttachedToWindow) motion.updateVisibility()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (isAttachedToWindow) motion.sync()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) motion.sync()
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val radius = resources.getDimension(R.dimen.widget_corner)
+        val radius = resources.getDimension(R.dimen.dashboard_corner)
         mask.rewind()
         mask.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
     }

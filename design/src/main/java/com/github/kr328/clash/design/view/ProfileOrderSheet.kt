@@ -44,6 +44,7 @@ internal class ProfileOrderSheet(
 
     private fun action(icon: Int) = ImageButton(context).apply {
         layoutParams = LayoutParams(context.dp(48), context.dp(48))
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
         background = context.getDrawable(R.drawable.bg_profiles_action)
         setImageResource(icon)
         setColorFilter(context.resolveThemedColor(R.attr.dashTextPrimary))

@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.component.ProxyView
+import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
 import com.github.kr328.clash.design.util.resolveThemedColor
 import java.util.Locale
 import org.junit.Assert.*
@@ -68,6 +69,92 @@ class DashboardSheetTest {
             setLocale(if (dark) Locale.SIMPLIFIED_CHINESE else Locale.US)
         })
         return ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
+    }
+
+    @Test fun materialBackgroundAndHeaderRenderExactlyOneHandle() {
+        for (dark in listOf(false, true)) {
+            val ctx = theme(dark)
+            val legacy = AppBottomSheetDialog(ctx)
+            legacy.setContentView(View(ctx).apply { minimumHeight = 200 })
+            legacy.show()
+            val id = com.google.android.material.R.id.design_bottom_sheet
+            fun draw(dialog: AppBottomSheetDialog): Bitmap {
+                val frame = checkNotNull(dialog.findViewById<FrameLayout>(id))
+                frame.place(390)
+                val image = Bitmap.createBitmap(390, frame.height, Bitmap.Config.ARGB_8888)
+                frame.draw(Canvas(image))
+                return image
+            }
+            // Verify the real drawable-v23 background is loaded on the original file menu.
+            val old = draw(legacy)
+            val surface = ctx.resolveThemedColor(R.attr.dashCard)
+            assertEquals(surface, old.getPixel(150, 12))
+            assertNotEquals(surface, old.getPixel(212, 12))
+            old.recycle()
+            legacy.dismiss()
+            val choices = listOf(DashboardProfileChoice(java.util.UUID(0, 1), "Sample", "Local", true))
+            val cases = listOf(
+                DashboardSheet(ctx, "Example", {}, headerGapDp = 4).apply {
+                    val rows = android.view.LayoutInflater.from(ctx).inflate(R.layout.dialog_profiles_menu, this, false)
+                    addView(NestedScrollView(ctx).apply { addView(rows) }, -1, -2)
+                },
+                ProfileOrderSheet(ctx, emptyList(), {}) {},
+                ProfileQuickSheet(ctx, profile, {}, {}, {}, {}),
+                GroupQuickSheet(ctx, listOf(group.name), group.name, false, {}, {}) { _, _ -> },
+                ProfileSwitcherSheet(ctx, choices, {}) {},
+            )
+            for (content in cases) {
+                val dialog = AppBottomSheetDialog(ctx, startExpanded = content is ProfileSwitcherSheet)
+                dialog.setDashboardContent(content)
+                dialog.show()
+                val image = draw(dialog)
+                val handle = ctx.resolveThemedColor(R.attr.dashTextSecondary)
+                assertEquals(10, content.getChildAt(0).top)
+                assertEquals(28, content.getChildAt(0).width)
+                assertEquals(4, content.getChildAt(0).height)
+                assertEquals(handle, image.getPixel(195, 12))
+                for (y in 5..19) for (x in 150..240) {
+                    if (x !in 181..208 || y !in 10..13) {
+                        assertEquals("extra line at $x/$y", surface, image.getPixel(x, y))
+                    }
+                }
+                val close = content.button(R.string.close)
+                assertTrue(close.width >= 48 && close.height >= 48)
+                assertEquals(390 - 16, close.right + (close.parent as View).left)
+                image.recycle()
+                dialog.dismiss()
+            }
+        }
+    }
+
+    @Test fun profileMenuHasCompactRowsAndGrowsForLongText() {
+        for ((width, scale) in listOf(390 to 1f, 320 to 2f, 720 to 1f)) {
+            val ctx = theme(width != 720, scale)
+            val menu = android.view.LayoutInflater.from(ctx).inflate(R.layout.dialog_profiles_menu, null) as ViewGroup
+            if (width == 320) menu.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            val actions = (0 until menu.childCount).map { menu.getChildAt(it) as TextView }
+            assertEquals(5, actions.size)
+            val clicks = mutableListOf<Int>()
+            actions.forEachIndexed { index, action ->
+                action.setOnClickListener { clicks += index }
+            }
+            if (scale > 1) actions[3].text = "Share this profile with a QR code"
+            menu.place(width - 32, 2000)
+            for (row in actions) {
+                assertTrue(row.height >= 54)
+                if (scale == 1f) assertTrue(row.height <= 56)
+                assertEquals(24, row.compoundDrawablesRelative[0].intrinsicWidth)
+                assertTrue(row.isFocusable)
+                assertTrue(row.height >= row.layout.height + row.paddingTop + row.paddingBottom)
+                row.performClick()
+            }
+            if (scale > 1) assertTrue(actions[3].height > 56 && actions[3].lineCount > 1)
+            assertEquals(listOf(0, 1, 2, 3, 4), clicks)
+            actions[0].visibility = View.GONE
+            actions[3].visibility = View.GONE
+            menu.place(width - 32, 2000)
+            assertEquals(actions.filter { it.visibility == View.VISIBLE }.sumOf { it.height }, menu.height)
+        }
     }
 
     @Test fun profileActionsAndUnknownFields() {

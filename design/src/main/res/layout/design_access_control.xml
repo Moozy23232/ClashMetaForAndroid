@@ -35,6 +35,7 @@
                     android:paddingEnd="8dp">
 
                     <ImageButton
+                        android:stateListAnimator="@animator/dash_press_button"
                         android:id="@+id/activity_bar_close_view"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
@@ -79,6 +80,7 @@
                         android:visibility="gone" />
 
                     <ImageButton
+                        android:stateListAnimator="@animator/dash_press_button"
                         android:id="@+id/search_view"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
@@ -89,6 +91,7 @@
                         android:tint="?attr/dashTextPrimary" />
 
                     <ImageButton
+                        android:stateListAnimator="@animator/dash_press_button"
                         android:id="@+id/access_clear"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
@@ -100,6 +103,7 @@
                         android:visibility="gone" />
 
                     <ImageButton
+                        android:stateListAnimator="@animator/dash_press_button"
                         android:id="@+id/access_apply"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
@@ -111,6 +115,7 @@
                         android:visibility="gone" />
 
                     <ImageButton
+                        android:stateListAnimator="@animator/dash_press_button"
                         android:id="@+id/menu_view"
                         android:layout_width="48dp"
                         android:layout_height="48dp"

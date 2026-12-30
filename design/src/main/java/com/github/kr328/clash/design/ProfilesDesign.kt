@@ -12,7 +12,6 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.GridLayoutManager
 import com.github.kr328.clash.design.adapter.ProfileAdapter
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.view.DashboardPeekHost
 import com.github.kr328.clash.design.view.DashboardSheet
 import com.github.kr328.clash.design.view.ProfileOrderSheet
 import com.github.kr328.clash.design.view.dp
@@ -135,7 +134,7 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
             showProfiles()
             dialog.dismiss()
         }
-        dialog.setContentView(DashboardPeekHost(sheet, dialog.behavior))
+        dialog.setDashboardContent(sheet)
         dialog.show()
     }
 
@@ -149,10 +148,10 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         binding.self = dialog
         binding.profile = profile
 
-        val sheet = DashboardSheet(context, profile.name) { dialog.dismiss() }
+        val sheet = DashboardSheet(context, profile.name, { dialog.dismiss() }, headerGapDp = 4)
         sheet.addView(NestedScrollView(context).apply { addView(binding.root) },
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        dialog.setContentView(DashboardPeekHost(sheet, dialog.behavior))
+        dialog.setDashboardContent(sheet)
         dialog.show()
     }
 
