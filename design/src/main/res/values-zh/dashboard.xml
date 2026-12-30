@@ -1,0 +1,29 @@
+<resources>
+    <string name="widget_edit">编辑仪表盘</string>
+    <string name="widget_finish">保存仪表盘</string>
+    <string name="widget_cancel">取消编辑</string>
+    <string name="widget_restore">恢复默认布局</string>
+    <string name="widget_add">添加%s</string>
+    <string name="widget_remove">移除%s</string>
+    <string name="widget_addable">可添加</string>
+    <string name="widget_drag">长按拖动卡片，或点按调整位置。</string>
+    <string name="widget_reorder">移动%s</string>
+    <string name="widget_up">上移</string>
+    <string name="widget_down">下移</string>
+    <string name="widget_settings">状态卡设置</string>
+    <string name="widget_exit">显示出口 IP 和质量</string>
+    <string name="widget_duration">显示运行时长</string>
+    <string name="widget_vpn">VPN</string>
+    <string name="widget_service">服务状态</string>
+    <string name="widget_local">内网 IP</string>
+    <string name="widget_memory">内存信息</string>
+    <string name="widget_pss">仅界面进程 PSS · 不含 VPN 和内核</string>
+    <string name="widget_traffic">本次流量统计</string>
+    <string name="widget_traffic_count">↑ %1$s    ↓ %2$s</string>
+    <string name="widget_vpn_ready">VPN 已连接</string>
+    <string name="widget_vpn_idle">VPN 未连接</string>
+    <string name="widget_vpn_config">VPN 设置 · %s</string>
+    <string name="widget_local_hint">无线或有线网络 · 点按刷新</string>
+    <string name="widget_session">本次服务会话</string>
+    <string name="widget_metrics_refresh">点按刷新</string>
+</resources>

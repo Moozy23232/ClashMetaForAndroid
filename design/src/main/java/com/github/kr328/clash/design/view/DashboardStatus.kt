@@ -33,6 +33,20 @@ internal class DashboardStatus(
     private val quality = child<TextView>(R.id.exit_probe_quality)
     private val org = child<TextView>(R.id.exit_probe_org)
 
+    private val exitControls = child<View>(R.id.exit_controls)
+    private var showExit = true
+    private var showDuration = true
+    private var hasResult = false
+    private var startTime: Long? = null
+
+    fun setVisibility(exit: Boolean, elapsed: Boolean) {
+        showExit = exit
+        showDuration = elapsed
+        exitControls.visibility = if (showExit) View.VISIBLE else View.GONE
+        badges.visibility = if (showExit && hasResult) View.VISIBLE else View.GONE
+        setDuration(startTime)
+    }
+
     private var running = false
     var pendingTarget: Boolean? = null
         private set
@@ -90,8 +104,9 @@ internal class DashboardStatus(
     }
 
     fun setDuration(startedAt: Long?) {
-        duration.visibility = if (startedAt == null) View.GONE else View.VISIBLE
-        if (startedAt == null) return
+        startTime = startedAt
+        duration.visibility = if (startedAt == null || !showDuration) View.GONE else View.VISIBLE
+        if (startedAt == null || !showDuration) return
         val s = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1000
         val time = String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
         duration.text = context.getString(R.string.exit_runtime, time)
@@ -107,7 +122,8 @@ internal class DashboardStatus(
             address, networkType, rating, organization,
             context.getString(R.string.exit_probe_refresh).takeIf { networkType != null }
         ).joinToString(", ")
-        badges.visibility = if (networkType == null) View.GONE else View.VISIBLE
+        hasResult = networkType != null
+        badges.visibility = if (!showExit || !hasResult) View.GONE else View.VISIBLE
         type.text = networkType
         quality.text = rating
         org.text = organization

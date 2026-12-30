@@ -1,0 +1,144 @@
+package com.github.kr328.clash.util
+
+import android.app.Activity
+import android.app.Application
+import android.content.DialogInterface
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Switch
+import com.github.kr328.clash.design.MainDesign
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.remote.StatusClient
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [29, 31, 35], qualifiers = "w400dp-h900dp-mdpi")
+class DashboardExitTest {
+    private lateinit var page: MainDesign
+
+    private fun find(view: View, predicate: (View) -> Boolean): View? {
+        if (predicate(view)) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            find(view.getChildAt(i), predicate)?.let { return it }
+        }
+        return null
+    }
+
+    private fun layout() {
+        shadowOf(Looper.getMainLooper()).idle()
+        page.root.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
+        page.root.layout(0, 0, 400, 900)
+    }
+
+    private fun tap(id: Int) {
+        assertTrue(page.root.findViewById<View>(id)!!.performClick())
+        layout()
+    }
+
+    private fun showExit(value: Boolean) {
+        tap(R.id.widget_edit)
+        val title = page.context.getString(R.string.widget_settings)
+        checkNotNull(find(page.root) { it.contentDescription == title }).performClick()
+        layout()
+        val alert = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val label = page.context.getString(R.string.widget_exit)
+        val toggle = find(alert.window!!.decorView) { it is Switch && it.text == label } as Switch
+        assertEquals(!value, toggle.isChecked)
+        toggle.performClick()
+        alert.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        layout()
+        assertEquals(if (value) View.VISIBLE else View.GONE,
+            page.root.findViewById<View>(R.id.exit_controls)!!.visibility)
+    }
+
+    @Test fun committedLayoutControlsRequestsAcrossActivityInstances() = runTest {
+        var calls = 0
+        var cancelled = 0
+        val scope = this
+        fun open(activity: Activity): ExitIpController {
+            activity.setTheme(R.style.AppThemeLight)
+            page = MainDesign(activity)
+            activity.setContentView(page.root)
+            layout()
+            return ExitIpController(scope, page, UiStore(activity), StatusClient(activity), lookup = {
+                if (++calls == 1) try {
+                    awaitCancellation()
+                } finally {
+                    cancelled++
+                }
+                null
+            }) { true }
+        }
+        val first = Robolectric.buildActivity(Activity::class.java).setup()
+        val store = UiStore(first.get())
+        store.automaticExitCheck = true
+        val before = store.dashboardLayout
+        val original = open(first.get())
+        original.setForeground(true)
+        advanceTimeBy(700)
+        assertEquals(1, calls)
+
+        showExit(false)
+        assertTrue(page.exitVisible)
+        tap(R.id.widget_cancel)
+        assertEquals(View.VISIBLE, page.root.findViewById<View>(R.id.exit_controls)!!.visibility)
+        assertEquals(before, store.dashboardLayout)
+        assertEquals(0, cancelled)
+
+        showExit(false)
+        tap(R.id.widget_edit)
+        // Leave DashboardChanged unconsumed, as when the activity is busy with a binder call.
+        runCurrent()
+        assertEquals(1, cancelled)
+        assertFalse(page.exitVisible)
+        assertTrue(store.automaticExitCheck)
+        assertNotEquals(before, store.dashboardLayout)
+        original.refresh.selected("A", "B", true)
+        original.refresh.routeChanged() // ServiceRecreated
+        original.setForeground(false)
+        original.setForeground(true)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        original.setForeground(false)
+        first.pause().stop().destroy()
+
+        val second = Robolectric.buildActivity(Activity::class.java).setup()
+        val restored = open(second.get())
+        assertFalse(page.exitVisible)
+        restored.setForeground(true)
+        restored.refresh.selected("B", "C", true)
+        restored.refresh.routeChanged()
+        restored.refresh.manual()
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        showExit(true)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        tap(R.id.widget_edit)
+        assertTrue(page.exitVisible)
+        advanceUntilIdle()
+        assertEquals(2, calls)
+        restored.refresh.selected("C", "D", true)
+        advanceUntilIdle()
+        assertEquals(3, calls)
+        restored.setForeground(false)
+        second.pause().stop().destroy()
+    }
+}

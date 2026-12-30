@@ -16,6 +16,9 @@ import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import com.github.kr328.clash.design.view.DashboardStatus
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.view.DashboardWidget
+import com.github.kr328.clash.design.view.DashboardWidgets
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +35,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenProxy,
         RefreshProfile,
         CheckExitIp,
-        ExitIpDetails
+        ExitIpDetails,
+        DashboardChanged,
+        NetworkSettings,
+        RefreshLocalWidgets
     }
 
     private val binding = DesignMainBinding
@@ -47,6 +53,29 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         refresh = { request(Request.CheckExitIp) },
         details = { request(Request.ExitIpDetails) },
     )
+
+    private var lastTrafficTotal: Long? = null
+    private val preferences = UiStore(context)
+    var onExitVisibilityChanged: (() -> Unit)? = null
+    private val widgets: DashboardWidgets = DashboardWidgets(root, status, preferences.dashboardLayout,
+        onSave = {
+            preferences.dashboardLayout = it
+            onExitVisibilityChanged?.invoke()
+            lastTrafficTotal = null
+            if (!shows(DashboardWidget.Speed)) clearTrafficHistory()
+            request(Request.DashboardChanged)
+        },
+        onNetwork = { request(Request.NetworkSettings) },
+        onRefresh = { request(Request.RefreshLocalWidgets) },
+    )
+
+    fun cancelEditing() = widgets.cancel()
+    fun shows(widget: DashboardWidget): Boolean = widgets.contains(widget)
+    val exitVisible get() = widgets.exitVisible
+    val durationVisible get() = widgets.durationVisible
+
+    fun setWidget(widget: DashboardWidget, value: String?, hint: String?) =
+        widgets.set(widget, value, hint)
 
     val pendingPowerTarget: Boolean? get() = status.pendingTarget
 
@@ -122,7 +151,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         withContext(Dispatchers.Main) {
             if (lastGroupNames == names) return@withContext
             lastGroupNames = names.toList()
-            binding.hasProxyGroups = names.isNotEmpty()
             binding.proxyGroupCount = names.size.toString()
 
             val container = binding.groupChips
@@ -130,10 +158,14 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val density = context.resources.displayMetrics.density
             // Cap chips so a long group list cannot overflow the card;
             // the count above still shows the real total.
-            names.take(6).forEachIndexed { index, name ->
+            val previews = names.take(4).map { name ->
+                val title = name.trim()
+                if (title.isEmpty()) "?" else title.substring(0, title.offsetByCodePoints(0, 1))
+            } + if (names.size > 4) listOf("+${names.size - 4}") else emptyList()
+            previews.forEachIndexed { index, name ->
                 val chip = TextView(context).apply {
-                    text = name.trim().firstOrNull()?.toString() ?: "?"
-                    textSize = 15f
+                    text = name
+                    textSize = if (name.startsWith("+")) 11f else 13f
                     setTextColor(
                         context.resolveThemedColor(R.attr.dashTextPrimary)
                     )
@@ -141,7 +173,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     includeFontPadding = false
                     setBackgroundResource(R.drawable.bg_dash_chip_unselected)
                 }
-                val size = (44 * density).toInt()
+                val size = (36 * density).toInt()
                 val params = android.widget.LinearLayout.LayoutParams(
                     size, size
                 ).apply {
@@ -160,12 +192,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         withContext(Dispatchers.Main) {
             lastRunning = running
             status.setRunning(running)
+            setWidget(DashboardWidget.Service, context.getString(if (running) R.string.running else R.string.stopped),
+                context.getString(R.string.widget_session))
             if (!running) clearTrafficHistory()
         }
     }
 
     private var lastTrafficNow: Long? = null
-    private var lastTrafficTotal: Long? = null
     private var lastSampleAt = -1L
     private val trafficUnits = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
 
@@ -187,8 +220,11 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 binding.forwarded = compactTraffic(bytes.total)
                 binding.uploadTotal = compactTraffic(bytes.upload)
                 binding.downloadTotal = compactTraffic(bytes.download)
+                setWidget(DashboardWidget.Traffic, compactTraffic(bytes.total),
+                    context.getString(R.string.widget_traffic_count,
+                        compactTraffic(bytes.upload), compactTraffic(bytes.download)))
             }
-            if (recordHistory && lastRunning == true) {
+            if (recordHistory && lastRunning == true && shows(DashboardWidget.Speed)) {
                 val at = SystemClock.elapsedRealtime()
                 // Events may also request a sample; avoid representing
                 // several reads within one second as distinct chart seconds.
@@ -269,8 +305,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.hasProfileMeta = false
         binding.hasProfileUsage = false
         binding.canRefreshProfile = false
-        binding.hasProxyGroups = false
-        binding.proxyGroupCount = "0"
+        binding.proxyGroupCount = "—"
         binding.profileProgress = 0
 
         binding.colorDashTextSecondary =
@@ -288,35 +323,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.downloadSpeedUnit = "B/s"
         binding.uploadTotal = "0 B"
         binding.downloadTotal = "0 B"
-
-        // One-shot staggered card entrance (FlClash-like), ~350ms total.
-        val cards = listOf(
-            status.root,
-            binding.speedCard,
-            binding.modeCard,
-            binding.profileCard,
-            binding.groupsCard,
-        )
-        val rise = 18f * context.resources.displayMetrics.density
-        cards.forEach { card ->
-            card.alpha = 0f
-            card.translationY = rise
-        }
-        binding.root.post {
-            cards.forEachIndexed { index, card ->
-                card.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setStartDelay(index * 45L)
-                    .setDuration(300)
-                    .setInterpolator(DecelerateInterpolator())
-                    .withEndAction {
-                        card.alpha = 1f
-                        card.translationY = 0f
-                    }
-                    .start()
-            }
-        }
     }
 
     fun setExitProbe(
