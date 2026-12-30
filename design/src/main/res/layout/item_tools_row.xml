@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layout xmlns:android="http://schemas.android.com/apk/res/android">
+    <data>
+        <import type="android.view.View" />
+        <import type="android.text.TextUtils" />
+        <variable name="self" type="com.github.kr328.clash.design.SettingsDesign" />
+        <variable name="request" type="com.github.kr328.clash.design.SettingsDesign.Request" />
+        <variable name="title" type="String" />
+        <variable name="subtitle" type="String" />
+        <variable name="icon" type="android.graphics.drawable.Drawable" />
+        <variable name="showDivider" type="boolean" />
+        <variable name="hide" type="boolean" />
+    </data>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="@{hide ? View.GONE : View.VISIBLE}">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="62dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/bg_dash_tools_ripple"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:onClick="@{() -> self.request(request)}"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <FrameLayout
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_dash_icon_chip">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@{icon}"
+                    android:tint="?attr/dashAccent" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@{title}"
+                    android:textColor="?attr/dashTextPrimary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@{subtitle}"
+                    android:textColor="?attr/dashTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="@{TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE}" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_dash_chevron_right"
+                android:tint="?attr/dashTextSecondary" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="64dp"
+            android:layout_marginEnd="16dp"
+            android:background="?attr/dashCardStroke"
+            android:importantForAccessibility="no"
+            android:visibility="@{showDivider ? View.VISIBLE : View.GONE}" />
+    </LinearLayout>
+</layout>

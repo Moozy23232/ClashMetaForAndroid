@@ -22,6 +22,16 @@ abstract class Design<R>(val context: Context) :
     val surface = Surface()
     val requests: Channel<R> = Channel(Channel.UNLIMITED)
 
+    // Embedded pages show snackbars in the shell, not in the pager's own
+    // CoordinatorLayout behind the fixed floating navigation overlay.
+    private var toastHost: WeakReference<View>? = null
+    private var toastAnchor: WeakReference<View>? = null
+
+    internal fun setToastHost(host: View, anchor: View) {
+        toastHost = WeakReference(host)
+        toastAnchor = WeakReference(anchor)
+    }
+
     suspend fun showToast(
         resId: Int,
         duration: ToastDuration,
@@ -36,15 +46,24 @@ abstract class Design<R>(val context: Context) :
         configure: Snackbar.() -> Unit = {}
     ) {
         withContext(Dispatchers.Main) {
+            val host = toastHost?.get()?.takeIf { it.isAttachedToWindow }
+            val anchor = toastAnchor?.get()?.takeIf { it.isAttachedToWindow }
+            val embedded = host != null && anchor != null
             Snackbar.make(
-                root,
+                if (embedded) checkNotNull(host) else root,
                 message,
                 when (duration) {
                     ToastDuration.Short -> Snackbar.LENGTH_SHORT
                     ToastDuration.Long -> Snackbar.LENGTH_LONG
                     ToastDuration.Indefinite -> Snackbar.LENGTH_INDEFINITE
                 }
-            ).apply(configure).show()
+            ).apply {
+                if (embedded) {
+                    setAnchorView(anchor)
+                    setAnchorViewLayoutListenerEnabled(true)
+                }
+                configure()
+            }.show()
         }
     }
 

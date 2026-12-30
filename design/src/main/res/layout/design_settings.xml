@@ -38,457 +38,153 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height}"
-                android:paddingBottom="@{(float) self.surface.insets.bottom + self.surface.bottomOverlay + 16}">
-                <LinearLayout
+                android:paddingBottom="@{(float) self.surface.insets.bottom + self.surface.bottomOverlay + @dimen/dash_page_padding}">
+
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.StartApp)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    android:layout_marginEnd="24dp"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/general"
+                    android:textColor="?attr/dashTextSecondary"
+                    android:textSize="13sp" />
 
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_settings"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/app"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
                     android:layout_marginEnd="16dp"
                     android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.StartNetwork)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    android:clipToOutline="true"
+                    android:orientation="vertical">
 
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
+                    <include
+                        android:id="@+id/tool_start_app"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartApp}"
+                        app:title="@{@string/app}"
+                        app:icon="@{@drawable/ic_baseline_settings}"
+                        app:showDivider="@{true}" />
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_dns"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
+                    <include
+                        android:id="@+id/tool_start_network"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartNetwork}"
+                        app:title="@{@string/network}"
+                        app:icon="@{@drawable/ic_baseline_dns}"
+                        app:showDivider="@{true}" />
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/network"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                    <include
+                        android:id="@+id/tool_start_override"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartOverride}"
+                        app:title="@{@string/override}"
+                        app:icon="@{@drawable/ic_baseline_extension}"
+                        app:showDivider="@{true}" />
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
+                    <include
+                        android:id="@+id/tool_start_meta_feature"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartMetaFeature}"
+                        app:title="@{@string/meta_features}"
+                        app:icon="@{@drawable/ic_baseline_meta}" />
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="24dp"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginEnd="24dp"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/dash_tools_diagnostics"
+                    android:textColor="?attr/dashTextSecondary"
+                    android:textSize="13sp" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
                     android:layout_marginEnd="16dp"
                     android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.StartOverride)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    android:clipToOutline="true"
+                    android:orientation="vertical">
 
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
+                    <include
+                        android:id="@+id/tool_open_providers"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenProviders}"
+                        app:title="@{@string/providers}"
+                        app:icon="@{@drawable/ic_baseline_swap_vertical_circle}"
+                        app:showDivider="@{true}"
+                        app:hide="@{!clashRunning || !hasProviders}" />
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_extension"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/override"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
+                    <include
+                        android:id="@+id/tool_open_logs"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenLogs}"
+                        app:title="@{@string/logs}"
+                        app:icon="@{@drawable/ic_baseline_assignment}" />
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="24dp"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginEnd="24dp"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/dash_tools_support"
+                    android:textColor="?attr/dashTextSecondary"
+                    android:textSize="13sp" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
                     android:layout_marginEnd="16dp"
                     android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.StartMetaFeature)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    android:clipToOutline="true"
+                    android:orientation="vertical">
 
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
+                    <include
+                        android:id="@+id/tool_open_help"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenHelp}"
+                        app:title="@{@string/help}"
+                        app:icon="@{@drawable/ic_baseline_help_center}"
+                        app:showDivider="@{true}" />
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_meta"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
+                    <include
+                        android:id="@+id/tool_open_about"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenAbout}"
+                        app:title="@{@string/about}"
+                        app:icon="@{@drawable/ic_baseline_info}"
+                        app:showDivider="@{true}" />
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/meta_features"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
+                    <include
+                        android:id="@+id/tool_check_update"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.CheckUpdate}"
+                        app:title="@{@string/check_update}"
+                        app:icon="@{@drawable/ic_baseline_cloud_download}"
+                        app:subtitle="@{buildInfo}" />
                 </LinearLayout>
-
-
-                <!-- Moved from dashboard (v7) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="28dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.OpenProviders)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale"
-                    android:visibility="@{clashRunning &amp;&amp; hasProviders ? View.VISIBLE : View.GONE}">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_swap_vertical_circle"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/providers"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
-
-                <!-- Moved from dashboard (v7) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.OpenLogs)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_assignment"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/logs"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
-
-                <!-- Moved from dashboard (v7) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.OpenHelp)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_help_center"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/help"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
-
-                <!-- Moved from dashboard (v7) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.OpenAbout)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_info"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/about"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
-
-                <!-- Fork in-app updater -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_dash_card"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_dash_ripple_card"
-                    android:gravity="center_vertical"
-                    android:onClick="@{() -> self.request(Request.CheckUpdate)}"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_dash_icon_chip">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_baseline_cloud_download"
-                            android:tint="?attr/dashAccent" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/check_update"
-                            android:textColor="?attr/dashTextPrimary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@{buildInfo}"
-                            android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dash_chevron_right"
-                        android:tint="?attr/dashTextSecondary" />
-                </LinearLayout>
-
             </LinearLayout>
         </com.github.kr328.clash.design.view.ObservableScrollView>
 
