@@ -195,6 +195,13 @@ class GroupedProxyAdapter(
         collapsedChanged()
     }
 
+    internal fun updateColumns() {
+        settle()
+        adapters.forEach { it.updateColumns() }
+        list?.invalidateItemDecorations()
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+    }
+
     fun toggle(group: Int) {
         if (group !in names.indices) return
         if (unfold?.group != group) settle()

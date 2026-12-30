@@ -4,17 +4,22 @@ import android.app.Activity
 import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
+import androidx.appcompat.widget.PopupMenu
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.GroupedProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyPageAdapter
+import com.github.kr328.clash.design.component.ProxyMenu
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.ui.Surface
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -49,6 +54,8 @@ class ProxyRefreshTest {
     }
 
     private class Changes : RecyclerView.AdapterDataObserver() {
+        var resets = 0
+        override fun onChanged() { resets++ }
         val positions = mutableListOf<Int>()
         val removed = mutableListOf<IntRange>()
         val inserted = mutableListOf<IntRange>()
@@ -135,6 +142,108 @@ class ProxyRefreshTest {
             val top = grid.getChildAt(0).top
             assertEquals(columns, (0 until grid.childCount).count { grid.getChildAt(it).top == top })
             runOnMain { assertFalse(pager.updateAdapter(0, data, true, owner, emptyMap())) }
+        }
+    }
+
+    @Test fun menuChangesOnlyTheGridAndStillReloadsWhenSorting() {
+        val activity = controller.get()
+        val anchor = View(activity)
+        val store = UiStore(activity)
+        store.proxyLine = 2
+        store.proxyGrouped = true
+        val requests = Channel<ProxyDesign.Request>(Channel.UNLIMITED)
+        val changed = mutableListOf<Int>()
+        val controller = ProxyMenu(activity, anchor, null, store, requests) {
+            changed += store.proxyLine
+        }
+        val menu = PopupMenu(activity, anchor).apply { inflate(R.menu.menu_proxy) }.menu
+        fun choose(id: Int) = assertTrue(controller.onMenuItemClick(menu.findItem(id)))
+        listOf(R.id.single, R.id.multiple, R.id.doubles, R.id.doubles).forEach(::choose)
+        assertEquals(listOf(1, 3, 2), changed)
+        assertTrue(menu.findItem(R.id.doubles).isChecked)
+        assertTrue(requests.tryReceive().isFailure)
+        choose(R.id.delay)
+        assertEquals(ProxyDesign.Request.ReloadAll, requests.tryReceive().getOrThrow())
+        choose(R.id.proxy_layout_tabs)
+        assertEquals(ProxyDesign.Request.ReLaunch, requests.tryReceive().getOrThrow())
+        assertFalse(store.proxyGrouped)
+        requests.close()
+    }
+
+    @Test fun localColumnsKeepLoadedAndFoldedStateAndDoNotWidenTheNextDelayUpdate() = runOnMain {
+        val owner = ProxyState("n1")
+        val rows = ProxyAdapter(config, {})
+        val pager = ProxyPageAdapter(Surface(), config, listOf(rows)) {}
+        val grid = GroupedProxyAdapter(config, listOf("A", "B"), 0, { _, _ -> }, { _, _ -> }, {}, {}, {})
+        val vertical = Changes()
+        val horizontal = Changes()
+        rows.registerAdapterDataObserver(horizontal)
+        grid.registerAdapterDataObserver(vertical)
+        pager.updateAdapter(0, data, true, owner, emptyMap())
+        grid.updateGroup(0, data, true, owner, emptyMap())
+        grid.updateGroup(1, data, true, owner, emptyMap())
+        val selected = rows.states[1]
+        val folded = grid.source(1).states
+        selected.testing = true
+        selected.update(true)
+        for ((step, columns) in listOf(1, 3, 2).withIndex()) {
+            config.proxyLine = columns
+            horizontal.positions.clear()
+            vertical.positions.clear()
+            pager.updateColumns()
+            grid.updateColumns()
+            assertEquals(step + 1, horizontal.resets)
+            assertEquals((0 until grid.itemCount).toList(), vertical.positions)
+            assertEquals(data.size + 2, grid.itemCount)
+            assertSame(folded, grid.source(1).states)
+            assertSame(selected, rows.states[1])
+            assertTrue(selected.testing && selected.selected)
+        }
+        horizontal.positions.clear()
+        vertical.positions.clear()
+        val result = data.toMutableList().apply { set(7, data[7].copy(delay = 456)) }
+        pager.updateAdapter(0, result, true, owner, emptyMap())
+        grid.updateGroup(0, result, true, owner, emptyMap())
+        assertEquals(3, horizontal.resets)
+        assertEquals(listOf(7), horizontal.positions)
+        assertEquals(listOf(8), vertical.positions)
+        grid.toggle(1)
+        assertEquals(2 * data.size + 2, grid.itemCount)
+    }
+
+    @Test fun localColumnReflowDoesNotAnimateCardsThroughOneAnother() {
+        val activity = controller.get()
+        val rows = ProxyAdapter(config, {})
+        val pager = ProxyPageAdapter(Surface(), config, listOf(rows)) {}
+        val holder = pager.onCreateViewHolder(FrameLayout(activity), 0)
+        pager.onBindViewHolder(holder, 0)
+        val grid = holder.recyclerView
+        activity.setContentView(holder.root)
+        runOnMain { pager.updateAdapter(0, data, true, ProxyState("n1"), emptyMap()) }
+        fun place() {
+            holder.root.measure(
+                View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(840, View.MeasureSpec.EXACTLY)
+            )
+            holder.root.layout(0, 0, 390, 840)
+        }
+        place()
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        for (columns in listOf(1, 3, 2)) {
+            config.proxyLine = columns
+            pager.updateColumns()
+            repeat(18) {
+                shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+                place()
+                val first = grid.getChildAt(0)
+                assertEquals(columns, (0 until grid.childCount).count { grid.getChildAt(it).top == first.top })
+                for (i in 0 until grid.childCount) {
+                    val card = grid.getChildAt(i)
+                    assertEquals(0f, card.translationX, 0f)
+                    assertEquals(0f, card.translationY, 0f)
+                    assertEquals(1f, card.alpha, 0f)
+                }
+            }
         }
     }
 

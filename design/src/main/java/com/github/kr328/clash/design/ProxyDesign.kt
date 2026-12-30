@@ -73,8 +73,9 @@ class ProxyDesign(
     private val menu: ProxyMenu by lazy {
         ProxyMenu(context, binding.menuView, overrideMode, uiStore, requests) {
             config.proxyLine = uiStore.proxyLine
-            binding.groupedView.invalidateItemDecorations()
-            binding.groupedView.layoutManager?.requestLayout()
+            groupedAdapter?.updateColumns()
+            (binding.pagesView.adapter as? ProxyPageAdapter)?.updateColumns()
+            binding.searchResults.refresh()
         }
     }
 
