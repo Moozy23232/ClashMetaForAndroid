@@ -128,16 +128,18 @@ private fun parseSections(text: String, proxies: MutableList<RawItem>, groups: M
         val line = stripComment(rawLine)
         if (line.isBlank()) continue
 
-        val indent = line.takeWhile { it == ' ' || it == '\t' }
-            .sumOf { if (it == '\t') 2 else 1 }
+        val indent: Int = line.takeWhile { it == ' ' || it == '\t' }
+            .fold(0) { acc, c -> acc + if (c == '\t') 2 else 1 }
         val content = line.trim()
 
         if (indent == 0 && !content.startsWith("-")) {
-            val (key, value) = splitField(content) ?: run {
+            val field = splitField(content)
+            if (field == null) {
                 section = null
                 item = null
                 continue
             }
+            val (key, value) = field
             section = key.takeIf { it == "proxies" || it == "proxy-groups" }
             item = null
             itemIndent = -1
