@@ -81,11 +81,12 @@ subprojects {
             resValue("integer", "release_code", "$versionCode")
 
             if (isApp) {
-                // Alpha builds share a version code. The updater compares commit
-                // ancestry and uses the compile time only for display.
-                buildConfigField(
-                    "long", "BUILD_TIME", "${System.currentTimeMillis()}L"
-                )
+                // Only Build Pre-Release sets this workflow-local sequence.
+                // Other workflows and local builds are not ordered releases.
+                val alphaSequence = System.getenv("ALPHA_RELEASE_SEQUENCE")?.toLongOrNull() ?: 0L
+                val buildTime = System.getenv("ALPHA_BUILD_MS")?.toLongOrNull() ?: System.currentTimeMillis()
+                buildConfigField("long", "ALPHA_RELEASE_SEQUENCE", "${alphaSequence}L")
+                buildConfigField("long", "BUILD_TIME", "${buildTime}L")
                 buildConfigField(
                     "String", "BUILD_SHA",
                     "\"${System.getenv("GITHUB_SHA") ?: "local"}\""
