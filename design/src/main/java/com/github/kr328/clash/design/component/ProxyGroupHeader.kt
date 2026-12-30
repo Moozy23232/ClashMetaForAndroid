@@ -23,6 +23,9 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
     private val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
     private val inner = context.resolveThemedColor(R.attr.dashNodeSurface)
     private val card = context.resolveThemedColor(R.attr.dashGroupSurface)
+    private val feedback = ColorStateList.valueOf(
+        (context.resolveThemedColor(R.attr.dashAccent) and 0x00FFFFFF) or 0x1A000000
+    )
     private val surface = GradientDrawable().apply { setColor(card) }
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
@@ -32,7 +35,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         setImageResource(drawable)
         imageTintList = ColorStateList.valueOf(fg)
         contentDescription = context.getString(description)
-        background = RippleDrawable(ColorStateList.valueOf(0x1AE8503F), shape(inner, 999), null)
+        background = RippleDrawable(feedback, shape(inner, 999), null)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         setPadding(dp(14), dp(14), dp(14), dp(14))
         isFocusable = true
@@ -59,7 +62,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(62)
         setPaddingRelative(dp(14), dp(9), dp(9), dp(9))
-        background = RippleDrawable(ColorStateList.valueOf(0x1AE8503F), surface, null)
+        background = RippleDrawable(feedback, surface, null)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(title)

@@ -43,6 +43,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
     internal var pageSelected = true
         set(value) {
             field = value
+            if (!value) findViewById<StatusPowerButton>(R.id.power_button)?.settle()
             sway?.sync()
         }
 
@@ -271,6 +272,8 @@ internal class DashboardBoard(
                     val key = draft.cards[position]
                     val card = cards.getValue(key)
                     (card.parent as? ViewGroup)?.removeView(card)
+                    // Edit controls must remain above their card in the touch and draw order.
+                    card.elevation = if (editing) 0f else resources.displayMetrics.density
                     addView(card, params)
                     card.importantForAccessibility = if (editing) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO

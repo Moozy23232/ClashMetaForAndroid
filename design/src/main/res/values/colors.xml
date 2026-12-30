@@ -14,48 +14,51 @@
     <!-- Dashboard (FlClash-style main screen). Light/dark are selected by the
          AppThemeLight/AppThemeDark theme attributes, not values-night, because
          dark mode here is applied manually (see BaseActivity). -->
-    <color name="dash_light_background">#FFF7F3F1</color>
+    <color name="dash_light_background">#FFF7F2F2</color>
     <color name="dash_light_card">#FFFFFFFF</color>
-    <color name="dash_light_card_inner">#FFF3ECE9</color>
-    <color name="dash_light_card_stroke">#FFEADCD6</color>
+    <color name="dash_light_card_inner">#FFF4EBEB</color>
+    <color name="dash_light_card_stroke">#FFE7D8D8</color>
     <!-- Bottom nav glass: dash_*_nav is the translucent fallback tint
          (85% opaque); dash_*_nav_glass is the lighter tint (65%) used
          over the live hardware backdrop on API 31+. -->
     <color name="dash_light_nav">#D9FFFFFF</color>
     <color name="dash_light_nav_glass">#A6FFFFFF</color>
-    <color name="dash_light_nav_stroke">#B3EADCD6</color>
-    <color name="dash_light_nav_selected">#E6FFE3DE</color>
-    <color name="dash_light_text_primary">#FF221C1A</color>
-    <color name="dash_light_text_secondary">#FF7A6A64</color>
-    <color name="dash_light_accent">#FFE8503F</color>
-    <color name="dash_light_accent_soft">#FFFFE9E4</color>
-    <color name="dash_light_delay_good">#FF1E8A49</color>
-    <color name="dash_light_delay_warn">#FFB26A00</color>
-    <color name="dash_light_delay_bad">#FFD93025</color>
+    <color name="dash_light_nav_stroke">#B3E5D2D3</color>
+    <color name="dash_light_nav_selected">#F2FFDFDF</color>
+    <color name="dash_light_text_primary">#FF23191A</color>
+    <color name="dash_light_text_secondary">#FF6D5354</color>
+    <color name="dash_light_accent">#FFF33E46</color>
+    <color name="dash_light_accent_soft">#FFFFE6E7</color>
+    <color name="dash_light_delay_good">#FF0B6B32</color>
+    <color name="dash_light_delay_warn">#FF905000</color>
+    <color name="dash_light_delay_bad">#FFB1242E</color>
 
-    <color name="dash_dark_background">#FF161212</color>
+    <color name="dash_dark_background">#FF151112</color>
     <color name="proxy_dark_group">#FF292423</color>
     <color name="proxy_dark_node">#FF35302F</color>
-    <color name="dash_dark_card">#FF2A2321</color>
-    <color name="dash_dark_card_inner">#FF3A3230</color>
-    <color name="dash_dark_card_stroke">#FF3A3230</color>
-    <color name="dash_dark_nav">#D92E2725</color>
-    <color name="dash_dark_nav_glass">#A62E2725</color>
-    <color name="dash_dark_nav_stroke">#B34A403C</color>
-    <color name="dash_dark_nav_selected">#E64A3A36</color>
-    <color name="dash_dark_text_primary">#FFF5EFEA</color>
-    <color name="dash_dark_text_secondary">#FFB8A9A3</color>
-    <color name="dash_dark_accent">#FFFF6B5E</color>
-    <color name="dash_dark_accent_soft">#FF4A2E2A</color>
-    <color name="dash_dark_delay_good">#FF7ED491</color>
-    <color name="dash_dark_delay_warn">#FFFFC24D</color>
-    <color name="dash_dark_delay_bad">#FFFF8A80</color>
+    <color name="dash_dark_card">#FF292324</color>
+    <color name="dash_dark_card_inner">#FF393031</color>
+    <color name="dash_dark_card_stroke">#FF493D3E</color>
+    <color name="dash_dark_nav">#DE2B2425</color>
+    <color name="dash_dark_nav_glass">#AD2B2425</color>
+    <color name="dash_dark_nav_stroke">#A65C494A</color>
+    <color name="dash_dark_nav_selected">#F2482C2D</color>
+    <color name="dash_dark_text_primary">#FFF8EEEE</color>
+    <color name="dash_dark_text_secondary">#FFDCBEBF</color>
+    <color name="dash_dark_accent">#FFFF494C</color>
+    <color name="dash_dark_accent_soft">#FF4A292B</color>
+    <color name="dash_dark_delay_good">#FF56DE7E</color>
+    <color name="dash_dark_delay_warn">#FFFFBA72</color>
+    <color name="dash_dark_delay_bad">#FFFF8889</color>
 
-    <color name="dash_accent_coral">#FFFF6B5E</color>
+    <!-- Filled controls and small text need different levels of contrast. -->
+    <color name="dash_light_accent_ink">#FFA82230</color>
+    <color name="dash_dark_accent_ink">#FFFF8083</color>
+    <color name="dash_accent_coral">#FFFF494C</color>
     <color name="material_on_coral">#FF161212</color>
-    <color name="dash_on_accent">#FFFFFFFF</color>
-    <color name="dash_pill_running_bg">#FF7ED491</color>
-    <color name="dash_pill_running_text">#FF14301B</color>
-    <color name="dash_pill_running_dot">#FF1E7A34</color>
-    <color name="dash_press_overlay">#1AE8503F</color>
+    <color name="dash_on_accent">#FF161212</color>
+    <color name="dash_pill_running_bg">#FF34C759</color>
+    <color name="dash_pill_running_text">#FF091F12</color>
+    <color name="dash_pill_running_dot">#FF105F27</color>
+    <color name="dash_press_overlay">#1AFF494C</color>
 </resources>
