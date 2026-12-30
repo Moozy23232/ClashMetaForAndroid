@@ -69,7 +69,7 @@
     <string name="running">运行中</string>
     <string name="settings">设置</string>
     <string name="show_traffic">显示流量</string>
-    <string name="show_traffic_summary">在通知中自动刷新流量</string>
+    <string name="show_traffic_summary">亮屏时显示实时网速和本次运行的累计流量。请在停止服务后更改。</string>
     <string name="allow_clash_auto_restart">允许 Clash 自动重启</string>
     <string name="auto_restart">自动重启</string>
     <string name="stopped">已停止</string>
@@ -337,7 +337,7 @@
     <string name="proxy_locate_selected">定位当前节点</string>
     <string name="notification_settings_unavailable">此设备无法打开通知设置。</string>
     <string name="service_notification_settings">运行通知</string>
-    <string name="service_notification_settings_desc">在系统设置中管理运行通知。Android 要求前台服务提供通知。</string>
+    <string name="service_notification_settings_desc">Android 要求前台服务提供通知。Android 8 及以上可仅关闭「Clash 状态」，保留配置更新提醒。</string>
     <string name="dash_start">启动</string>
     <string name="dash_stop">停止</string>
     <string name="dash_starting">正在启动…</string>

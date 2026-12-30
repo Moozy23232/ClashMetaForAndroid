@@ -123,7 +123,7 @@ class ProfileWorker : BaseService() {
             .setContentTitle(getString(R.string.profile_updater))
             .setContentText(getString(R.string.running))
             .setColor(getColorCompat(R.color.color_clash))
-            .setSmallIcon(R.drawable.ic_logo_service)
+            .withClashIcon(this)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -138,7 +138,7 @@ class ProfileWorker : BaseService() {
             .setContentTitle(getString(R.string.profile_updating))
             .setContentText(name)
             .setColor(getColorCompat(R.color.color_clash))
-            .setSmallIcon(R.drawable.ic_logo_service)
+            .withClashIcon(this)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setGroup(STATUS_CHANNEL)
@@ -166,7 +166,7 @@ class ProfileWorker : BaseService() {
 
         return NotificationCompat.Builder(this, RESULT_CHANNEL)
             .setColor(getColorCompat(R.color.color_clash))
-            .setSmallIcon(R.drawable.ic_logo_service)
+            .withClashIcon(this)
             .setOnlyAlertOnce(true)
             .setContentIntent(intent)
             .setAutoCancel(true)
@@ -190,7 +190,8 @@ class ProfileWorker : BaseService() {
     private fun failed(uuid: UUID, name: String, reason: String) {
         val id = UndefinedIds.next()
 
-        val content = getString(R.string.format_update_failure, name, reason)
+        // A parser or HTTP error can include YAML, addresses or subscription secrets.
+        val content = getString(R.string.format_update_failure, name, profileFailureNotice(reason))
 
         val notification = resultBuilder(id, uuid)
             .setContentTitle(getString(R.string.update_failure))

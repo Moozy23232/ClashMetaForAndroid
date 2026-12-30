@@ -251,7 +251,7 @@
     <string name="dark_mode">Dark Mode</string>
 
     <string name="show_traffic">Show Traffic</string>
-    <string name="show_traffic_summary">Auto refresh traffic in notification</string>
+    <string name="show_traffic_summary">Show current speeds and session totals while the screen is on. Stop the service to change this setting.</string>
 
     <string name="follow_system_android_10">Follow System (Android 10+)</string>
     <string name="always_dark">Always Dark</string>
@@ -428,7 +428,7 @@
     <string name="proxy_locate_selected">Locate selected node</string>
     <string name="notification_settings_unavailable">Notification settings are unavailable on this device.</string>
     <string name="service_notification_settings">Running notification</string>
-    <string name="service_notification_settings_desc">Manage the service notification in Android settings. Android requires a foreground service notification.</string>
+    <string name="service_notification_settings_desc">Android requires a foreground notification. On Android 8 or later, turn off only Clash Status to keep profile update alerts.</string>
     <string name="dash_start">Start</string>
     <string name="dash_stop">Stop</string>
     <string name="dash_starting">Starting…</string>

@@ -61,8 +61,9 @@ class ServiceStore(context: Context) {
         defaultValue = "mips"
     )
 
+    // Lookup default only. An existing explicit false stays false across updates.
     var dynamicNotification by store.boolean(
         key = "dynamic_notification",
-        defaultValue = false
+        defaultValue = true
     )
 }
