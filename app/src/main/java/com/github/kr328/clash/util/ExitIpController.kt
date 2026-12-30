@@ -59,7 +59,7 @@ internal class ExitIpController(
         if (visible) refresh.start() else refresh.stop()
     }
 
-    private data class Path(val network: Long, val transports: Int, val underlying: List<Long>)
+    private data class Path(val network: Long, val transports: Int)
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
     private fun path(network: Network, caps: NetworkCapabilities): Path {
@@ -67,9 +67,9 @@ internal class ExitIpController(
         for (type in NetworkCapabilities.TRANSPORT_CELLULAR..NetworkCapabilities.TRANSPORT_VPN) {
             if (caps.hasTransport(type)) flags = flags or (1 shl type)
         }
-        val underlying = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            caps.underlyingNetworks.orEmpty().map { it.networkHandle }.sorted() else emptyList()
-        return Path(network.networkHandle, flags, underlying)
+        // The public SDK exposes the default handle and transports, including
+        // transport changes Android propagates to a VPN with a stable handle.
+        return Path(network.networkHandle, flags)
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
@@ -134,7 +134,7 @@ internal class ExitIpController(
         ) return null
         val path = path(network, caps)
         return ExitRoute(path.network, status.startedAt, status.revision,
-            path.transports, path.underlying)
+            path.transports)
     }
 
     private suspend fun query(key: ExitRoute): Observation? {

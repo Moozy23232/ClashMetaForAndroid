@@ -18,7 +18,8 @@ func HealthCheck(name, node string) error {
 		return missingTarget
 	}
 	if node != "" {
-		return testMember(g.Proxies(), targetsFor(g.Providers()), node)
+		urls, expected := groupChecks(g, true)
+		return testMember(g.Proxies(), urls, node, expected)
 	}
 	wg := &sync.WaitGroup{}
 

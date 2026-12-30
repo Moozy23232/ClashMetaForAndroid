@@ -13,6 +13,8 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outbound"
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	P "github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/common/utils"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/provider"
@@ -49,10 +51,10 @@ func TestScopedCheckAndLatestHistory(t *testing.T) {
 	if _, ms := checks(first).sample(p); ms != 0 {
 		t.Fatal("untested")
 	}
-	if err := testMember(nodes, checks(first), "unavailable"); err != missingTarget {
+	if err := testMember(nodes, checks(first), "unavailable", nil); err != missingTarget {
 		t.Fatal("stale member")
 	}
-	if err := testMember(nodes, checks(first), p.Name()); err != nil {
+	if err := testMember(nodes, checks(first), p.Name(), nil); err != nil {
 		t.Fatal("loopback check")
 	}
 	if _, ms := checks(first).sample(p); ms < 1 || ms >= 65535 {
@@ -80,7 +82,7 @@ func TestScopedCheckAndLatestHistory(t *testing.T) {
 			t.Fatal("unrelated check overwrote success")
 		}
 	}
-	if err := testMember(nodes, checks(second), p.Name()); err != nil {
+	if err := testMember(nodes, checks(second), p.Name(), nil); err != nil {
 		t.Fatal("retry")
 	}
 	if _, ms := checks(second).sample(p); ms <= 0 || ms >= 65535 {
@@ -114,7 +116,7 @@ func TestUnmeasuredAndAmbiguousCases(t *testing.T) {
 			t.Fatal("empty history")
 		}
 	}
-	if err := testMember([]C.Proxy{adapter.NewProxy(outbound.NewDirect()), adapter.NewProxy(outbound.NewDirect())}, nil, "DIRECT"); err != missingTarget {
+	if err := testMember([]C.Proxy{adapter.NewProxy(outbound.NewDirect()), adapter.NewProxy(outbound.NewDirect())}, nil, "DIRECT", nil); err != missingTarget {
 		t.Fatal("ambiguous member")
 	}
 }
@@ -136,5 +138,103 @@ func TestSafeCheckErrors(t *testing.T) {
 	}
 	if checkError(nil) != nil {
 		t.Fatal("false error")
+	}
+}
+
+func TestExternalProviderWithExtraGroupCheck(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	p := adapter.NewProxy(outbound.NewDirect())
+	nodes := []C.Proxy{p}
+	primary, extra := server.URL+"/main", server.URL+"/extra"
+	hc := P.NewHealthCheck(nodes, primary, 2500, 0, true, nil)
+	pd, err := P.NewInlineProvider("fixture", nil, func([]byte) ([]C.Proxy, error) { return nodes, nil }, hc)
+	if err != nil {
+		t.Fatal("provider creation")
+	}
+	defer pd.Close()
+	g, err := outboundgroup.ParseProxyGroup(map[string]any{
+		"name": "fixture group", "type": "url-test", "use": []string{"fixture"},
+		"url": extra, "expected-status": "201",
+	}, map[string]C.Proxy{"COMPATIBLE": p}, map[string]provider.ProxyProvider{"fixture": pd}, nil, nil)
+	if err != nil {
+		t.Fatal("group creation")
+	}
+	pd.HealthCheck()
+	if _, ms := targetsFor(g.Providers()).sample(p); ms == 0 || ms == 65535 {
+		t.Fatal("provider did not pass")
+	}
+	display, _ := groupChecks(g, false)
+	if target, ms := display.sample(p); target != extra || ms != 65535 {
+		t.Fatal("group result masked by provider")
+	}
+	urls, status := groupChecks(g, true)
+	if err := testMember(g.Proxies(), urls, p.Name(), status); err == nil || err.Error() != "PROBE_FAILED" {
+		t.Fatal("retry ignored the group's expected status")
+	}
+	if _, ms := display.sample(p); ms != 65535 {
+		t.Fatal("retry changed to a different check")
+	}
+}
+
+func TestEmptyProviderAndSharedInlineGroups(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			t.Error("unexpected method")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	p := adapter.NewProxy(outbound.NewDirect())
+	nodes := []C.Proxy{p}
+	empty := P.NewHealthCheck(nodes, "", 2500, 0, true, nil)
+	pd, err := P.NewInlineProvider("fixture", nil, func([]byte) ([]C.Proxy, error) { return nodes, nil }, empty)
+	if err != nil {
+		t.Fatal("provider creation")
+	}
+	defer pd.Close()
+	providers := map[string]provider.ProxyProvider{"fixture": pd}
+	makeGroup := func(kind, name string, external bool) outboundgroup.ProxyGroup {
+		config := map[string]any{"name": name, "type": kind, "url": server.URL + "/" + name}
+		if external {
+			config["use"] = []string{"fixture"}
+		} else {
+			config["proxies"] = []string{p.Name()}
+		}
+		group, err := outboundgroup.ParseProxyGroup(config, map[string]C.Proxy{"COMPATIBLE": p, p.Name(): p}, providers, nil, nil)
+		if err != nil {
+			t.Fatal("group creation")
+		}
+		return group
+	}
+	for _, tc := range []struct {
+		kind, name string
+		external   bool
+	}{
+		{"url-test", "extra", true}, {"url-test", "auto", false}, {"fallback", "backup", false}, {"select", "choose", false},
+	} {
+		group := makeGroup(tc.kind, tc.name, tc.external)
+		urls, expected := groupChecks(group, true)
+		want := server.URL + "/" + tc.name
+		if url, ms := urls.sample(p); url != want || ms != 0 {
+			t.Fatal("did not isolate an untested group")
+		}
+		// Never permit a request to an address outside the loopback fixture.
+		if err := testMember(group.Proxies(), urls, p.Name(), expected); err != nil {
+			t.Fatal("initial single probe")
+		}
+		view, _ := groupChecks(group, false)
+		if url, ms := view.sample(p); url != want || ms < 1 || ms >= 65535 {
+			t.Fatal("single probe not visible in group")
+		}
+		before := len(p.ExtraDelayHistories()[want].History)
+		for _, pr := range group.Providers() {
+			pr.HealthCheck()
+		}
+		if len(p.ExtraDelayHistories()[want].History) != before+1 {
+			t.Fatal("group check used a different address")
+		}
 	}
 }

@@ -116,7 +116,7 @@ class ExitRefreshTest {
         refresh.routeChanged()
         advanceUntilIdle()
         assertEquals(2, calls)
-        for (newRoute in listOf(vpn.copy(session = 200), vpn.copy(underlying = listOf(3L)), direct)) {
+        for (newRoute in listOf(vpn.copy(session = 200), vpn.copy(transports = 3), direct)) {
             key = newRoute
             refresh.serviceChanged(key.session != null)
             refresh.routeChanged()

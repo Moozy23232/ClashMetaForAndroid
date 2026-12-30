@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"net"
 	"strings"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/common/utils"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/provider"
 )
@@ -31,6 +34,48 @@ func targetsFor(providers []provider.ProxyProvider) checkTargets {
 		}
 	}
 	return urls
+}
+
+// Mihomo registers a group's explicit URL as an extra check on providers
+// referenced via "use". Reading only their primary URL would hide that result.
+// The pinned ProxyGroup exposes testUrl/expectedStatus through MarshalJSON.
+// Skip that allocation for ordinary inline groups on the frequent list path.
+func groupChecks(group outboundgroup.ProxyGroup, manual bool) (checkTargets, utils.IntRanges[uint16]) {
+	providers := group.Providers()
+	urls := targetsFor(providers)
+	if !manual && len(providers) == 1 && providers[0].VehicleType() == provider.Compatible {
+		return urls, nil
+	}
+	var settings struct {
+		URL    string `json:"testUrl"`
+		Status string `json:"expectedStatus"`
+	}
+	data, err := group.MarshalJSON()
+	if err != nil || json.Unmarshal(data, &settings) != nil {
+		return urls, nil
+	}
+	url := strings.TrimSpace(settings.URL)
+	if url == "" {
+		return urls, nil
+	}
+	// Without an explicit setting the parser inherits the first provider's URL.
+	// Other providers then continue to probe their own respective URLs.
+	var inherited string
+	for _, pd := range providers {
+		if pd.VehicleType() != provider.Compatible && pd.HealthCheckURL() != "" {
+			inherited = strings.TrimSpace(pd.HealthCheckURL())
+			break
+		}
+	}
+	if url != inherited {
+		for _, pd := range providers {
+			for _, p := range pd.Proxies() {
+				urls[p] = url
+			}
+		}
+	}
+	expected, _ := utils.NewUnsignedRanges[uint16](settings.Status)
+	return urls, expected
 }
 
 // With no primary URL (e.g. a provider with only registered extra checks),
@@ -68,7 +113,7 @@ func (urls checkTargets) sample(p C.Proxy) (string, int) {
 
 var missingTarget = errors.New("NOT_FOUND")
 
-func testMember(proxies []C.Proxy, urls checkTargets, name string) error {
+func testMember(proxies []C.Proxy, urls checkTargets, name string, expected utils.IntRanges[uint16]) error {
 	var member C.Proxy
 	for _, p := range proxies {
 		if p.Name() == name {
@@ -84,7 +129,10 @@ func testMember(proxies []C.Proxy, urls checkTargets, name string) error {
 	url, _ := urls.sample(member)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, err := member.URLTest(ctx, url, nil)
+	_, err := member.URLTest(ctx, url, expected)
+	if err == nil && !member.AliveForTestUrl(url) {
+		return errors.New("PROBE_FAILED")
+	}
 	return checkError(err)
 }
 

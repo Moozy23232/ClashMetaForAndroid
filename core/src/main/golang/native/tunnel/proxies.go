@@ -97,7 +97,8 @@ func QueryProxyGroup(name string, sortMode SortMode, uiSubtitlePattern *regexp2.
 		return nil
 	}
 
-	proxies := convertProxies(g.Proxies(), targetsFor(g.Providers()), uiSubtitlePattern)
+	urls, _ := groupChecks(g, false)
+	proxies := convertProxies(g.Proxies(), urls, uiSubtitlePattern)
 
 	switch sortMode {
 	case Title:

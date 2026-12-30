@@ -15,7 +15,6 @@ internal data class ExitRoute(
     val session: Long?,
     val revision: Long,
     val transports: Int = 0,
-    val underlying: List<Long> = emptyList(),
 )
 
 /** Main thread only. A lifecycle or network event revalidates locally before any HTTPS request. */
