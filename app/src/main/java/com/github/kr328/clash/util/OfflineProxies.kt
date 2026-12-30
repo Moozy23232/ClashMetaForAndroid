@@ -374,3 +374,85 @@ private fun flowBalance(line: String): Int {
     }
     return depth
 }
+
+// Only count literal entries of the imported file. This is not the core's expanded rule set.
+internal data class ProfileCounts(val groups: Int?, val proxies: Int?, val rules: Int?, val providers: Int?)
+
+internal fun readProfileCounts(file: File): ProfileCounts? = try {
+    val length = file.length()
+    val stamp = file.lastModified()
+    if (!file.isFile || length !in 1..MAX_CONFIG_BYTES) null
+    else file.inputStream().buffered().use { source ->
+        // Bound a racing rewrite as well as the initial stat. Never parse a truncated document.
+        val bytes = ByteArray(length.toInt())
+        java.io.DataInputStream(source).readFully(bytes)
+        if (source.read() != -1 || file.length() != length || file.lastModified() != stamp) null
+        else profileCounts(bytes.toString(Charsets.UTF_8))
+    }
+} catch (_: Exception) {
+    null
+}
+
+internal fun profileCounts(text: String): ProfileCounts? {
+    if (text.count { it == '\n' } > 150_000) return null
+    val sequences = setOf("proxy-groups", "proxies", "rules")
+    val maps = setOf("proxy-providers", "rule-providers")
+    val sections = mutableMapOf<String, MutableList<String>>()
+    var current: MutableList<String>? = null
+    for (raw in logicalLines(text)) {
+        val line = stripComment(raw).trimEnd()
+        if (line.isBlank() || line == "---" || line == "...") continue
+        if (!line.first().isWhitespace() && !line.startsWith("-")) {
+            current = null
+            val (name, value) = splitField(line) ?: return null
+            if (name == "<<") return null
+            if (name !in sequences && name !in maps) continue
+            if (name in sections) return null
+            if (value.isBlank()) {
+                current = mutableListOf()
+                sections[name] = current
+            } else sections[name] = mutableListOf(value)
+        } else current?.add(line)
+    }
+    if (sections.isEmpty()) return null
+
+    fun count(name: String): Int? {
+        val lines = sections[name] ?: return 0
+        if (lines.isEmpty()) return null
+        val mapping = name in maps
+        val first = lines.first().trimStart()
+        if (first.startsWith(if (mapping) "{" else "[")) {
+            if (lines.size != 1 || !first.endsWith(if (mapping) "}" else "]") ||
+                flowBalance(first) != 0) return null
+            val body = first.drop(1).dropLast(1)
+            if (body.isBlank()) return 0
+            val values = splitFlow(body)
+            if (values.isEmpty()) return null
+            if (mapping) {
+                val keys = values.map { splitField(it)?.first ?: return null }
+                if ("<<" in keys || keys.distinct().size != keys.size) return null
+            }
+            return values.size
+        }
+        // An alias, a scalar block, or an unrecognised shape is unknown, never zero.
+        val indent = lines.first().length - first.length
+        val keys = mutableSetOf<String>()
+        var count = 0
+        for (line in lines) {
+            val content = line.trimStart()
+            val depth = line.length - content.length
+            if (depth < indent || flowBalance(content) != 0) return null
+            if (depth != indent) continue
+            if (mapping) {
+                val key = splitField(content)?.first ?: return null
+                if (key == "<<" || !keys.add(key)) return null
+            } else if (content != "-" && !content.startsWith("- ")) return null
+            count++
+        }
+        return count
+    }
+    val proxySources = count("proxy-providers")
+    val ruleSources = count("rule-providers")
+    val providers = if (proxySources != null && ruleSources != null) proxySources + ruleSources else null
+    return ProfileCounts(count("proxy-groups"), count("proxies"), count("rules"), providers)
+}

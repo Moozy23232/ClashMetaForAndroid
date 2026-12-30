@@ -1,0 +1,204 @@
+package com.github.kr328.clash.design.view
+
+import android.app.Activity
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.component.ProxyView
+import com.github.kr328.clash.design.util.resolveThemedColor
+import java.util.Locale
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29, 31, 35], qualifiers = "w720dp-h880dp-mdpi")
+class DashboardSheetTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val profile = QuickProfile("Example", "URL", "2026-01-02", "2026-12-31",
+        "4.2 GiB / 50 GiB", 84, true, 7, 105, 1420, 3)
+    private val group = QuickGroup("Example", "Zone 1", true, List(28) {
+        Proxy("Zone $it", "Zone $it", "Example", "Example", 25 + it, false)
+    })
+
+    private fun View.views(): List<View> = buildList {
+        add(this@views)
+        if (this@views is ViewGroup) for (i in 0 until childCount) addAll(getChildAt(i).views())
+    }
+
+    private fun View.button(label: Int) = views().first { it.contentDescription == context.getString(label) }
+    private fun View.place(width: Int = 360, height: Int = 830) {
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(2) {
+            measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+    }
+
+    private fun theme(dark: Boolean = false, scale: Float = 1f): Context {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val base = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
+            fontScale = scale
+            setLocale(if (dark) Locale.SIMPLIFIED_CHINESE else Locale.US)
+        })
+        return ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
+    }
+
+    @Test fun profileActionsAndUnknownFields() {
+        val ctx = theme()
+        val clicks = mutableListOf<String>()
+        val sheet = ProfileQuickSheet(ctx, profile, { clicks += "close" }, { clicks += "update" },
+            { clicks += "details" }, { clicks += "all" })
+        sheet.place()
+        assertTrue(sheet.views().any { it is WavyUsageView && it.usageProgress == 84 })
+        sheet.button(R.string.dash_refresh_profile).performClick()
+        sheet.button(R.string.sheet_details).performClick()
+        sheet.views().first { it is TextView && it.text == ctx.getString(R.string.sheet_open_profiles) }.performClick()
+        sheet.button(R.string.close).performClick()
+        assertEquals(listOf("update", "details", "all", "close"), clicks)
+        val file = ProfileQuickSheet(ctx, profile.copy(usage = null, expiry = null, progress = null,
+            canUpdate = false, groups = null, proxies = null, rules = null, providers = null), {}, {}, {}, {})
+        file.place()
+        assertFalse(file.views().any { it is WavyUsageView ||
+            it.contentDescription == ctx.getString(R.string.dash_refresh_profile) })
+        assertFalse(file.views().filterIsInstance<TextView>().any {
+            it.text == ctx.getString(R.string.sheet_profile_counts) || it.text == ctx.getString(R.string.sheet_subscription)
+        })
+    }
+
+    @Test fun searchLocateSelectTestAndRetryAreExplicit() {
+        val actions = mutableListOf<GroupAction>()
+        val sheet = GroupQuickSheet(theme(), listOf(group.name), group.name, false, {}, {}) { _, action ->
+            actions += action
+        }
+        sheet.start()
+        sheet.complete(group.name, group)
+        sheet.place()
+        val input = sheet.views().filterIsInstance<EditText>().single()
+        val list = sheet.views().filterIsInstance<RecyclerView>().single()
+        input.setText("  ZONE 27 ")
+        sheet.place()
+        assertEquals(1, list.adapter!!.itemCount)
+        list.getChildAt(0).performClick()
+        list.getChildAt(0).performClick()
+        assertEquals(listOf(GroupAction.Load, GroupAction.Select("Zone 27")), actions)
+        sheet.complete("other", group.copy(name = "other"))
+        sheet.complete(group.name, group.copy(current = "Zone 27"))
+        sheet.button(R.string.sheet_locate).performClick()
+        sheet.place()
+        assertEquals("", input.text.toString())
+        assertEquals(28, list.adapter!!.itemCount)
+        val selected = list.findViewHolderForAdapterPosition(27)!!.itemView as ProxyView
+        assertTrue(selected.state!!.selected)
+        selected.performClick()
+        assertEquals(2, actions.size)
+        selected.onDelayClick!!.invoke()
+        assertEquals(GroupAction.Test("Zone 27"), actions.last())
+        sheet.complete(group.name, group)
+        sheet.button(R.string.delay_test).performClick()
+        assertEquals(GroupAction.Test(), actions.last())
+        sheet.complete(group.name, null)
+        sheet.place()
+        assertEquals(0, list.adapter!!.itemCount)
+        sheet.views().first { it is TextView && it.text == sheet.context.getString(R.string.sheet_load_failed) }
+            .performClick()
+        assertEquals(GroupAction.Load, actions.last())
+        assertEquals(5, actions.size)
+    }
+
+    @Test fun offlineAndAutomaticGroupsCannotChangeSelection() {
+        for (offline in listOf(false, true)) {
+            val actions = mutableListOf<GroupAction>()
+            val sheet = GroupQuickSheet(theme(), listOf(group.name), group.name, offline, {}, {}) { _, action ->
+                actions += action
+            }
+            sheet.start()
+            sheet.complete(group.name, group.copy(current = "", selectable = offline))
+            sheet.place()
+            val card = sheet.views().filterIsInstance<ProxyView>().first()
+            assertFalse(card.isClickable)
+            assertFalse(card.state!!.selected)
+            if (offline) {
+                assertNull(card.onDelayClick)
+                assertFalse(card.isLongClickable)
+                assertFalse(sheet.views().any { it.contentDescription == sheet.context.getString(R.string.delay_test) })
+            }
+            assertEquals(listOf(GroupAction.Load), actions)
+        }
+    }
+
+    @Test fun changingGroupClearsOnlySheetSearchAndDiscardsStaleResults() {
+        val ctx = theme()
+        val calls = mutableListOf<String>()
+        val sheet = GroupQuickSheet(ctx, listOf(group.name, "Other"), group.name, false, {}, {}) { name, action ->
+            assertEquals(GroupAction.Load, action)
+            calls += name
+        }
+        activity.setContentView(sheet)
+        sheet.start()
+        sheet.complete(group.name, group)
+        sheet.place()
+        val input = sheet.views().filterIsInstance<EditText>().single()
+        input.setText("Zone 1")
+        sheet.views().first { it.contentDescription?.startsWith(ctx.getString(R.string.sheet_group)) == true }
+            .performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val picker = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val choices = picker.listView
+        choices.performItemClick(choices.getChildAt(1), 1, 1)
+        assertEquals(listOf(group.name, "Other"), calls)
+        assertEquals("", input.text.toString())
+        sheet.complete("Other", group.copy(name = "Other", nodes = group.nodes.take(2)))
+        sheet.complete(group.name, group)
+        sheet.place()
+        assertEquals(2, sheet.views().filterIsInstance<RecyclerView>().single().adapter!!.itemCount)
+        assertEquals(28, group.nodes.size)
+    }
+
+    @Test fun sheetsKeepSearchActionsAndNodesWithinBounds() {
+        for ((width, scale) in listOf(320 to 2f, 360 to 1f, 412 to 1.3f, 720 to 1f)) {
+            for (dark in listOf(false, true)) for (rtl in listOf(false, true)) {
+                val ctx = theme(dark, scale)
+                val name = if (width == 360) "Example" else "Example ".repeat(16)
+                val info = ProfileQuickSheet(ctx, profile.copy(name = name), {}, {}, {}, {})
+                val proxies = GroupQuickSheet(ctx, listOf(name, "Other"), name, false, {}, {}) { _, _ -> }
+                proxies.start()
+                proxies.complete(name, group.copy(name = name))
+                for (sheet in listOf(info, proxies)) {
+                    sheet.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                    sheet.place(width)
+                    assertTrue(sheet.height in 240..830)
+                    assertEquals(width, sheet.width)
+                    assertEquals(48, sheet.button(R.string.close).width)
+                    val bitmap = Bitmap.createBitmap(width, sheet.height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(ctx.resolveThemedColor(R.attr.dashCard))
+                    sheet.draw(Canvas(bitmap))
+                    bitmap.recycle()
+                }
+                val input = proxies.views().filterIsInstance<EditText>().single()
+                assertTrue(input.width >= 100 && input.height >= 48)
+                assertTrue((input.parent as View).bottom <= proxies.height)
+                assertTrue(proxies.views().filterIsInstance<ProxyView>().isNotEmpty())
+            }
+        }
+    }
+}

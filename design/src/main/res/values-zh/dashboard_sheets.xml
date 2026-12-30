@@ -1,0 +1,25 @@
+<resources>
+    <string name="sheet_open_profiles">全部配置</string>
+    <string name="sheet_details">配置详情</string>
+    <string name="sheet_profile_counts">已导入的配置文件</string>
+    <string name="sheet_rules">规则</string>
+    <string name="sheet_proxies">代理</string>
+    <string name="sheet_providers">外部资源</string>
+    <string name="sheet_subscription">订阅信息</string>
+    <string name="sheet_expiry">截止日期</string>
+    <string name="sheet_source_type">配置类型</string>
+    <string name="sheet_group">选择策略组</string>
+    <string name="sheet_open_proxy">全部策略组</string>
+    <string name="sheet_no_matches">没有匹配的节点</string>
+    <string name="sheet_load_failed">无法读取该组，点按重试。</string>
+    <string name="sheet_change_failed">操作未成功，请重试。</string>
+    <string name="sheet_testing">测速中…</string>
+    <string name="sheet_loading">加载中…</string>
+    <string name="sheet_locate">定位当前节点</string>
+    <string name="sheet_nodes">搜索节点</string>
+    <string name="sheet_readonly">自动选择</string>
+    <string name="sheet_ms">%d ms</string>
+    <string name="sheet_selected">已选择</string>
+    <string name="sheet_selecting">切换中…</string>
+    <string name="sheet_count">%d 个节点</string>
+</resources>

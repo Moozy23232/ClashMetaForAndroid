@@ -30,6 +30,7 @@ import com.github.kr328.clash.util.loadLocalWidgets
 import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdater
+import com.github.kr328.clash.util.DashboardShortcuts
 import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
@@ -63,10 +64,12 @@ class MainActivity : BaseActivity<ShellDesign>() {
     private var shell: ShellDesign? = null
 
     private var exitIp: ExitIpController? = null
+    private var shortcuts: DashboardShortcuts? = null
 
     override fun onStop() {
         // Do not wait for the event loop, which may be busy with a binder call.
         exitIp?.setForeground(false)
+        shortcuts?.close()
         super.onStop()
     }
 
@@ -165,6 +168,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 parsed
             }
         }
+
+        val panels = DashboardShortcuts(this, this, uiStore, { clashRunning }, ::loadOffline,
+            exit.refresh::selected)
+        shortcuts = panels
 
         suspend fun ensureProxyPage(reload: Boolean) {
             val running = clashRunning
@@ -266,6 +273,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         suspend fun onTabSelected(tab: Int) {
+            if (tab != ShellDesign.TAB_DASHBOARD) panels.close()
             when (tab) {
                 ShellDesign.TAB_DASHBOARD -> {
                     dashboard.fetch(settings)
@@ -309,6 +317,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
+                            if (it != Event.ActivityStart) panels.close()
                             when (it) {
                                 Event.ActivityStart -> if (activityStarted) {
                                     exit.setForeground(true)
@@ -376,10 +385,16 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 }
                             }
                         }
-                        MainDesign.Request.OpenProfiles ->
-                            shell.selectTab(ShellDesign.TAB_PROFILES)
-                        MainDesign.Request.OpenProxy ->
-                            shell.selectTab(ShellDesign.TAB_PROXY)
+                        MainDesign.Request.OpenProfiles -> if (activityStarted &&
+                            shell.currentTab == ShellDesign.TAB_DASHBOARD) {
+                            panels.profile({ shell.selectTab(ShellDesign.TAB_PROFILES) }) {
+                                profiles.requests.trySend(it)
+                            }
+                        }
+                        MainDesign.Request.OpenProxy -> if (activityStarted &&
+                            shell.currentTab == ShellDesign.TAB_DASHBOARD) {
+                            panels.groups { shell.selectTab(ShellDesign.TAB_PROXY) }
+                        }
                         MainDesign.Request.RefreshProfile -> {
                             val active = withProfile { queryActive() }
                             if (active != null && active.imported &&
