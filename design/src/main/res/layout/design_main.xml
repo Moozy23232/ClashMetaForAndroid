@@ -614,7 +614,7 @@
                             android:textSize="13sp" />
                     </com.github.kr328.clash.design.view.DashboardFields>
 
-                    <com.github.kr328.clash.design.view.WavyUsageView
+                    <com.github.kr328.clash.design.view.UsageBarView
                         android:layout_width="match_parent"
                         android:layout_height="12dp"
                         android:layout_marginTop="10dp"

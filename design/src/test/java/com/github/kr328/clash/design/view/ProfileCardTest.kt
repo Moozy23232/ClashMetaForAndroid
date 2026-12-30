@@ -47,8 +47,8 @@ class ProfileCardTest {
             2, 4 -> Profile.Type.File
             3 -> Profile.Type.External
             else -> Profile.Type.Url
-        }, "private-source", i == 0, 0L, 0L, if (i == 0) 16L shl 30 else 0L,
-            if (i == 0) 50L shl 30 else 0L, if (i == 0 || i == 5) now + 864000000L else 0L,
+        }, "private-source", i == 0, 0L, 0L, when (i) { 0 -> 8L shl 30; 1 -> 7L shl 30; else -> 0L },
+            if (i < 2) 200L shl 30 else 0L, if (i == 0 || i == 5) now + 864000000L else 0L,
             now - 3600000L * (i + 1), i != 4, i == 4)
     }
 
@@ -115,8 +115,20 @@ class ProfileCardTest {
                 assertTrue(card.isSelected)
                 assertTrue(children(card).filterIsInstance<TextView>().any { it.text == "Nord" && it.width >= 36 })
                 assertTrue(children(card).none { it.contentDescription?.contains("private-source") == true })
-                val usage = children(card).filterIsInstance<WavyUsageView>().single()
-                assertEquals(320, usage.usageProgress)
+                val usage = children(card).filterIsInstance<UsageBarView>().single()
+                assertEquals(40, usage.usageProgress)
+                val other = list.findViewHolderForAdapterPosition(1)!!.itemView as ProfileCard
+                val second = children(other).filterIsInstance<UsageBarView>().single()
+                assertFalse(other.isSelected)
+                assertEquals(35, second.usageProgress)
+                for ((row, bar) in listOf(card to usage, other to second)) {
+                    assertSame(row, bar.parent)
+                    assertEquals(16, bar.left)
+                    assertEquals(row.width - 16, bar.right)
+                    assertEquals(row.height - 12, bar.bottom)
+                }
+                assertEquals(usage.width, second.width)
+                if (columns > 1) assertEquals(card.top + usage.bottom, other.top + second.bottom)
                 val action = children(card).filterIsInstance<ImageButton>().single()
                 assertEquals(48, action.width)
                 assertTrue(card.performClick())
@@ -137,6 +149,70 @@ class ProfileCardTest {
                 assertTrue(children(root).filterIsInstance<TextView>().any {
                     it.isShown && it.text == ctx.getString(R.string.new_profile) && it.height >= 48
                 })
+            }
+        }
+    }
+
+    @Test fun proportionalTrackHasNoGapWaveOrTrailingDot() {
+        for (dark in listOf(true, false)) for (rtl in listOf(true, false)) {
+            val ctx = context(1f, dark)
+            val bar = UsageBarView(ctx)
+            val width = 400
+            show(bar, width, rtl)
+            bar.layout(0, 0, width, 12)
+            val pixels = Bitmap.createBitmap(width, 12, Bitmap.Config.ARGB_8888)
+            fun color(x: Int, y: Int) = pixels.getPixel(if (rtl) width - 1 - x else x, y)
+            for (level in listOf(-1, 0, 35, 40, 500, 900, 1000, 2000)) {
+                bar.usageProgress = level
+                pixels.eraseColor(0)
+                bar.draw(Canvas(pixels))
+                val expected = level.coerceIn(0, 1000)
+                assertEquals(expected, bar.usageProgress)
+                val fill = width * expected / 1000
+                val tint = ctx.resolveThemedColor(if (expected >= 900) R.attr.dashDelayWarn else R.attr.dashAccent)
+                val remaining = color(width - 4, 6)
+                if (expected != 1000) assertNotEquals(tint, remaining)
+                for (x in 2 until width - 2) {
+                    assertEquals(0, color(x, 2))
+                    assertEquals(0, color(x, 9))
+                    assertEquals(255, android.graphics.Color.alpha(color(x, 6)))
+                    if (x < fill - 2) assertEquals(tint, color(x, 6))
+                    if (x >= fill) assertEquals(remaining, color(x, 6))
+                }
+                assertTrue(kotlin.math.abs((0 until width).count { color(it, 6) == tint } - fill) <= 2)
+            }
+            pixels.recycle()
+        }
+    }
+
+    @Test fun logCaptureAndHistoryShareInsetsWithSpaceBeforeTheDivider() {
+        for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1f)) {
+            for (dark in listOf(true, false)) for (rtl in listOf(false, true)) {
+                val ctx = context(scale, dark)
+                val root = LayoutInflater.from(ctx).inflate(R.layout.design_logs, null)
+                val title = checkNotNull(root.findViewById<TextView>(R.id.activity_bar_title_view))
+                title.setText(R.string.logs)
+                val start = children(root).filterIsInstance<ActionLabel>().single()
+                val list = checkNotNull(root.findViewById<RecyclerView>(R.id.recycler_list))
+                val content = start.parent as ViewGroup
+                val divider = content.getChildAt(content.indexOfChild(start) + 1)
+                val history = content.getChildAt(content.indexOfChild(start) + 2) as TextView
+                var taps = 0
+                start.setOnClickListener { taps++ }
+                show(root, width, rtl)
+                assertEquals(16, divider.top - start.bottom)
+                assertEquals(start.left, history.left + history.paddingLeft)
+                assertEquals(start.right, history.right - history.paddingRight)
+                assertEquals(start.left, list.left)
+                assertEquals(start.right, list.right)
+                assertEquals(start.left, divider.left)
+                assertEquals(start.right, divider.right)
+                assertTrue(start.height >= 64)
+                assertTrue(start.getChildAt(0).performClick())
+                assertEquals(1, taps)
+                val capture = Bitmap.createBitmap(width, 720, Bitmap.Config.ARGB_8888)
+                root.draw(Canvas(capture))
+                capture.recycle()
             }
         }
     }
