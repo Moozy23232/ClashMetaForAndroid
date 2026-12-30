@@ -29,6 +29,7 @@
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
             android:background="@drawable/bg_dash_toolbar_button"
+            android:stateListAnimator="@animator/dash_press_button"
             android:clickable="true"
             android:contentDescription="@string/delete"
             android:focusable="true"

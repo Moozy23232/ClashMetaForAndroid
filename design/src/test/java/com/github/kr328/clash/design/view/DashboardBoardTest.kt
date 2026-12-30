@@ -45,6 +45,7 @@ class DashboardBoardTest {
     private lateinit var list: RecyclerView
     private var saved = ""
     private var power = 0
+    private var lifecycleHost: Activity? = null
     private var width = 360
 
     private fun idle(ms: Long = 32) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
@@ -68,7 +69,8 @@ class DashboardBoardTest {
             setLocale(if (dark) Locale.SIMPLIFIED_CHINESE else Locale.US)
         })
         val ctx = ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
-        screen = LayoutInflater.from(ctx).inflate(R.layout.design_main, null)
+        val host = lifecycleHost?.let { ContextThemeWrapper(it, R.style.AppThemeLight) } ?: ctx
+        screen = LayoutInflater.from(host).inflate(R.layout.design_main, null)
         screen.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         status = DashboardStatus(child(R.id.status_card), { power++ }, {}, {})
         status.setRunning(true)
@@ -469,6 +471,188 @@ class DashboardBoardTest {
             before.recycle()
             after.recycle()
             stopped.recycle()
+        }
+    }
+
+    @Test fun tiltedGlobeTurnsFromRightToLeftWithoutTransparentCuts() {
+        val before = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val after = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        ink.color = android.graphics.Color.RED
+        Canvas(before).drawCircle(72f, 72f, 71.5f, ink)
+        ink.color = android.graphics.Color.BLUE
+        Canvas(after).drawCircle(72f, 72f, 71.5f, ink)
+        val globe = DashboardGlobe()
+        val frame = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(frame).apply { translate(72f, 72f) }
+        fun color(x: Int, y: Int = 72) = frame.getPixel(x, y)
+        var both = false
+        for (time in 0L..1008L step 16) {
+            frame.eraseColor(0)
+            globe.draw(canvas, before, after, 60f, time)
+            assertEquals(0, color(0, 0))
+            for (x in 22..122 step 3) for (y in 22..122 step 3) {
+                if ((x - 72) * (x - 72) + (y - 72) * (y - 72) < 50 * 50)
+                    assertTrue("hole at $x/$y @ $time", android.graphics.Color.alpha(color(x, y)) > 245)
+            }
+            fun red(x: Int) = android.graphics.Color.red(color(x)) > android.graphics.Color.blue(color(x))
+            if (time < 80) assertTrue(red(47) && red(97))
+            if (red(47) && !red(97)) both = true
+            if (time > 850) assertTrue(!red(47) && !red(97))
+        }
+        assertTrue(both)
+        before.recycle()
+        after.recycle()
+        frame.recycle()
+    }
+
+    @Test fun liveRimAndFlagRespectConfirmedStateVisibilityAndMotionSettings() {
+        setup(390)
+        val card = child(R.id.status_card)
+        val button = child(R.id.power_button) as StatusPowerButton
+        val flag = child(R.id.exit_probe_refresh) as ExitFlag
+        val board = list as DashboardList
+        val baseline = card.height
+        val next = board.getChildAt(1).top
+        for (code in listOf("JP", "BR", "DE")) assertNotNull(CountryFlag.read(screen.context, code))
+        fun show(code: String) = status.setExit("192.0.2.4", false, "Mobile", "Good", "Example", 88, code)
+        fun capture(): Bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also {
+            card.draw(Canvas(it))
+        }
+        status.setExit("—", false, null, null, null, null)
+        show("JP")
+        place()
+        val before = capture()
+        val oldPhase = button.rotationPhase
+        assertTrue(button.rotating)
+        repeat(16) { idle(16) }
+        val after = capture()
+        assertNotEquals(oldPhase, button.rotationPhase)
+        val cx = button.left + button.width / 2
+        val cy = button.top + button.height / 2
+        var changes = 0
+        for (x in 0 until card.width) for (y in 0 until card.height) {
+            if (before.getPixel(x, y) != after.getPixel(x, y)) {
+                val r = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+                assertTrue("only the outer ring rotates", r in 38 * 38..58 * 58)
+                changes++
+            }
+        }
+        assertTrue(changes > 10)
+        before.recycle()
+        after.recycle()
+        status.setExit("—", false, null, null, null, null, holdCountry = true)
+        status.setExit("Loading", true, null, null, null, null)
+        assertTrue(flag.spinning)
+        assertEquals("JP", flag.shown)
+        show("BR")
+        assertTrue(flag.turning)
+        assertFalse(flag.spinning)
+        for (i in 0..68) {
+            idle(16)
+            assertEquals(baseline, card.height)
+            assertEquals(next, board.getChildAt(1).top)
+            val frame = capture()
+            frame.recycle()
+        }
+        assertEquals("BR", flag.shown)
+        show("BR")
+        assertFalse(flag.turning)
+        show("JP")
+        idle(128)
+        show("DE")
+        repeat(137) { idle(16) }
+        assertEquals("DE", flag.shown)
+        assertFalse(flag.turning)
+        capture().recycle()
+        show("JP")
+        board.pageSelected = false
+        assertFalse(button.rotating || flag.turning || flag.spinning)
+        assertEquals("JP", flag.shown)
+        val paused = button.rotationPhase
+        idle(300)
+        assertEquals(paused, button.rotationPhase)
+        board.pageSelected = true
+        assertTrue(button.rotating)
+        val resolver = screen.context.contentResolver
+        val scale = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        val old = android.provider.Settings.Global.getFloat(resolver, scale, 1f)
+        try {
+            android.provider.Settings.Global.putFloat(resolver, scale, 0f)
+            idle(64)
+            show("BR")
+            assertFalse(button.rotating || flag.turning || flag.spinning)
+            assertEquals("BR", flag.shown)
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, scale, old)
+            idle(64)
+        }
+        status.setRunning(false, finished = true)
+        assertFalse(button.rotating)
+        status.setRunning(true, finished = true)
+        assertTrue(button.rotating)
+        screen.visibility = View.GONE
+        assertFalse(button.rotating)
+        screen.visibility = View.VISIBLE
+        place()
+        assertTrue(button.rotating)
+        activity.setContentView(View(activity))
+        assertFalse(button.rotating || flag.turning || flag.spinning)
+    }
+
+    @Test fun clocksStopOnPauseAndWhenTheStatusCardScrollsAway() {
+        val owner = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup()
+        lifecycleHost = owner.get()
+        saved = DashboardLayout(cards = DashboardWidget.entries.toList()).encode()
+        setup(320, scale = 1.5f, dark = false)
+        val button = child(R.id.power_button) as StatusPowerButton
+        val flag = child(R.id.exit_probe_refresh) as ExitFlag
+        status.setExit("…", true, null, null, null, null)
+        assertTrue(button.rotating && flag.spinning)
+        owner.pause()
+        assertFalse(button.rotating || flag.spinning)
+        val phase = button.rotationPhase
+        idle(400)
+        assertEquals(phase, button.rotationPhase)
+        owner.resume()
+        assertTrue(button.rotating && flag.spinning)
+        list.scrollBy(0, 3000)
+        idle()
+        assertFalse(button.rotating || flag.spinning)
+        list.scrollToPosition(0)
+        idle()
+        place()
+        assertTrue(button.rotating && flag.spinning)
+        owner.pause().stop().destroy()
+        assertFalse(button.rotating || flag.spinning)
+    }
+
+    @Test fun pressReboundsAndKeepsTheOriginalLayout() {
+        setup(390)
+        val card = child(R.id.profile_card)
+        val small = child(R.id.widget_edit)
+        for (view in listOf(card, small)) {
+            val bounds = listOf(view.left, view.top, view.right, view.bottom)
+            val start = SystemClock.uptimeMillis()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                    view.width / 2f, view.height / 2f, 0)
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            repeat(15) { idle(16) }
+            assertEquals(if (view == card) 0.975f else 0.95f, view.scaleX, 0.005f)
+            assertEquals(view.scaleX, view.scaleY, 0.001f)
+            touch(MotionEvent.ACTION_CANCEL)
+            idle(32)
+            view.isPressed = true
+            idle(32)
+            view.isPressed = false
+            repeat(18) { idle(16) }
+            assertEquals(1f, view.scaleX, 0.001f)
+            assertEquals(1f, view.scaleY, 0.001f)
+            assertEquals(bounds, listOf(view.left, view.top, view.right, view.bottom))
         }
     }
 

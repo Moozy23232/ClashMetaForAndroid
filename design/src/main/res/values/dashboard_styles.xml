@@ -1,17 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_action">48dp</dimen>
-    <dimen name="widget_corner">34dp</dimen>
+    <dimen name="settings_section_corner">22dp</dimen>
+    <dimen name="dashboard_corner">36dp</dimen>
+    <dimen name="dashboard_sheet_corner">38dp</dimen>
+    <dimen name="profile_corner">24dp</dimen>
     <dimen name="widget_gap">8dp</dimen>
     <dimen name="widget_side">16dp</dimen>
     <dimen name="widget_inner_x">20dp</dimen>
     <dimen name="widget_inner_y">18dp</dimen>
     <dimen name="widget_max_width">560dp</dimen>
+    <style name="ProfileMenuItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">9dp</item>
+        <item name="android:paddingBottom">9dp</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:textAppearance">@style/DashRowTitle</item>
+        <item name="android:background">@drawable/bg_dash_ripple_rounded</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:stateListAnimator">@animator/dash_press_scale</item>
+    </style>
+    <style name="ProfileMenuDanger">
+        <item name="colorControlNormal">?attr/dashDelayBad</item>
+    </style>
     <style name="DashboardAction">
         <item name="android:layout_width">@dimen/widget_action</item>
         <item name="android:layout_height">@dimen/widget_action</item>
         <item name="android:padding">13dp</item>
         <item name="android:layout_marginStart">2dp</item>
+        <item name="android:stateListAnimator">@animator/dash_press_button</item>
         <item name="android:background">@drawable/bg_dash_toolbar_button</item>
         <item name="android:tint">?attr/dashTextPrimary</item>
     </style>

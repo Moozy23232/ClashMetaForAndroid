@@ -32,6 +32,7 @@ class ProxySearchBar(context: Context, attrs: AttributeSet?) : LinearLayout(cont
         setImageResource(icon)
         contentDescription = context.getString(label)
         setBackgroundResource(R.drawable.bg_dash_ripple_circle)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
         setColorFilter(context.resolveThemedColor(R.attr.dashTextPrimary))
         setPadding(12.dp, 12.dp, 12.dp, 12.dp)
         layoutParams = LayoutParams(48.dp, 48.dp)

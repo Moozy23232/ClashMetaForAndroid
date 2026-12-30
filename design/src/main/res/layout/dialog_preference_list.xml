@@ -41,6 +41,7 @@
                 android:layout_alignParentEnd="true"
                 android:layout_margin="@dimen/item_tailing_margin"
                 android:background="@drawable/bg_dash_toolbar_button"
+                android:stateListAnimator="@animator/dash_press_button"
                 android:clickable="true"
                 android:contentDescription="@string/_new"
                 android:focusable="true"

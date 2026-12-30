@@ -311,8 +311,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     fun setExitProbe(
         title: String, checking: Boolean = false, type: String? = null,
         quality: String? = null, organization: String? = null, score: Int? = null,
-        country: String? = null,
-    ) = status.setExit(title, checking, type, quality, organization, score, country)
+        country: String? = null, holdCountry: Boolean = false,
+    ) = status.setExit(title, checking, type, quality, organization, score, country, holdCountry)
 
     fun setRunningDuration(startedAt: Long?) = status.setDuration(startedAt)
 

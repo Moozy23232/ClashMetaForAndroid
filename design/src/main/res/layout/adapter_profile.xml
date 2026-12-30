@@ -6,7 +6,8 @@
     android:layout_marginEnd="6dp"
     android:layout_marginTop="6dp"
     android:layout_marginBottom="6dp"
-    android:background="@drawable/bg_widget_action"
+    android:background="@drawable/bg_profile_card"
+    android:clipToOutline="true"
     android:clickable="true"
     android:focusable="true"
     android:stateListAnimator="@animator/dash_press_scale" />

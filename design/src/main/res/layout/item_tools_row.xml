@@ -20,6 +20,7 @@
         android:background="@drawable/bg_dash_tools_ripple"
         android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:stateListAnimator="@animator/dash_press_scale"
         android:clickable="true"
         android:focusable="true"
         android:onClick="@{() -> self.request(request)}"

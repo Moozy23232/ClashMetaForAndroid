@@ -3,7 +3,7 @@
     android:id="@+id/status_card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_widget_card"
+    android:background="@drawable/bg_dashboard_surface"
     android:paddingStart="20dp"
     android:paddingTop="18dp"
     android:paddingEnd="18dp"
@@ -50,6 +50,7 @@
 
             <FrameLayout
                 android:id="@+id/exit_probe_row"
+                android:stateListAnimator="@animator/dash_press_button"
                 android:layout_width="60dp"
                 android:layout_height="60dp"
                 android:layout_marginEnd="10dp"
@@ -67,6 +68,7 @@
 
             <LinearLayout
                 android:id="@+id/exit_probe_info"
+                android:stateListAnimator="@animator/dash_press_scale"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -158,5 +160,5 @@
         android:enabled="false"
         android:focusable="true"
         android:padding="0dp"
-        android:stateListAnimator="@animator/dash_press_scale" />
+        android:stateListAnimator="@animator/dash_press_button" />
 </com.github.kr328.clash.design.view.StatusCardLayout>

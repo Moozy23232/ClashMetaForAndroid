@@ -11,6 +11,8 @@ import androidx.core.view.ViewCompat
 import com.github.kr328.clash.common.compat.isAllowForceDarkCompat
 import com.github.kr328.clash.common.compat.isSystemBarsTranslucentCompat
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.view.DashboardPeekHost
+import com.github.kr328.clash.design.view.DashboardSheet
 import com.github.kr328.clash.design.ui.Insets
 import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.util.getPixels
@@ -22,7 +24,14 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 class AppBottomSheetDialog(
     context: Context, private val startExpanded: Boolean = true,
 ) : BottomSheetDialog(context) {
-    private var insets: Insets = Insets.EMPTY
+    private var insets: Insets? = null
+    private var contentHasHandle = false
+
+    /** Custom headers draw their own handle, including the expanded profile switcher. */
+    fun setDashboardContent(content: DashboardSheet) {
+        contentHasHandle = true
+        setContentView(if (startExpanded) content else DashboardPeekHost(content, behavior))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +48,7 @@ class AppBottomSheetDialog(
         }
 
         findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.apply {
+            if (contentHasHandle) setBackgroundResource(R.drawable.bg_dashboard_sheet)
             setOnInsertsChangedListener {
                 if (insets != it) {
                     insets = it
@@ -55,7 +65,7 @@ class AppBottomSheetDialog(
 
                         setPaddingRelative(
                             0,
-                            if (startExpanded) top * 2 + height else 0,
+                            if (contentHasHandle) 0 else top * 2 + height,
                             0,
                             it.bottom
                         )

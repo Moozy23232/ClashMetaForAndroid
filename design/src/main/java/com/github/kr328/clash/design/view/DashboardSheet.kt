@@ -27,6 +27,7 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 private fun Context.sheetAction(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(this).apply {
+    stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
     contentDescription = getString(label)
     setImageResource(icon)
     setColorFilter(resolveThemedColor(R.attr.dashTextPrimary))
@@ -38,7 +39,7 @@ private fun Context.sheetAction(icon: Int, label: Int, onClick: () -> Unit) = Im
 
 /** The dialog owns insets and dismissal. Each shortcut owns its content and temporary state. */
 open class DashboardSheet internal constructor(
-    context: Context, title: String, close: () -> Unit,
+    context: Context, title: String, close: () -> Unit, headerGapDp: Int = 12,
 ) : LinearLayout(context) {
     protected val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val dismiss = context.sheetAction(R.drawable.ic_baseline_close, R.string.close, close)
@@ -66,7 +67,7 @@ open class DashboardSheet internal constructor(
             }
         }, LayoutParams(context.dp(28), context.dp(4)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = context.dp(10)
+            topMargin = resources.getDimensionPixelSize(R.dimen.bottom_sheet_background_padding_top)
         })
         header.gravity = Gravity.CENTER_VERTICAL
         header.layoutDirection = LAYOUT_DIRECTION_LTR
@@ -81,7 +82,7 @@ open class DashboardSheet internal constructor(
         header.addView(dismiss)
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             topMargin = context.dp(8)
-            bottomMargin = context.dp(12)
+            bottomMargin = context.dp(headerGapDp)
         })
     }
 

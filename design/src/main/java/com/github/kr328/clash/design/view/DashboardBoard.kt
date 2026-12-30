@@ -43,7 +43,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
     internal var pageSelected = true
         set(value) {
             field = value
-            if (!value) findViewById<StatusPowerButton>(R.id.power_button)?.settle()
+            findViewById<StatusCardLayout>(R.id.status_card)?.motion?.sync()
             sway?.sync()
         }
 
@@ -304,7 +304,7 @@ internal class DashboardBoard(
         val cover = View(this).apply {
             isFocusable = true
             contentDescription = getString(R.string.widget_reorder, title)
-            setBackgroundResource(R.drawable.bg_dash_ripple_card)
+            setBackgroundResource(R.drawable.bg_dashboard_cover)
             setOnClickListener { showMove(it, key) }
             setOnLongClickListener {
                 if (!editing || holder.bindingAdapterPosition == RecyclerView.NO_POSITION) false
@@ -317,6 +317,7 @@ internal class DashboardBoard(
             contentDescription = if (fixed) getString(R.string.widget_settings)
                 else getString(R.string.widget_remove, title)
             setBackgroundResource(R.drawable.bg_dash_ripple_circle)
+            stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
             setImageResource(if (fixed) R.drawable.ic_baseline_settings else R.drawable.ic_widget_remove)
             setColorFilter(resolveThemedColor(if (fixed) R.attr.dashTextPrimary else R.attr.dashAccent))
             setPaddingRelative(dp(25), dp(5), dp(5), dp(25))
@@ -352,6 +353,7 @@ internal class DashboardBoard(
         minimumHeight = context.dp(64)
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundResource(R.drawable.bg_dash_toolbar_button)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
         setPaddingRelative(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
         addView(context.glyph(card.icon), context.dp(22), context.dp(22))
         addView(context.widgetText(16, true).apply { setText(card.label) },
@@ -381,7 +383,8 @@ internal class DashboardMetric(context: Context, widget: DashboardWidget) : Line
         val x = resources.getDimensionPixelSize(R.dimen.widget_inner_x)
         val y = resources.getDimensionPixelSize(R.dimen.widget_inner_y)
         setPadding(x, y, x, y)
-        setBackgroundResource(R.drawable.bg_widget_card)
+        setBackgroundResource(R.drawable.bg_dashboard_surface)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(context.glyph(widget.icon), context.dp(18), context.dp(18))

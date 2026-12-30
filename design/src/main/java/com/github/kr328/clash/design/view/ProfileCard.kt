@@ -67,6 +67,7 @@ class ProfileCard @JvmOverloads constructor(
         setImageResource(R.drawable.ic_baseline_more_vert)
         setColorFilter(context.resolveThemedColor(R.attr.dashTextSecondary))
         setBackgroundResource(R.drawable.bg_dash_tools_ripple)
+        stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
         val inset = context.dp(13)
         setPadding(inset, inset, inset, inset)
     }
@@ -95,6 +96,13 @@ class ProfileCard @JvmOverloads constructor(
             marginEnd = context.dp(12)
             topMargin = context.dp(6)
         })
+    }
+
+    override fun onDetachedFromWindow() {
+        isPressed = false
+        menu.isPressed = false
+        jumpDrawablesToCurrentState()
+        super.onDetachedFromWindow()
     }
 
     internal fun bind(profile: Profile, select: () -> Unit, more: () -> Unit) {

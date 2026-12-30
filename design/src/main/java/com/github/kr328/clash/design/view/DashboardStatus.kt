@@ -112,7 +112,7 @@ internal class DashboardStatus(
 
     fun setExit(
         address: String, checking: Boolean, networkType: String?, rating: String?,
-        organization: String?, score: Int?, country: String? = null,
+        organization: String?, score: Int?, country: String? = null, holdCountry: Boolean = false,
     ) {
         row.isEnabled = !checking
         row.contentDescription = if (checking) address else listOfNotNull(
@@ -122,7 +122,7 @@ internal class DashboardStatus(
             if (running) R.string.exit_probe_scope_vpn else R.string.exit_probe_scope_system)
         info.contentDescription = listOfNotNull(scope, address, networkType, rating,
             organization, context.getString(R.string.exit_probe_settings)).joinToString(", ")
-        flag.setCountry(country, checking)
+        flag.setCountry(country, checking, holdCountry)
         title.loading = checking
         title.text = address
         type.text = if (checking) "" else networkType ?: "—"

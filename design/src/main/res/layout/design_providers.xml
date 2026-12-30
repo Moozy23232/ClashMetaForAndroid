@@ -47,6 +47,7 @@
                     android:layout_gravity="end|center_vertical"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_dash_toolbar_button"
+                    android:stateListAnimator="@animator/dash_press_button"
                     android:clickable="true"
                     android:contentDescription="@string/update_all"
                     android:focusable="true"

@@ -1,5 +1,7 @@
 package com.github.kr328.clash.design.view
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
@@ -10,7 +12,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.provider.Settings
+import android.os.SystemClock
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import androidx.core.graphics.ColorUtils
@@ -66,50 +68,111 @@ class StatusField(context: Context, attrs: AttributeSet?) : TextView(context, at
     }
 }
 
-/** Native circular artwork, independent of regional-indicator fonts and emoji padding. */
+/** Keep the last drawn emblem during revalidation. Never replace it with an undecoded image. */
 class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val ink = context.resolveThemedColor(R.attr.dashTextPrimary)
     private val base = context.resolveThemedColor(R.attr.dashCardInner)
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bounds = RectF()
-    private var symbol: String? = null
+    private var requested: String? = null
+    internal var shown: String? = null
+        private set
     private var artwork: Bitmap? = null
+    private var drawn = false
     private var load: Job? = null
     private var checking = false
+    private var next: String? = null
+    private var incoming: Bitmap? = null
+    private val globe by lazy { DashboardGlobe() }
+    private val turn = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = DashboardGlobe.DURATION
+        interpolator = LinearInterpolator()
+        addUpdateListener { invalidate() }
+        addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                val target = next ?: return
+                land(target, incoming)
+                drawn = true
+                if (motionEnabled && !checking && requested != target) post { loadFlag() }
+            }
+        })
+    }
     private val progress = ValueAnimator.ofFloat(0f, 360f).apply {
         duration = 960L
         repeatCount = ValueAnimator.INFINITE
-        interpolator = android.view.animation.LinearInterpolator()
+        interpolator = LinearInterpolator()
         addUpdateListener { invalidate() }
     }
+    internal val turning get() = turn.isStarted
+    internal val spinning get() = progress.isStarted
+    internal var motionEnabled = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value && turning) {
+                turn.end()
+                if (!checking && requested != shown) loadFlag()
+            }
+            syncProgress()
+        }
 
-    fun setCountry(code: String?, loading: Boolean) {
+    fun setCountry(code: String?, loading: Boolean, hold: Boolean = false) {
         val iso = code?.takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } }
-        load?.cancel()
-        symbol = iso
-        artwork = iso?.let(CountryFlag::cached)
         checking = loading
-        if (isAttachedToWindow) loadFlag()
         syncProgress()
+        if (loading || hold) {
+            load?.cancel()
+            requested = next ?: shown
+        } else if (iso == null) {
+            load?.cancel()
+            requested = null
+            next = null
+            turn.cancel()
+            land(null, null)
+        } else {
+            requested = iso
+            if (!turning) loadFlag()
+        }
+        invalidate()
+    }
+
+    private fun land(code: String?, tile: Bitmap?) {
+        next = null
+        incoming = null
+        drawn = false
+        shown = code
+        artwork = tile
         invalidate()
     }
 
     private fun loadFlag() {
-        val code = symbol ?: return
-        if (checking || artwork != null) return
+        val code = requested ?: return
+        if (checking || turning) return
+        load?.cancel()
+        if (code == shown && artwork != null) return
+        val cached = CountryFlag.cached(code)
+        if (cached != null) return display(code, cached)
+        if (shown == null) land(code, null)
+        if (!isAttachedToWindow) return
         load = CoroutineScope(Dispatchers.Main.immediate).launch {
             val tile = withContext(Dispatchers.IO) { CountryFlag.read(context, code) }
-            if (code == symbol && isAttachedToWindow) {
-                artwork = tile
-                invalidate()
-            }
+            if (code == requested && isAttachedToWindow && !checking) display(code, tile)
         }
     }
 
+    private fun display(code: String, tile: Bitmap?) {
+        if (tile == null || artwork == null || !drawn || code == shown || !motionEnabled) {
+            land(code, tile)
+            return
+        }
+        next = code
+        incoming = tile
+        turn.start()
+    }
+
     private fun syncProgress() {
-        if (checking && isAttachedToWindow && isShown && windowVisibility == VISIBLE &&
-            (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
+        if (checking && motionEnabled && isAttachedToWindow && isShown) {
             if (!progress.isStarted) progress.start()
         } else progress.cancel()
     }
@@ -121,62 +184,64 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     }
 
     override fun onDetachedFromWindow() {
+        motionEnabled = false
         load?.cancel()
         load = null
         progress.cancel()
         super.onDetachedFromWindow()
     }
 
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (checking) syncProgress()
-    }
-
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (checking) syncProgress()
+        if (isAttachedToWindow && !isShown) motionEnabled = false
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy)
-        val mark = symbol
+        val edge = r * 0.86f
+        val mark = shown
+        val bitmap = artwork
+        val target = incoming
         paint.style = Paint.Style.FILL
         paint.color = base
-        canvas.drawCircle(cx, cy, r * 0.86f, paint)
+        canvas.drawCircle(cx, cy, edge, paint)
         paint.color = ink
-        if (mark != null && !checking) {
-            val bitmap = artwork
-            if (bitmap != null) {
-                val edge = r * 0.86f
-                bounds.set(cx - edge, cy - edge, cx + edge, cy + edge)
-                paint.isFilterBitmap = true
-                canvas.drawBitmap(bitmap, null, bounds, paint)
-            } else {
-                paint.textSize = r * 0.67f
-                canvas.drawText(mark, cx, cy - (paint.ascent() + paint.descent()) / 2f, paint)
-            }
-        } else {
+        if (bitmap != null && target != null) {
+            val save = canvas.save()
+            canvas.translate(cx, cy)
+            globe.draw(canvas, bitmap, target, edge, turn.currentPlayTime)
+            canvas.restoreToCount(save)
+        } else if (bitmap != null) {
+            bounds.set(cx - edge, cy - edge, cx + edge, cy + edge)
+            canvas.drawBitmap(bitmap, null, bounds, paint)
+            drawn = true
+        } else if (mark != null) {
+            paint.textSize = r * 0.67f
+            canvas.drawText(mark, cx, cy - (paint.ascent() + paint.descent()) / 2f, paint)
+        } else if (!checking) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = r * 0.076f
             paint.strokeCap = Paint.Cap.ROUND
-            if (checking) {
-                paint.color = accent
-                val edge = r * 0.954f
-                bounds.set(cx - edge, cy - edge, cx + edge, cy + edge)
-                canvas.drawArc(bounds, progress.animatedFraction * 360f - 90f, 104f, false, paint)
-            } else {
-                val edge = r * 0.42f
-                canvas.drawCircle(cx, cy, edge, paint)
-                canvas.drawOval(cx - edge * 0.44f, cy - edge, cx + edge * 0.44f, cy + edge, paint)
-                canvas.drawLine(cx - edge, cy, cx + edge, cy, paint)
-            }
+            val inner = r * 0.42f
+            canvas.drawCircle(cx, cy, inner, paint)
+            canvas.drawOval(cx - inner * 0.44f, cy - inner, cx + inner * 0.44f, cy + inner, paint)
+            canvas.drawLine(cx - inner, cy, cx + inner, cy, paint)
+        }
+        if (checking) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = r * 0.076f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = accent
+            val arc = r * 0.954f
+            bounds.set(cx - arc, cy - arc, cx + arc, cy + arc)
+            canvas.drawArc(bounds, progress.animatedFraction * 360f - 90f, 104f, false, paint)
         }
     }
 }
 
-/** One finite timeline for the six-lobed card glow and nine-lobed power ring. */
+/** Only the nine-lobed rim turns. The card glow and disc still follow the finite service transition. */
 class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(context, attrs) {
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
     private val card = context.resolveThemedColor(R.attr.dashCard)
@@ -191,7 +256,7 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
     private val glow = RadialGradient(0f, 0f, 1f, tint(0.16f), tint(0.03f), Shader.TileMode.CLAMP)
     private val shade = RadialGradient(0f, 0f, 1f, intArrayOf(0x29000000, 0x21000000, 0),
         floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-    private var dashboard: DashboardList? = null
+    private val rim = Path()
     private var running = false
     private var phase = 0f
     private var buttonPhase = 0f
@@ -206,6 +271,46 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
             buttonPhase = if (running) (startButton + elapsed / 540f).coerceAtMost(1f)
                 else (startButton - elapsed / 420f).coerceAtLeast(0f)
             repaint()
+        }
+    }
+
+    internal var motionScale = 0f
+        set(value) {
+            if (value == field) return
+            field = value
+            if (value <= 0f) settle()
+            syncRim()
+        }
+
+    private var previous = 0L
+    internal var rotationPhase = 0f
+        private set
+    internal var rotating = false
+        private set
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!rotating) return
+            if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                motionScale = 0f
+                return
+            }
+            val now = SystemClock.uptimeMillis()
+            rotationPhase = (rotationPhase + (now - previous) / (50f * motionScale)) % 40f
+            previous = now
+            invalidate()
+            postOnAnimationDelayed(this, 32L)
+        }
+    }
+
+    private fun syncRim() {
+        val active = running && motionScale > 0f && isAttachedToWindow && isShown
+        if (active == rotating) return
+        rotating = active
+        if (active) {
+            previous = SystemClock.uptimeMillis()
+            postOnAnimationDelayed(tick, 32L)
+        } else {
+            removeCallbacks(tick)
         }
     }
 
@@ -226,10 +331,9 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
     fun setRunning(value: Boolean) {
         if (running == value) return
         running = value
-        if (!isShown || !isLaidOut || windowVisibility != VISIBLE || dashboard?.pageSelected == false ||
-            (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) ||
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
-        ) return settle()
+        (parent as? StatusCardLayout)?.motion?.sync()
+        syncRim()
+        if (motionScale <= 0f || !isShown || !isLaidOut || windowVisibility != VISIBLE) return settle()
         change.cancel()
         startGlow = phase
         startButton = buttonPhase
@@ -242,20 +346,23 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        var ancestor = parent
-        while (ancestor != null && ancestor !is DashboardList) ancestor = ancestor.parent
-        dashboard = ancestor as? DashboardList
+        syncRim()
     }
 
     override fun onDetachedFromWindow() {
+        motionScale = 0f
         settle()
-        dashboard = null
         super.onDetachedFromWindow()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE && isAttachedToWindow) settle()
+        if (visibility != VISIBLE && isAttachedToWindow) motionScale = 0f
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) syncRim()
     }
 
     // A contour is sampled once, then morphed in local coordinates. No bitmap,
@@ -301,12 +408,15 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
         val outer = r * (0.92f + 0.18f * ring)
         val save = canvas.save()
         canvas.translate(cx, cy)
-        canvas.rotate(40f * ring)
+        canvas.rotate((40f + rotationPhase) * ring)
         canvas.scale(outer, outer)
-        contour(9, ring, 0.041f)
+        if (ring != 1f || rim.isEmpty) {
+            contour(9, ring, 0.041f)
+            if (ring == 1f) rim.set(shape)
+        }
         paint.style = Paint.Style.FILL
         paint.color = if (isPressed) ColorUtils.blendARGB(accent, Color.WHITE, 0.14f) else accent
-        canvas.drawPath(shape, paint)
+        canvas.drawPath(if (ring == 1f) rim else shape, paint)
         canvas.restoreToCount(save)
         if (disc > 0f) {
             val radius = r * 0.66f * disc

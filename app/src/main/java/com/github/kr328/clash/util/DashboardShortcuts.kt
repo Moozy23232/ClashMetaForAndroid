@@ -1,19 +1,15 @@
 package com.github.kr328.clash.util
 
 import android.app.Activity
-import android.graphics.drawable.GradientDrawable
 import android.view.WindowManager
-import android.widget.FrameLayout
 import com.github.kr328.clash.design.ProfilesDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.design.util.toString
 import com.github.kr328.clash.design.view.DashboardProfileChoice
 import com.github.kr328.clash.design.view.DashboardSheet
-import com.github.kr328.clash.design.view.DashboardPeekHost
 import com.github.kr328.clash.design.view.ProfileSwitcherSheet
 import com.github.kr328.clash.design.view.inDisplayOrder
 import com.github.kr328.clash.design.view.GroupAction
@@ -66,7 +62,7 @@ internal class DashboardShortcuts(
         val compact = view is ProfileQuickSheet || view is GroupQuickSheet
         val sheet = AppBottomSheetDialog(activity, startExpanded = !compact)
         dialog = sheet
-        sheet.setContentView(if (compact) DashboardPeekHost(view, sheet.behavior) else view)
+        sheet.setDashboardContent(view)
         sheet.setOnDismissListener {
             if (dialog === sheet) {
                 dialog = null
@@ -76,12 +72,6 @@ internal class DashboardShortcuts(
         }
         sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         sheet.show()
-        val radius = 38f * activity.resources.displayMetrics.density
-        sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.background =
-            GradientDrawable().apply {
-                setColor(activity.resolveThemedColor(R.attr.dashCard))
-                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            }
     }
 
     private fun open(fallback: () -> Unit, load: suspend () -> Unit) {

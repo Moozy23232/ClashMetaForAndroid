@@ -112,6 +112,7 @@ class SettingsSectionTest {
                 show(root, width, rtl)
                 val sections = children(root).filterIsInstance<SettingsSection>()
                 assertEquals(4, sections.size)
+                sections.forEach(::checkOutline)
                 for ((id, _, _) in entries) {
                     val row = root.required<ViewGroup>(id)
                     val title = row.required<TextView>(R.id.title_view)
@@ -128,6 +129,7 @@ class SettingsSectionTest {
                 provider.visibility = View.GONE
                 flush()
                 assertEquals(0, logs.top)
+                checkOutline(logs.parent as SettingsSection)
                 val update = root.required<ViewGroup>(R.id.tool_check_update)
                 val badge = update.required<View>(R.id.available_badge)
                 assertTrue(badge.isShown && badge.width > 0)
@@ -143,6 +145,63 @@ class SettingsSectionTest {
                 badge.visibility = View.GONE
                 assertFalse(badge.isShown)
             }
+    }
+
+    private fun checkOutline(section: SettingsSection) {
+        val outline = android.graphics.Outline()
+        section.background.setBounds(0, 0, section.width, section.height)
+        section.outlineProvider.getOutline(section, outline)
+        assertTrue(section.clipToOutline)
+        assertEquals(22f, outline.radius, 0.1f)
+        assertTrue(section.height > 2 * outline.radius)
+    }
+
+    @Test fun appSectionsShareTheToolsOutlineForSingleAndMultipleRows() {
+        for (dark in listOf(true, false)) for (rtl in listOf(true, false)) {
+            val ctx = context(if (rtl) 2f else 1f, dark)
+            val inflater = LayoutInflater.from(ctx)
+            val prefs = scope.preferenceScreen(ctx) {
+                fun heading(label: Int) = beginSection(inflater.inflate(R.layout.preference_category, root, false).apply {
+                    required<TextView>(R.id.text_view).setText(label)
+                })
+                fun item(icon: Int, title: Int, detail: Int, toggle: Boolean = true) {
+                    val layout = if (toggle) R.layout.preference_switch else R.layout.preference_clickable
+                    val entry = inflater.inflate(layout, root, false)
+                    entry.required<View>(R.id.icon_view).setBackgroundResource(icon)
+                    entry.required<TextView>(R.id.title_view).setText(title)
+                    entry.required<TextView>(R.id.summary_view).setText(detail)
+                    append(object : Preference { override val view = entry })
+                }
+                heading(R.string.behavior)
+                item(R.drawable.ic_baseline_restore, R.string.auto_restart, R.string.allow_clash_auto_restart)
+                heading(R.string.interface_)
+                item(R.drawable.ic_baseline_brightness_4, R.string.dark_mode, R.string.follow_system_android_10, false)
+                item(R.drawable.ic_baseline_hide, R.string.hide_app_icon_title, R.string.hide_app_icon_desc)
+                item(R.drawable.ic_baseline_stack, R.string.hide_from_recents_title, R.string.hide_from_recents_desc)
+                heading(R.string.service)
+                item(R.drawable.ic_baseline_domain, R.string.service_notification_settings,
+                    R.string.service_notification_settings_desc, false)
+                item(R.drawable.ic_baseline_domain, R.string.show_traffic, R.string.show_traffic_summary)
+            }
+            prefs.root.setBackgroundColor(ctx.resolveThemedColor(R.attr.dashBackground))
+            val width = if (rtl) 320 else 390
+            val scroll = android.widget.ScrollView(ctx).apply { addView(prefs.root) }
+            show(scroll, width, rtl)
+            val groups = children(prefs.root).filterIsInstance<SettingsSection>()
+            assertEquals(listOf(1, 3, 2), groups.map { it.childCount })
+            for (group in groups) {
+                checkOutline(group)
+                for (i in 0 until group.childCount) {
+                    val row = group.getChildAt(i)
+                    assertTrue(row.height >= 53)
+                    checkInk(row.required(R.id.title_view))
+                    checkInk(row.required(R.id.summary_view))
+                }
+            }
+            val page = Bitmap.createBitmap(width, prefs.root.height, Bitmap.Config.ARGB_8888)
+            prefs.root.draw(Canvas(page))
+            page.recycle()
+        }
     }
 
     @Test fun switchesKeepTheirOwnValueAndTheDividerStartsAtTheVisibleTitle() {
