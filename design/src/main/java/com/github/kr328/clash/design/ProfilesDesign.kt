@@ -3,6 +3,7 @@ package com.github.kr328.clash.design
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
@@ -83,9 +84,24 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
 
         binding.activityBarLayout.applyFrom(context)
 
+        binding.addFloatView.supportImageTintList = ColorStateList.valueOf(
+            context.resolveThemedColor(R.attr.dashOnAccentColor)
+        )
+        binding.addFloatView.backgroundTintList = ColorStateList.valueOf(
+            context.resolveThemedColor(R.attr.dashAccent)
+        )
+
         binding.mainList.recyclerList.also {
             it.bindAppBarElevation(binding.activityBarLayout)
             it.applyLinearAdapter(context, adapter)
+            it.post {
+                it.setPadding(
+                    it.paddingLeft,
+                    it.paddingTop,
+                    it.paddingRight,
+                    it.paddingBottom + context.getPixels(R.dimen.dash_fab_clearance)
+                )
+            }
         }
     }
 

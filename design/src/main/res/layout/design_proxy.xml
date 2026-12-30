@@ -10,6 +10,7 @@
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/dashBackground"
         android:paddingStart="@{self.surface.insets.start}"
         android:paddingEnd="@{self.surface.insets.end}">
 
@@ -100,20 +101,25 @@
             <com.google.android.material.tabs.TabLayout
                 android:id="@+id/tab_layout_view"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/tab_layout_height"
-                android:alpha="0.96"
-                android:background="?android:windowBackground"
-                app:tabBackground="@android:color/transparent"
-                app:tabMode="scrollable" />
-
-            <View
-                android:id="@+id/elevation_view"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/divider_size"
-                android:alpha="0.96"
-                android:background="?android:windowBackground"
-                android:elevation="@dimen/tab_layout_elevation" />
+                android:layout_height="52dp"
+                android:background="@android:color/transparent"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                app:tabBackground="@drawable/bg_dash_tab_selector"
+                app:tabGravity="start"
+                app:tabIndicatorHeight="0dp"
+                app:tabMinWidth="72dp"
+                app:tabMode="scrollable"
+                app:tabPaddingStart="16dp"
+                app:tabPaddingEnd="16dp"
+                app:tabRippleColor="@android:color/transparent" />
         </LinearLayout>
+
+        <View
+            android:id="@+id/elevation_view"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
         <FrameLayout
             android:layout_width="wrap_content"

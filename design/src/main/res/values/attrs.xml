@@ -16,6 +16,11 @@
     <attr name="dashTextPrimary" format="color" />
     <attr name="dashTextSecondary" format="color" />
     <attr name="dashAccent" format="color" />
+    <attr name="dashAccentSoft" format="color" />
+    <attr name="dashDelayGood" format="color" />
+    <attr name="dashDelayWarn" format="color" />
+    <attr name="dashDelayBad" format="color" />
+    <attr name="dashOnAccentColor" format="color" />
 
     <attr name="enabled" format="boolean" />
     <attr name="text" format="string" />

@@ -17,7 +17,9 @@
     <dimen name="toolbar_image_action_padding">5dp</dimen>
 
     <!--  Tab Layout  -->
-    <dimen name="tab_layout_height">48dp</dimen>
+    <dimen name="tab_layout_height">52dp</dimen>
+    <dimen name="dash_page_padding">11dp</dimen>
+    <dimen name="dash_fab_clearance">88dp</dimen>
     <dimen name="tab_layout_elevation">5dp</dimen>
 
     <!--  Bottom Sheet  -->
@@ -64,14 +66,14 @@
     <dimen name="main_top_banner_height">90dp</dimen>
 
     <!--  Proxy Design -->
-    <dimen name="proxy_layout_padding">3dp</dimen>
-    <dimen name="proxy_content_padding">15dp</dimen>
+    <dimen name="proxy_layout_padding">5dp</dimen>
+    <dimen name="proxy_content_padding">14dp</dimen>
     <dimen name="proxy_content_padding_grid3">12dp</dimen>
     <dimen name="proxy_text_margin">10dp</dimen>
     <dimen name="proxy_text_margin_grid3">5dp</dimen>
-    <dimen name="proxy_text_size">12sp</dimen>
+    <dimen name="proxy_text_size">13sp</dimen>
     <dimen name="proxy_text_size_grid3">11sp</dimen>
-    <dimen name="proxy_card_radius">5dp</dimen>
+    <dimen name="proxy_card_radius">18dp</dimen>
     <dimen name="proxy_card_offset">0dp</dimen>
 
     <!-- Properties Design -->

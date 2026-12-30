@@ -2,6 +2,7 @@ package com.github.kr328.clash.design.adapter
 
 import android.content.Context
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.databinding.AdapterProfileBinding
 import com.github.kr328.clash.design.model.ProfilePageState
@@ -20,6 +21,8 @@ class ProfileAdapter(
     private val currentTime = ObservableCurrentTime()
 
     var profiles: List<Profile> = emptyList()
+
+    private val enteredPositions = mutableSetOf<Int>()
     val states = ProfilePageState()
 
     fun updateElapsed() {
@@ -47,6 +50,23 @@ class ProfileAdapter(
         }
         binding.setMenu {
             onMenuClicked(current)
+        }
+
+        if (enteredPositions.add(position)) {
+            val rise = 16f * holder.itemView.resources.displayMetrics.density
+            holder.itemView.alpha = 0f
+            holder.itemView.translationY = rise
+            holder.itemView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay((position % 8) * 40L)
+                .setDuration(300)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            holder.itemView.animate().cancel()
+            holder.itemView.alpha = 1f
+            holder.itemView.translationY = 0f
         }
     }
 

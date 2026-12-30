@@ -23,6 +23,10 @@
     <color name="dash_light_text_primary">#FF221C1A</color>
     <color name="dash_light_text_secondary">#FF7A6A64</color>
     <color name="dash_light_accent">#FFE8503F</color>
+    <color name="dash_light_accent_soft">#FFFFE9E4</color>
+    <color name="dash_light_delay_good">#FF1E8A49</color>
+    <color name="dash_light_delay_warn">#FFB26A00</color>
+    <color name="dash_light_delay_bad">#FFD93025</color>
 
     <color name="dash_dark_background">#FF161212</color>
     <color name="dash_dark_card">#FF2A2321</color>
@@ -33,6 +37,10 @@
     <color name="dash_dark_text_primary">#FFF5EFEA</color>
     <color name="dash_dark_text_secondary">#FFB8A9A3</color>
     <color name="dash_dark_accent">#FFFF6B5E</color>
+    <color name="dash_dark_accent_soft">#FF4A2E2A</color>
+    <color name="dash_dark_delay_good">#FF7ED491</color>
+    <color name="dash_dark_delay_warn">#FFFFC24D</color>
+    <color name="dash_dark_delay_bad">#FFFF8A80</color>
 
     <color name="dash_accent_coral">#FFFF6B5E</color>
     <color name="dash_on_accent">#FFFFFFFF</color>
