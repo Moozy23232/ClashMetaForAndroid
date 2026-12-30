@@ -28,6 +28,17 @@ internal class DashboardStatus(
     private val quality = child<TextView>(R.id.exit_probe_quality)
     private val org = child<StatusField>(R.id.exit_probe_org)
     private var startTime: Long? = null
+    private var displayedSeconds = Long.MIN_VALUE
+    private var powerLabel = 0
+    private var exitDisplay: ExitDisplay? = null
+
+    // Include the accessibility scope and held artwork, even when the visible text is equal.
+    private data class ExitDisplay(
+        val running: Boolean, val address: String, val checking: Boolean, val type: String?,
+        val rating: String?, val organization: String?, val score: Int?, val country: String?,
+        val holdCountry: Boolean,
+    )
+
     private val dot = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(context.resolveThemedColor(R.attr.dashOnSuccessFill))
@@ -83,6 +94,8 @@ internal class DashboardStatus(
             false -> R.string.dash_stopping
             null -> if (running) R.string.running else R.string.widget_idle
         }
+        if (powerLabel == label) return
+        powerLabel = label
         status.setText(label)
         val active = running && !pending
         status.compoundDrawablePadding = context.dp(4)
@@ -104,16 +117,24 @@ internal class DashboardStatus(
 
     fun setDuration(startedAt: Long?) {
         startTime = startedAt
-        duration.text = if (!running || startedAt == null) "—" else {
-            val s = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1000
-            String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
-        }
+        if (duration.visibility != View.VISIBLE) return
+        val seconds = if (!running || startedAt == null) -1L
+            else (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1000
+        if (seconds == displayedSeconds) return
+        displayedSeconds = seconds
+        duration.text = if (seconds < 0L) "—" else String.format(
+            Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60
+        )
     }
 
     fun setExit(
         address: String, checking: Boolean, networkType: String?, rating: String?,
         organization: String?, score: Int?, country: String? = null, holdCountry: Boolean = false,
     ) {
+        val next = ExitDisplay(running, address, checking, networkType, rating, organization,
+            score, country, holdCountry)
+        if (exitDisplay == next) return
+        exitDisplay = next
         row.isEnabled = !checking
         row.contentDescription = if (checking) address else listOfNotNull(
             country, context.getString(R.string.exit_probe_refresh)
