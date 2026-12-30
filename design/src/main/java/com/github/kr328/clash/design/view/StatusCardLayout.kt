@@ -81,7 +81,7 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
         val gap = context.dp(if (space < context.dp(308)) 8 else 10)
         val side = space - button - gap
         val font = resources.configuration.fontScale.coerceAtLeast(1f)
-        val below = exit.visibility != GONE && side - badge - gap < context.dp(92) * font
+        val below = exit.visibility != GONE && side - badge - gap < context.dp(116) * font
         val width = if (below) space else side
         val stackedHeading = side < headingWidth
         val stackedTags = width - badge - gap < tagsWidth

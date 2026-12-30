@@ -113,6 +113,33 @@ class DashboardControlsTest {
         }
     }
 
+    @Test fun flagsAreRoundFlatAssetsAndNotEmoji() {
+        val ctx = themed(true, 1f)
+        assertNull(CountryFlag.read(ctx, "ZZ"))
+        for (code in listOf("JP", "SG", "BR", "US", "DE", "CA", "TW", "ZA")) {
+            val tile = checkNotNull(CountryFlag.read(ctx, code)) { code }
+            assertEquals(144, tile.width)
+            assertEquals(144, tile.height)
+            val flag = ExitFlag(ctx, null)
+            flag.setCountry(code, false)
+            flag.place(120, 120)
+            val bitmap = android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888)
+            flag.draw(android.graphics.Canvas(bitmap))
+            for (i in 0 until 360 step 5) {
+                val angle = Math.toRadians(i.toDouble())
+                fun pixel(radius: Int) = bitmap.getPixel((60 + radius * kotlin.math.cos(angle)).toInt(),
+                    (60 + radius * kotlin.math.sin(angle)).toInt())
+                assertEquals("$code $i", 255, android.graphics.Color.alpha(pixel(49)))
+                assertEquals("$code $i", 0, android.graphics.Color.alpha(pixel(54)))
+                if (code == "JP") {
+                    assertEquals(0xffeeeeee.toInt(), pixel(49))
+                    assertEquals(0xffd80027.toInt(), pixel(12))
+                }
+            }
+            bitmap.recycle()
+        }
+    }
+
     @Test fun stablePowerAndExit() {
         for (dark in listOf(false, true)) for ((width, scale) in listOf(
             320 to 1f, 360 to 1f, 320 to 2f, 412 to 1.3f, 720 to 1f
@@ -135,6 +162,12 @@ class DashboardControlsTest {
             assertEquals(ctx.getString(R.string.tap_to_start), power.contentDescription)
             assertTrue(row.height >= 48 && info.width >= 48)
             val idleHeight = card.height
+            checkNotNull(CountryFlag.read(ctx, "JP"))
+            status.setExit("255.255.255.255", false, "Test", "Good", "Example", 92, "JP")
+            card.place(width - 32)
+            val ip = card.child(R.id.exit_probe_title) as TextView
+            assertEquals("clipped IP $width $scale", 0, ip.layout.getEllipsisCount(0))
+            assertEquals(idleHeight, card.height)
             repeat(2) { power.performClick() }
             assertEquals(1, taps)
             assertFalse(power.isEnabled)
