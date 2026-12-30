@@ -15,6 +15,10 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
 class OverrideSettingsActivity : BaseActivity<OverrideSettingsDesign>() {
+    companion object {
+        const val EXTRA_FOCUS_DNS = "focus_dns"
+    }
+
     override suspend fun main() {
         val configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
         val service = ServiceStore(this)
@@ -27,7 +31,8 @@ class OverrideSettingsActivity : BaseActivity<OverrideSettingsDesign>() {
 
         val design = OverrideSettingsDesign(
             this,
-            configuration
+            configuration,
+            focusDns = intent.getBooleanExtra(EXTRA_FOCUS_DNS, false),
         )
 
         setContentDesign(design)

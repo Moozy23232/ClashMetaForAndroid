@@ -1,0 +1,18 @@
+<resources>
+    <string name="tools_traffic">Traffic statistics</string>
+    <string name="tools_language">Language</string>
+    <string name="tools_theme">Theme</string>
+    <string name="tools_access">App access control</string>
+    <string name="tools_default">Follow system</string>
+    <string name="tools_route_vpn">VPN · %1$s</string>
+    <string name="tools_route_proxy">Proxy only</string>
+    <string name="tools_use_profile">From profile</string>
+    <string name="tools_when_stopped">Stop the service to change</string>
+    <string name="tools_show_speed">Speed in notification</string>
+    <string name="tools_run_usage">This session · %1$s</string>
+    <string name="tools_traffic_snapshot">Current speed\n↑ %1$s/s    ↓ %2$s/s\n\nThis session\n↑ %3$s    ↓ %4$s\n\nTotal · %5$s</string>
+    <string name="tools_app_language_missing">App language settings are unavailable on this device</string>
+    <string name="tools_traffic_missing">Traffic data is unavailable</string>
+    <string name="tools_not_created">Channel not created yet</string>
+    <string name="tools_dns_state">Override · %1$s</string>
+</resources>

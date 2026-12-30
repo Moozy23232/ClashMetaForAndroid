@@ -82,15 +82,21 @@ class SettingsSectionTest {
         val entries = listOf(
             Triple(R.id.tool_open_providers, R.string.providers, R.drawable.ic_baseline_swap_vertical_circle),
             Triple(R.id.tool_open_logs, R.string.logs, R.drawable.ic_baseline_assignment),
+            Triple(R.id.tool_traffic, R.string.tools_traffic, R.drawable.ic_tools_traffic),
             Triple(R.id.tool_start_network, R.string.network, R.drawable.ic_baseline_dns),
+            Triple(R.id.tool_dns, R.string.dns, R.drawable.ic_tools_dns),
+            Triple(R.id.tool_access, R.string.tools_access, R.drawable.ic_baseline_apps),
             Triple(R.id.tool_start_override, R.string.override, R.drawable.ic_baseline_extension),
             Triple(R.id.tool_start_meta_feature, R.string.meta_features, R.drawable.ic_baseline_meta),
+            Triple(R.id.tool_language, R.string.tools_language, R.drawable.ic_tools_language),
+            Triple(R.id.tool_theme, R.string.tools_theme, R.drawable.ic_baseline_brightness_4),
+            Triple(R.id.tool_notifications, R.string.service_notification_settings, R.drawable.ic_tools_bell),
             Triple(R.id.tool_start_app, R.string.app, R.drawable.ic_baseline_settings),
             Triple(R.id.tool_open_help, R.string.help, R.drawable.ic_baseline_help_center),
             Triple(R.id.tool_open_about, R.string.about, R.drawable.ic_baseline_info),
             Triple(R.id.tool_check_update, R.string.check_update, R.drawable.ic_baseline_cloud_download),
         )
-        assertEquals(9, entries.size)
+        assertEquals(15, entries.size)
         for (dark in listOf(true, false)) for (rtl in listOf(false, true))
             for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1.3f)) {
                 val ctx = context(scale, dark)

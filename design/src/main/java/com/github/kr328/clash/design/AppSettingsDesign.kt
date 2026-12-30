@@ -119,35 +119,37 @@ class AppSettingsDesign(
         binding.content.addView(screen.root)
     }
 
-    private fun openNotificationSettings(context: Context) {
-        val detail = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:${context.packageName}"))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Allow managing just this channel even before the first VPN start.
-            StaticNotificationModule.createNotificationChannel(context)
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            val channel = StaticNotificationModule.CHANNEL_ID
-            val settings = if (manager?.getNotificationChannel(channel) != null) {
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
-            } else {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+    companion object {
+        fun openNotificationSettings(context: Context) {
+            val detail = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}"))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // Allow managing just this channel even before the first VPN start.
+                StaticNotificationModule.createNotificationChannel(context)
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val channel = StaticNotificationModule.CHANNEL_ID
+                val settings = if (manager?.getNotificationChannel(channel) != null) {
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+                } else {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                }
+                settings.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                if (openSettings(context, settings)) return
             }
-            settings.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            if (openSettings(context, settings)) return
+            if (!openSettings(context, detail)) {
+                android.widget.Toast.makeText(context, R.string.notification_settings_unavailable,
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
-        if (!openSettings(context, detail)) {
-            android.widget.Toast.makeText(context, R.string.notification_settings_unavailable,
-                android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
 
-    private fun openSettings(context: Context, intent: Intent): Boolean = try {
-        context.startActivity(intent)
-        true
-    } catch (_: android.content.ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+        private fun openSettings(context: Context, intent: Intent): Boolean = try {
+            context.startActivity(intent)
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }

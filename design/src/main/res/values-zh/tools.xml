@@ -1,0 +1,18 @@
+<resources>
+    <string name="tools_traffic">流量统计</string>
+    <string name="tools_language">语言</string>
+    <string name="tools_theme">主题</string>
+    <string name="tools_access">访问控制</string>
+    <string name="tools_default">跟随系统</string>
+    <string name="tools_route_vpn">VPN · %1$s</string>
+    <string name="tools_route_proxy">仅代理</string>
+    <string name="tools_use_profile">跟随配置</string>
+    <string name="tools_when_stopped">停止服务后可更改</string>
+    <string name="tools_show_speed">通知显示流量</string>
+    <string name="tools_run_usage">本次运行 · %1$s</string>
+    <string name="tools_traffic_snapshot">当前速度\n↑ %1$s/s    ↓ %2$s/s\n\n本次运行\n↑ %3$s    ↓ %4$s\n\n合计 · %5$s</string>
+    <string name="tools_app_language_missing">此设备未提供应用语言设置</string>
+    <string name="tools_traffic_missing">流量数据暂不可用</string>
+    <string name="tools_not_created">尚未创建通知频道</string>
+    <string name="tools_dns_state">覆写 · %1$s</string>
+</resources>
