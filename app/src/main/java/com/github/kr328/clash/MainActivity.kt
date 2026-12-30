@@ -56,10 +56,19 @@ class MainActivity : BaseActivity<ShellDesign>() {
     private var shell: ShellDesign? = null
 
     override suspend fun main() {
-        val dashboard = MainDesign(this)
-        val profiles = ProfilesDesign(this).apply { setTabTitle() }
+        // Pages scroll under the floating glass bottom nav; reserve its
+        // height as bottom padding so content can scroll clear of it.
+        val bottomOverlay = (88 * resources.displayMetrics.density).toInt()
+        val dashboard = MainDesign(this).apply {
+            surface.bottomOverlay = bottomOverlay
+        }
+        val profiles = ProfilesDesign(this).apply {
+            setTabTitle()
+            surface.bottomOverlay = bottomOverlay
+        }
         val settings = SettingsDesign(this).apply {
             setTabTitle()
+            surface.bottomOverlay = bottomOverlay
             setBuildInfo(AppUpdater.buildInfoText(this@MainActivity))
         }
         val shell = ShellDesign(this).also { this.shell = it }
@@ -124,7 +133,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 }
 
                 val design = ProxyDesign(this, mode, names, uiStore, offlineMode)
-                    .apply { setTabTitle() }
+                    .apply {
+                        setTabTitle()
+                        surface.bottomOverlay = bottomOverlay
+                    }
                 proxyDesign = design
 
                 val host = HorizontalScrollableHost(this).apply {

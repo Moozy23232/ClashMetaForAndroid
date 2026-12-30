@@ -7,37 +7,63 @@
             type="com.github.kr328.clash.design.ShellDesign" />
     </data>
 
-    <LinearLayout
+    <!-- Overlay shell: pages fill the screen and scroll UNDER the
+         floating glass bottom nav (liquid-glass see-through). The nav
+         overlay itself has no opaque background block; ShellDesign adds
+         a soft bottom scrim gradient so content fades out instead of
+         being hard-clipped. Pages reserve bottomOverlay padding so
+         their last item can scroll clear of the nav. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/dashBackground"
-        android:orientation="vertical">
+        android:background="?attr/dashBackground">
 
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/shell_pages"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:orientation="horizontal" />
 
         <FrameLayout
+            android:id="@+id/bottom_nav_overlay"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
             android:paddingBottom="@{self.surface.insets.bottom}">
 
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/bottom_nav"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="16dp"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_dash_nav"
-                android:orientation="horizontal"
-                android:padding="6dp">
+                android:layout_marginBottom="12dp">
+
+                <!-- Blurred backdrop snapshot (API 31+, filled by
+                     ShellDesign); gone on older versions, where the
+                     tint layer alone gives the translucent glass. -->
+                <ImageView
+                    android:id="@+id/nav_blur"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/nav_tint"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_dash_nav" />
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="6dp">
+
+<LinearLayout
                     android:id="@+id/nav_dashboard"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -161,7 +187,8 @@
                         android:textColor="?attr/dashTextSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>
-            </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
         </FrameLayout>
-    </LinearLayout>
+    </FrameLayout>
 </layout>

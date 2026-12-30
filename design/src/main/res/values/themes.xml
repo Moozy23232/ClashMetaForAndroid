@@ -122,6 +122,8 @@
         <item name="dashCardInner">@color/dash_light_card_inner</item>
         <item name="dashCardStroke">@color/dash_light_card_stroke</item>
         <item name="dashNav">@color/dash_light_nav</item>
+        <item name="dashNavGlass">@color/dash_light_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_light_nav_stroke</item>
         <item name="dashNavSelected">@color/dash_light_nav_selected</item>
         <item name="dashTextPrimary">@color/dash_light_text_primary</item>
         <item name="dashTextSecondary">@color/dash_light_text_secondary</item>
@@ -159,6 +161,8 @@
         <item name="dashCardInner">@color/dash_dark_card_inner</item>
         <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
         <item name="dashNav">@color/dash_dark_nav</item>
+        <item name="dashNavGlass">@color/dash_dark_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_dark_nav_stroke</item>
         <item name="dashNavSelected">@color/dash_dark_nav_selected</item>
         <item name="dashTextPrimary">@color/dash_dark_text_primary</item>
         <item name="dashTextSecondary">@color/dash_dark_text_secondary</item>
