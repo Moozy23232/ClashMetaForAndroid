@@ -2,6 +2,7 @@ package com.github.kr328.clash.util
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -45,7 +46,8 @@ internal class ExitIpController(
     )
     private var foreground = false
     private var callback: ConnectivityManager.NetworkCallback? = null
-    private var lastPath: Path? = null
+    private val networkEvents = ExitNetworkEvents()
+    private var checkedNetwork: ExitNetwork? = null
 
     init {
         dashboard.onExitVisibilityChanged = { setForeground(foreground) }
@@ -59,21 +61,34 @@ internal class ExitIpController(
         if (visible) refresh.start() else refresh.stop()
     }
 
-    private data class Path(val network: Long, val transports: Int)
-
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
-    private fun path(network: Network, caps: NetworkCapabilities): Path {
+    private fun path(network: Network, caps: NetworkCapabilities): ExitNetwork {
         var flags = 0
         for (type in NetworkCapabilities.TRANSPORT_CELLULAR..NetworkCapabilities.TRANSPORT_VPN) {
             if (caps.hasTransport(type)) flags = flags or (1 shl type)
         }
         // The public SDK exposes the default handle and transports, including
         // transport changes Android propagates to a VPN with a stable handle.
-        return Path(network.networkHandle, flags)
+        val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        val owner = when {
+            !vpn -> ExitNetwork.Owner.UNKNOWN
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> ExitNetwork.Owner.LEGACY
+            caps.ownerUid == Process.myUid() -> ExitNetwork.Owner.OURS
+            caps.ownerUid < 0 -> ExitNetwork.Owner.UNKNOWN
+            else -> ExitNetwork.Owner.OTHER
+        }
+        return ExitNetwork(
+            network.networkHandle, flags,
+            internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            notVpn = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
+            vpn = vpn, owner = owner,
+            proxy = !vpn && connections?.defaultProxy != null,
+            bound = !vpn && connections?.boundNetworkForProcess != null,
+        )
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
-    private fun currentPath(): Path? {
+    private fun currentPath(): ExitNetwork? {
         val network = connections?.activeNetwork ?: return null
         return path(network, connections.getNetworkCapabilities(network) ?: return null)
     }
@@ -86,27 +101,26 @@ internal class ExitIpController(
         if (!enabled) {
             val old = callback ?: return
             callback = null
-            lastPath = null
+            networkEvents.update(null)
             runCatching { manager.unregisterNetworkCallback(old) }
             return
         }
         if (callback != null) return
-        lastPath = runCatching { currentPath() }.getOrNull()
+        networkEvents.update(runCatching { currentPath() }.getOrNull())
         val observer = object : ConnectivityManager.NetworkCallback() {
             private fun changed() {
                 val sender = this
                 scope.launch(Dispatchers.Main.immediate) {
                     if (callback !== sender || !foreground) return@launch
                     val current = runCatching { currentPath() }.getOrNull()
-                    if (current == lastPath) return@launch
-                    lastPath = current
-                    refresh.routeChanged()
+                    if (networkEvents.update(current)) refresh.networkChanged()
                 }
             }
 
             override fun onAvailable(network: Network) = changed()
             override fun onLost(network: Network) = changed()
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = changed()
+            override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
         }
         callback = observer
         runCatching {
@@ -116,25 +130,17 @@ internal class ExitIpController(
         }.onFailure { callback = null }
     }
 
-    private suspend fun route(): ExitRoute? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || dashboard.pendingPowerTarget != null) return null
-        val status = withContext(Dispatchers.IO) { statusClient.runtimeStatus() } ?: return null
-        if (status.running && (status.startedAt == null || !status.profileReady || status.revision < 0)) return null
-        val network = connections?.activeNetwork ?: return null
-        val caps = connections.getNetworkCapabilities(network) ?: return null
-        if (dashboard.pendingPowerTarget != null) return null
-        val direct = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            connections.defaultProxy == null && connections.boundNetworkForProcess == null
-        val ownerMatches = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || caps.ownerUid == Process.myUid()
-        if (!ExitIpProbe.routeAllowed(
-                running(), status.running, status.vpnReady,
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN), ownerMatches, direct
-            )
-        ) return null
-        val path = path(network, caps)
-        return ExitRoute(path.network, status.startedAt, status.revision,
-            path.transports)
+    private suspend fun route(): ExitPath {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || dashboard.pendingPowerTarget != null)
+            return ExitBlock.SERVICE
+        val status = withContext(Dispatchers.IO) { statusClient.runtimeStatus() } ?: return ExitBlock.SERVICE
+        if (dashboard.pendingPowerTarget != null || (status.running && !status.profileReady))
+            return ExitBlock.SERVICE
+        val network = connections?.activeNetwork ?: return ExitBlock.DEFAULT
+        val caps = connections.getNetworkCapabilities(network) ?: return ExitBlock.CAPABILITIES
+        val current = path(network, caps)
+        checkedNetwork = current
+        return current.check(running(), status.running, status.vpnReady, status.startedAt, status.revision)
     }
 
     private suspend fun query(key: ExitRoute): Observation? {
@@ -142,6 +148,11 @@ internal class ExitIpController(
         val active = connections?.activeNetwork ?: return null
         if (active.networkHandle != key.network || dashboard.pendingPowerTarget != null) return null
         val vpn = key.session != null
+        val network = path(active, connections.getNetworkCapabilities(active) ?: return null)
+        // Recheck the public network properties before opening the connection. Register
+        // this sample only at dispatch, so post-request validation cannot eat a new event.
+        if (network != checkedNetwork || running() != vpn) return null
+        networkEvents.update(network)
         return Observation(vpn, ExitIpProbe.query(active.takeIf { vpn }))
     }
 
@@ -185,7 +196,19 @@ internal class ExitIpController(
                 else -> R.string.exit_probe_system
             }))
             ExitRefresh.State.Checking -> dashboard.setExitProbe(getString(R.string.exit_probe_checking), checking = true)
-            ExitRefresh.State.Unavailable -> dashboard.setExitProbe(getString(R.string.exit_probe_unavailable))
+            is ExitRefresh.State.Unavailable -> {
+                details = getString(when (state.reason) {
+                    ExitBlock.SERVICE -> R.string.path_service
+                    ExitBlock.DEFAULT -> R.string.path_default
+                    ExitBlock.CAPABILITIES -> R.string.path_capabilities
+                    ExitBlock.RELEASING -> R.string.path_releasing
+                    ExitBlock.OTHER_VPN -> R.string.path_vpn
+                    ExitBlock.PROXY -> R.string.path_proxy
+                    ExitBlock.BOUND -> R.string.path_bound
+                    ExitBlock.CHANGED -> R.string.path_changed
+                })
+                dashboard.setExitProbe(getString(R.string.path_unconfirmed))
+            }
             is ExitRefresh.State.Failed -> {
                 details = getString(state.problem.messageId)
                 dashboard.setExitProbe(getString(R.string.exit_probe_failed))
