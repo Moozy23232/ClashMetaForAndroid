@@ -77,17 +77,13 @@ class AppSettingsDesign(
                 icon = R.drawable.ic_baseline_hide,
                 title = R.string.hide_app_icon_title,
                 summary = R.string.hide_app_icon_desc,
-            ) {
-                listener = OnChangedListener {
-                    onHideIconChange(uiStore::hideAppIcon.get())
-                }
-            }
+                onCommitted = onHideIconChange,
+            )
 
             switch(
                 value = uiStore::hideFromRecents,
                 icon = R.drawable.ic_baseline_stack,
                 title = R.string.hide_from_recents_title,
-                summary = R.string.hide_from_recents_desc,
             ) {
                 listener = OnChangedListener {
                     requests.trySend(Request.ReCreateAllActivities)
@@ -98,7 +94,7 @@ class AppSettingsDesign(
 
             clickable(
                 title = R.string.service_notification_settings,
-                icon = R.drawable.ic_baseline_domain,
+                icon = R.drawable.ic_tools_bell,
                 summary = R.string.service_notification_settings_desc
             ) {
                 clicked {
@@ -108,9 +104,9 @@ class AppSettingsDesign(
 
             switch(
                 value = srvStore::dynamicNotification,
-                icon = R.drawable.ic_baseline_domain,
+                icon = R.drawable.ic_tools_traffic,
                 title = R.string.show_traffic,
-                summary = R.string.show_traffic_summary
+                summary = if (running) R.string.show_traffic_locked else R.string.show_traffic_summary
             ) {
                 enabled = !running
             }

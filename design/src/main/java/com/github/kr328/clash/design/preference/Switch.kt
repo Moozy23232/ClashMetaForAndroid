@@ -28,6 +28,7 @@ fun PreferenceScreen.switch(
     @StringRes title: Int? = null,
     @StringRes summary: Int? = null,
     onChecked: (Boolean) -> Unit = {},
+    onCommitted: (Boolean) -> Unit = {},
     configure: SwitchPreference.() -> Unit = {},
 ): SwitchPreference {
     val binding = PreferenceSwitchBinding
@@ -98,6 +99,8 @@ fun PreferenceScreen.switch(
             this@switch.launch(Dispatchers.Main.immediate) {
                 writes.withLock {
                     withContext(Dispatchers.IO) { value.set(next) }
+                    // Deliver the persisted tap, never an initial bind or a second property read.
+                    onCommitted(next)
                     impl.listener?.onChanged()
                 }
             }
