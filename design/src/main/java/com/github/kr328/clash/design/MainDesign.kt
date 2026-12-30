@@ -205,6 +205,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     private var lastSampleAt = -1L
     private var lastSpeed = 0L.decodeTraffic()
 
+    // Event refreshes can arrive just before a tick which is due to append a chart point.
+    fun speedSampleDue(at: Long = SystemClock.elapsedRealtime()): Boolean =
+        lastSampleAt < 0 || at - lastSampleAt >= 900L
+
     suspend fun setTraffic(now: Long, total: Long, recordHistory: Boolean = false) {
         withContext(Dispatchers.Main) {
             if (lastTrafficNow != now) {
@@ -245,7 +249,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 val at = SystemClock.elapsedRealtime()
                 // Events may also request a sample; avoid representing
                 // several reads within one second as distinct chart seconds.
-                if (lastSampleAt < 0 || at - lastSampleAt >= 900L) {
+                if (speedSampleDue(at)) {
                     if (lastSampleAt >= 0 && at - lastSampleAt > 2500L) {
                         clearTrafficHistory()
                     }

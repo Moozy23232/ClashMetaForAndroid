@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -30,6 +31,7 @@ import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdater
 import com.github.kr328.clash.util.DashboardShortcuts
+import com.github.kr328.clash.util.DashboardTrafficReads
 import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
@@ -64,11 +66,13 @@ class MainActivity : BaseActivity<ShellDesign>() {
     private var proxyDesign: ProxyDesign? = null
     private var shell: ShellDesign? = null
 
+    private val trafficReads = DashboardTrafficReads(SystemClock::elapsedRealtime)
     private var exitIp: ExitIpController? = null
     private var shortcuts: DashboardShortcuts? = null
 
     override fun onStop() {
         // Do not wait for the event loop, which may be busy with a binder call.
+        trafficReads.reset()
         exitIp?.setForeground(false)
         shortcuts?.close()
         super.onStop()
@@ -285,7 +289,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
         suspend fun onTabSelected(tab: Int) {
             if (tab != ShellDesign.TAB_TOOLS) tools.leave()
             if (tab != ShellDesign.TAB_PROXY) proxyDesign?.closeSearch()
-            if (tab != ShellDesign.TAB_DASHBOARD) panels.close()
+            if (tab != ShellDesign.TAB_DASHBOARD) {
+                trafficReads.reset()
+                panels.close()
+            }
             when (tab) {
                 ShellDesign.TAB_DASHBOARD -> {
                     dashboard.fetch()
@@ -340,10 +347,14 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                     if (shell.currentTab == ShellDesign.TAB_DASHBOARD) dashboard.loadLocalWidgets()
                                 }
                                 Event.ClashStart, Event.ClashStop -> {
+                                    trafficReads.reset()
                                     finishPowerRequest()
                                     exit.refresh.serviceChanged(clashRunning)
                                 }
-                                Event.ServiceRecreated -> exit.refresh.routeChanged()
+                                Event.ServiceRecreated -> {
+                                    trafficReads.reset()
+                                    exit.refresh.routeChanged()
+                                }
                                 // The core broadcasts ProfileLoaded only after applying
                                 // the active profile, overrides and saved selectors.
                                 Event.ProfileLoaded -> if (clashRunning) exit.refresh.routeChanged()
@@ -372,6 +383,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 dashboard.requests.onReceive {
                     when (it) {
                         MainDesign.Request.DashboardChanged -> {
+                            trafficReads.reset()
                             refreshRunningDuration()
                             dashboard.fetch()
                             refreshDashboardGroups()
@@ -625,10 +637,12 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         if (shows(DashboardWidget.Outbound)) setMode(withClash { queryTunnelState().mode })
 
-        if (clashRunning)
+        if (clashRunning) {
             fetchTraffic()
-        else
+        } else {
+            trafficReads.reset()
             setTraffic(0, 0)
+        }
 
         withProfile {
             setActiveProfile(queryActive())
@@ -636,16 +650,15 @@ class MainActivity : BaseActivity<ShellDesign>() {
     }
 
     private suspend fun MainDesign.fetchTraffic() {
-        val speed = shows(DashboardWidget.Speed)
-        if (!speed && !shows(DashboardWidget.Traffic)) return
-        val (now, total) = withClash {
-            (if (speed) queryTrafficNow() else 0L) to queryTrafficTotal()
-        }
-
-        setTraffic(
-            now, total,
-            recordHistory = activityStarted && shell?.currentTab == ShellDesign.TAB_DASHBOARD
-        )
+        val (now, total) = trafficReads.sample(
+            speed = shows(DashboardWidget.Speed),
+            totals = shows(DashboardWidget.Traffic),
+            historyDue = speedSampleDue(),
+            visible = { activityStarted && clashRunning && shell?.currentTab == ShellDesign.TAB_DASHBOARD },
+        ) { speed ->
+            withClash { (if (speed) queryTrafficNow() else 0L) to queryTrafficTotal() }
+        } ?: return
+        setTraffic(now, total, recordHistory = true)
     }
 
     private suspend fun ProfilesDesign.fetch() {
