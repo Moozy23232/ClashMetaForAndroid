@@ -1,0 +1,186 @@
+package com.github.kr328.clash.service
+
+import android.Manifest
+import android.app.Notification
+import android.app.Service
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.github.kr328.clash.service.clash.module.StaticNotificationModule
+import com.github.kr328.clash.service.clash.module.TrafficNotification
+import com.github.kr328.clash.service.clash.module.canShowTraffic
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29, 31, 35], qualifiers = "en-mdpi")
+class NotificationTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val context: Context = app
+    private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val channel = StaticNotificationModule.CHANNEL_ID
+
+    @Test fun trafficIsOnlyReadWhenReadyVisibleAndInteractive() {
+        var screen = false
+        var allowed = false
+        var reads = 0
+        var speed = (3L shl 32) or 5L
+        var totals = (42L shl 32) or 123L
+        val posts = mutableListOf<List<String>>()
+        val status = TrafficNotification(context, { screen }, { allowed },
+            { reads++; speed }, { reads++; totals }
+        ) { title, rate, sum -> posts.add(listOf(title, rate, sum)) }
+        status.sync()
+        status.tick()
+        status.loaded("Example A")
+        repeat(10) { status.tick() }
+        screen = true
+        status.sync()
+        repeat(10) { status.tick() }
+        assertFalse(status.active)
+        assertEquals(0, reads)
+        allowed = true
+        status.sync()
+        repeat(2) { status.tick() }
+        val first = posts.single()
+        assertTrue(first[1].contains("3 Bytes/s↑"))
+        assertTrue(first[1].contains("5 Bytes/s↓"))
+        assertTrue(first[2].contains("42 Bytes↑"))
+        assertTrue(first[2].contains("123 Bytes↓"))
+        assertEquals(4, reads)
+        screen = false
+        status.sync()
+        repeat(10) { status.tick() }
+        assertEquals(4, reads)
+        screen = true
+        status.sync()
+        status.tick()
+        assertEquals(1, posts.size)
+        status.loaded("Example B")
+        status.tick()
+        assertEquals("Example B", posts.last()[0])
+        totals += 1
+        status.tick()
+        speed += 1
+        status.tick()
+        assertEquals(4, posts.size)
+        val before = reads
+        allowed = false
+        repeat(10) { status.tick() }
+        assertFalse(status.active)
+        assertEquals(before, reads)
+    }
+
+    @Test fun aRevocationBetweenTheCheckAndPostStopsOptionalUpdates() {
+        var posts = 0
+        val status = TrafficNotification(context, { true }, { true }, { 0L }, { 0L }) { _, _, _ ->
+            if (posts++ == 0) throw SecurityException()
+        }
+        status.loaded("Example")
+        repeat(5) { status.tick() }
+        assertEquals(1, posts)
+        assertFalse(status.active)
+        status.sync()
+        status.tick()
+        assertEquals(2, posts)
+    }
+
+    class ForegroundService : Service() {
+        override fun onBind(intent: android.content.Intent) = null
+    }
+
+    @Test fun loadingStillStartsForegroundWhenStatusIsBlocked() {
+        manager.createNotificationChannel(NotificationChannel(channel, "Status", NotificationManager.IMPORTANCE_NONE))
+        assertFalse(context.canShowTraffic())
+        val controller = Robolectric.buildService(ForegroundService::class.java).create()
+        try {
+            val service = controller.get()
+            StaticNotificationModule.notifyLoadingNotification(service)
+            val shadow = shadowOf(service)
+            assertEquals(R.id.nf_clash_status, shadow.lastForegroundNotificationId)
+            assertTrue(shadow.isLastForegroundNotificationAttached)
+            val notification = shadow.lastForegroundNotification
+            assertEquals(channel, notification.channelId)
+            assertEquals(Notification.CATEGORY_SERVICE, notification.category)
+            assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+            assertNotNull(notification.getLargeIcon())
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun channelAndApplicationSettingsStayIndependent() {
+        if (Build.VERSION.SDK_INT >= 33) shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertFalse(context.canShowTraffic())
+        StaticNotificationModule.createNotificationChannel(context)
+        val status = manager.getNotificationChannel(channel)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, status.importance)
+        assertFalse(status.canShowBadge())
+        assertTrue(context.canShowTraffic())
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertFalse(context.canShowTraffic())
+        shadowOf(manager).setNotificationsEnabled(true)
+        assertTrue(context.canShowTraffic())
+        if (Build.VERSION.SDK_INT >= 33) {
+            shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            assertFalse(context.canShowTraffic())
+        }
+    }
+
+    @Test fun aBlockedStatusChannelDoesNotAffectProfileResults() {
+        if (Build.VERSION.SDK_INT >= 33) shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        manager.createNotificationChannel(NotificationChannel(channel, "Status", NotificationManager.IMPORTANCE_NONE))
+        manager.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
+        assertFalse(context.canShowTraffic())
+        StaticNotificationModule.createNotificationChannel(context)
+        assertFalse(context.canShowTraffic())
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel("updates").importance)
+    }
+
+    @Test fun statusAndUpdatesUseTheSameCachedBrandAndMonochromeGlyph() {
+        fun sample(id: String): Notification = NotificationCompat.Builder(context, id)
+            .withClashIcon(context).setContentTitle("Example").build()
+        val first = sample(channel)
+        val second = sample("updates")
+        assertEquals(R.drawable.ic_logo_service, first.smallIcon.resId)
+        assertEquals(first.smallIcon.resId, second.smallIcon.resId)
+        fun largeIcon(notification: Notification): Bitmap {
+            val icon = checkNotNull(notification.getLargeIcon())
+            return (icon.loadDrawable(context) as android.graphics.drawable.BitmapDrawable).bitmap
+        }
+        val bitmap: Bitmap = largeIcon(first)
+        // Android may copy or downsample large icons when building a Notification.
+        // Check the cached source by identity and the system-facing bitmaps by pixels.
+        val cached = checkNotNull(NotificationArt.bitmap(context))
+        assertSame(cached, NotificationArt.bitmap(context))
+        assertTrue(bitmap.sameAs(largeIcon(second)))
+        assertTrue(cached.width in 48..192 && cached.width == cached.height)
+        assertTrue(bitmap.width in 1..cached.width && bitmap.width == bitmap.height)
+        assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
+        assertEquals(Color.rgb(240, 91, 77), bitmap.getPixel(bitmap.width / 2, 4))
+        assertEquals(Color.rgb(255, 246, 231), bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+    }
+
+    @Test fun failedUpdatesDoNotPublishSourceText() {
+        val sample = "yaml: line 10: bad value in private-example"
+        assertEquals(context.getString(R.string.update_notice_yaml_line, 10), context.profileFailureNotice(sample))
+        assertEquals(context.getString(R.string.update_notice_yaml),
+            context.profileFailureNotice("yaml: private-example"))
+        assertEquals(context.getString(R.string.update_notice_timeout),
+            context.profileFailureNotice("private-example deadline exceeded"))
+        assertEquals(context.getString(R.string.update_notice_other),
+            context.profileFailureNotice("unexpected response with private-example"))
+    }
+}

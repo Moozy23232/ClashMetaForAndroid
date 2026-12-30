@@ -120,10 +120,11 @@ class AppSettingsDesign(
     }
 
     private fun openNotificationSettings(context: Context) {
-        // Channel settings are only available once the service has created it.
         val detail = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:${context.packageName}"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Allow managing just this channel even before the first VPN start.
+            StaticNotificationModule.createNotificationChannel(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             val channel = StaticNotificationModule.CHANNEL_ID
             val settings = if (manager?.getNotificationChannel(channel) != null) {
