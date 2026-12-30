@@ -70,8 +70,8 @@ class OverrideSettingsDesign(
             R.string.disabled
         )
 
-        val screen = preferenceScreen(context) {
-            category(R.string.general)
+        val screen = preferenceScreen(context, editsSnapshot = true) {
+            category(R.string.override_ports)
 
             editableText(
                 value = configuration::httpPort,
@@ -113,6 +113,8 @@ class OverrideSettingsDesign(
                 empty = R.string.disabled,
             )
 
+            category(R.string.override_inbound)
+
             editableTextList(
                 value = configuration::authentication,
                 adapter = TextAdapter.String,
@@ -127,13 +129,6 @@ class OverrideSettingsDesign(
                 title = R.string.allow_lan,
             )
 
-            selectableList(
-                value = configuration::ipv6,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.ipv6,
-            )
-
             editableText(
                 value = configuration::bindAddress,
                 adapter = NullableTextAdapter.String,
@@ -141,6 +136,8 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
                 empty = R.string.default_
             )
+
+            category(R.string.override_controller)
 
             editableText(
                 value = configuration::externalController,
@@ -176,8 +173,18 @@ class OverrideSettingsDesign(
                 value = configuration::secret,
                 adapter = NullableTextAdapter.String,
                 title = R.string.secret,
+                sensitive = true,
                 placeholder = R.string.dont_modify,
                 empty = R.string.default_
+            )
+
+            category(R.string.general)
+
+            selectableList(
+                value = configuration::ipv6,
+                values = booleanValues,
+                valuesText = booleanValuesText,
+                title = R.string.ipv6,
             )
 
             selectableList(
@@ -316,6 +323,8 @@ class OverrideSettingsDesign(
                 configure = dnsDependencies::add,
             )
 
+            category(R.string.override_dns_servers)
+
             editableTextList(
                 value = configuration.dns::nameServer,
                 adapter = TextAdapter.String,
@@ -339,6 +348,17 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
                 configure = dnsDependencies::add,
             )
+
+            editableTextMap(
+                value = configuration.dns::nameserverPolicy,
+                keyAdapter = TextAdapter.String,
+                valueAdapter = TextAdapter.String,
+                title = R.string.name_server_policy,
+                placeholder = R.string.dont_modify,
+                configure = dnsDependencies::add,
+            )
+
+            category(R.string.override_fakeip)
 
             editableTextList(
                 value = configuration.dns::fakeIpFilter,
@@ -365,6 +385,8 @@ class OverrideSettingsDesign(
                 title = R.string.fakeip_filter_mode,
                 configure = dnsDependencies::add,
             )
+
+            category(R.string.override_dns_fallback)
 
             selectableList(
                 value = configuration.dns.fallbackFilter::geoIp,
@@ -395,15 +417,6 @@ class OverrideSettingsDesign(
                 value = configuration.dns.fallbackFilter::ipcidr,
                 adapter = TextAdapter.String,
                 title = R.string.ipcidr_fallback,
-                placeholder = R.string.dont_modify,
-                configure = dnsDependencies::add,
-            )
-
-            editableTextMap(
-                value = configuration.dns::nameserverPolicy,
-                keyAdapter = TextAdapter.String,
-                valueAdapter = TextAdapter.String,
-                title = R.string.name_server_policy,
                 placeholder = R.string.dont_modify,
                 configure = dnsDependencies::add,
             )

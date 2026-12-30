@@ -14,8 +14,7 @@ class ActivityBarLayout @JvmOverloads constructor(
     @StyleRes defStyleRes: Int = 0
 ) : FrameLayout(context, attributeSet, defStyleAttr, defStyleRes) {
     init {
-        // Transparent fixed header; the scrim gradient is applied by
-        // applyFrom/applyTabTitle (see util/ActivityBar.kt).
+        // The caller supplies the themed surface after inflation.
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         elevation = 0f
     }

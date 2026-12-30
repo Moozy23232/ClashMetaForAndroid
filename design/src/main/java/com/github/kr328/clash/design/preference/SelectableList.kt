@@ -9,7 +9,6 @@ import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.measureWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.reflect.KMutableProperty0
 
 interface SelectableListPreference<T> : ClickablePreference {
@@ -38,11 +37,7 @@ fun <T> PreferenceScreen.selectableList(
 
     impl.configure()
 
-    launch(Dispatchers.Main) {
-        val initial = withContext(Dispatchers.IO) {
-            value.get()
-        }
-
+    bindValue(value) { initial ->
         impl.selected = values.indexOf(initial)
 
         impl.clicked {
@@ -82,10 +77,8 @@ private fun <T> PreferenceScreen.popupSelectMenu(
             dismiss()
             if (!impl.enabled) return@setOnItemClickListener
 
-            launch(Dispatchers.Main) {
-                withContext(Dispatchers.IO) {
-                    value.set(values[position])
-                }
+            launch(Dispatchers.Main.immediate) {
+                saveValue(value, values[position])
 
                 impl.selected = position
                 impl.listener?.onChanged()

@@ -50,12 +50,8 @@ fun <T> PreferenceScreen.editableTextList(
 
     impl.configure()
 
-    launch(Dispatchers.Main) {
-        val v = withContext(Dispatchers.IO) {
-            value.get()
-        }
-
-        impl.list = v
+    bindValue(value) { initial ->
+        impl.list = initial
 
         impl.clicked {
             this@editableTextList.launch(Dispatchers.Main) {
@@ -66,9 +62,7 @@ fun <T> PreferenceScreen.editableTextList(
                     impl.title
                 )
 
-                withContext(Dispatchers.IO) {
-                    value.set(newList)
-                }
+                saveValue(value, newList)
 
                 impl.list = newList
             }

@@ -54,12 +54,8 @@ fun <K, V> PreferenceScreen.editableTextMap(
 
     impl.configure()
 
-    launch(Dispatchers.Main) {
-        val v = withContext(Dispatchers.IO) {
-            value.get()
-        }
-
-        impl.map = v
+    bindValue(value) { initial ->
+        impl.map = initial
 
         impl.clicked {
             this@editableTextMap.launch(Dispatchers.Main) {
@@ -71,9 +67,7 @@ fun <K, V> PreferenceScreen.editableTextMap(
                     impl.title
                 )
 
-                withContext(Dispatchers.IO) {
-                    value.set(newMap)
-                }
+                saveValue(value, newMap)
 
                 impl.map = newMap
             }

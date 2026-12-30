@@ -31,7 +31,9 @@ fun View.applyDashHeaderScrim() {
 }
 
 fun ActivityBarLayout.applyFrom(context: Context) {
-    applyDashHeaderScrim()
+    // Only standalone pages cover scrolling text. Shell tabs restore their own scrim below.
+    setBackgroundColor(context.resolveThemedColor(R.attr.dashBackground))
+    elevation = 0f
     if (context is Activity) {
         findViewById<ImageView>(R.id.activity_bar_close_view)?.apply {
             setOnClickListener {

@@ -165,10 +165,10 @@
     <string name="mode">Mode</string>
     <string name="log_level">Log Level</string>
     <string name="ipv6">IPv6</string>
-    <string name="external_controller">External Controller</string>
-    <string name="external_controller_tls">External Controller TLS</string>
-    <string name="allow_origins">External Controller Allow Origins</string>
-    <string name="allow_private_network">External Controller Allow Private Network</string>
+    <string name="external_controller">Listen address</string>
+    <string name="external_controller_tls">TLS address</string>
+    <string name="allow_origins">Allowed origins</string>
+    <string name="allow_private_network">Allow private networks</string>
     <string name="secret">Secret</string>
     <string name="hosts">Hosts</string>
     <string name="_new">New</string>
@@ -179,16 +179,16 @@
     <string name="append_system_dns">Append System DNS</string>
     <string name="use_hosts">Use Hosts</string>
     <string name="enhanced_mode">Enhanced Mode</string>
-    <string name="name_server">Name Server</string>
-    <string name="fallback">Fallback Name Server</string>
-    <string name="default_name_server">Default Name Server</string>
-    <string name="fakeip_filter">Fake-IP Filter</string>
-    <string name="fakeip_filter_mode">Fake-IP Filter Mode</string>
-    <string name="geoip_fallback">GeoIP Fallback</string>
-    <string name="geoip_fallback_code">GeoIP Fallback Code</string>
-    <string name="ipcidr_fallback">IPCIDR Fallback</string>
-    <string name="domain_fallback">Domain Fallback</string>
-    <string name="name_server_policy">Name Server Policy</string>
+    <string name="name_server">Nameservers</string>
+    <string name="fallback">Fallback</string>
+    <string name="default_name_server">Default nameservers</string>
+    <string name="fakeip_filter">Filters</string>
+    <string name="fakeip_filter_mode">Filter mode</string>
+    <string name="geoip_fallback">GeoIP</string>
+    <string name="geoip_fallback_code">GeoIP country code</string>
+    <string name="ipcidr_fallback">IP ranges (CIDR)</string>
+    <string name="domain_fallback">Domains</string>
+    <string name="name_server_policy">Nameserver policy</string>
 
     <string name="dont_modify">Do not modify</string>
     <string name="empty">Empty</string>
@@ -461,4 +461,11 @@
     <string name="exit_probe_quality_unknown">Unrated</string>
     <string name="exit_probe_org_unknown">Unknown network</string>
     <string name="exit_runtime">Uptime %1$s</string>
+    <string name="override_ports">Inbound ports</string>
+    <string name="override_inbound">Local network</string>
+    <string name="override_controller">External controller</string>
+    <string name="override_dns_servers">DNS servers</string>
+    <string name="override_fakeip">Fake-IP</string>
+    <string name="override_dns_fallback">Fallback filters</string>
+    <string name="override_secret_set">Configured</string>
 </resources>

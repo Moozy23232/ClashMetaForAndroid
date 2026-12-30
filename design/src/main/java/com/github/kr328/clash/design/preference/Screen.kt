@@ -11,9 +11,14 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.view.SettingsSection
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.reflect.KMutableProperty0
 
 interface PreferenceScreen : CoroutineScope {
     val context: Context
+    val editsSnapshot: Boolean
     val root: ViewGroup
     fun beginSection(title: View)
     fun append(preference: Preference)
@@ -21,6 +26,7 @@ interface PreferenceScreen : CoroutineScope {
 
 fun CoroutineScope.preferenceScreen(
     context: Context,
+    editsSnapshot: Boolean = false,
     configure: PreferenceScreen.() -> Unit
 ): PreferenceScreen {
     val root = LinearLayout(context).apply {
@@ -30,6 +36,7 @@ fun CoroutineScope.preferenceScreen(
     }
 
     val impl = object : PreferenceScreen, CoroutineScope by this {
+        override val editsSnapshot = editsSnapshot
         override val context: Context
             get() = context
         override val root: ViewGroup
@@ -68,4 +75,19 @@ fun CoroutineScope.preferenceScreen(
 
 fun PreferenceScreen.addElement(preference: Preference) {
     append(preference)
+}
+
+// Override screens already own a local ConfigurationOverride. Its field reads must
+// finish before measuring the first frame, especially when opening a DNS anchor.
+// SharedPreferences and cross-process providers still run on IO.
+internal fun <T> PreferenceScreen.bindValue(read: () -> T, bind: (T) -> Unit) {
+    if (editsSnapshot) bind(read())
+    else launch(Dispatchers.Main) { bind(withContext(Dispatchers.IO) { read() }) }
+}
+
+internal suspend fun <T> PreferenceScreen.editValue(edit: () -> T): T =
+    if (editsSnapshot) edit() else withContext(Dispatchers.IO) { edit() }
+
+internal suspend fun <T> PreferenceScreen.saveValue(value: KMutableProperty0<T>, next: T) {
+    editValue { value.set(next) }
 }

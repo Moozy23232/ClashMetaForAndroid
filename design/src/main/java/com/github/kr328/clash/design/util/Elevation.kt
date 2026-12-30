@@ -4,9 +4,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.view.ActivityBarLayout
 import com.github.kr328.clash.design.view.ObservableScrollView
 
-// The header is a transparent scrim (FlClash style); a rectangular
-// elevation shadow under it would look wrong, so these bindings now
-// only keep the bar flat. Kept for existing call sites.
+// Fixed toolbar surfaces do not need scroll listeners or raised shadows.
 fun RecyclerView.bindAppBarElevation(activityBar: ActivityBarLayout) {
     activityBar.elevation = 0f
 }
