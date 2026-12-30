@@ -307,4 +307,20 @@
     <string name="dash_format_group_count">%d</string>
     <string name="dash_format_group_count_unit">个</string>
     <string name="dash_refresh_profile">刷新配置</string>
+
+    <!-- 应用内更新（fork） -->
+    <string name="check_update">检查更新</string>
+    <string name="update_current_build">当前构建 %s</string>
+    <string name="update_available_title">发现新版本</string>
+    <string name="update_available_message">新构建发布于 %1$s（%2$s），现在下载并安装吗？</string>
+    <string name="update_download_install">下载并安装</string>
+    <string name="update_skip_version">不再提醒此版本</string>
+    <string name="update_up_to_date">已是最新版本</string>
+    <string name="update_check_failed">检查更新失败，请稍后再试</string>
+    <string name="update_rate_limited">GitHub 接口限流，请稍后再试</string>
+    <string name="update_downloading">正在下载更新</string>
+    <string name="update_download_failed">下载失败，请稍后再试</string>
+    <string name="update_install_permission_title">需要安装权限</string>
+    <string name="update_install_permission_message">请允许本应用安装未知应用，然后重新检查更新。</string>
+    <string name="update_open_settings">打开设置</string>
 </resources>

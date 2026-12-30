@@ -80,6 +80,20 @@ subprojects {
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
 
+            if (isApp) {
+                // Fork in-app updater: every build shares versionName/
+                // versionCode, so builds are told apart by compile time
+                // and commit. Compared against the Prerelease-alpha
+                // asset's updated_at to decide whether an update exists.
+                buildConfigField(
+                    "long", "BUILD_TIME", "${System.currentTimeMillis()}L"
+                )
+                buildConfigField(
+                    "String", "BUILD_SHA",
+                    "\"${System.getenv("GITHUB_SHA") ?: "local"}\""
+                )
+            }
+
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             }
