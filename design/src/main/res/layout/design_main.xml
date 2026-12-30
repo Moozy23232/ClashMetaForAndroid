@@ -30,10 +30,16 @@
             name="hasProviders"
             type="boolean" />
         <variable
-            name="uploadSpeed"
+            name="uploadSpeedValue"
             type="String" />
         <variable
-            name="downloadSpeed"
+            name="uploadSpeedUnit"
+            type="String" />
+        <variable
+            name="downloadSpeedValue"
+            type="String" />
+        <variable
+            name="downloadSpeedUnit"
             type="String" />
         <variable
             name="uploadTotal"
@@ -60,6 +66,7 @@
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:fillViewport="true"
             android:scrollbars="none">
 
             <LinearLayout
@@ -78,8 +85,8 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingTop="20dp"
-                    android:paddingBottom="16dp">
+                    android:paddingTop="12dp"
+                    android:paddingBottom="10dp">
 
                     <TextView
                         android:layout_width="0dp"
@@ -87,12 +94,13 @@
                         android:layout_weight="1"
                         android:text="@string/dashboard"
                         android:textColor="?attr/dashTextPrimary"
-                        android:textSize="32sp"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
 
                     <FrameLayout
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:stateListAnimator="@animator/dash_press_scale"
                         android:background="@drawable/bg_dash_card"
                         android:clickable="true"
                         android:contentDescription="@string/settings"
@@ -110,12 +118,13 @@
 
                 <!-- Status card -->
                 <LinearLayout
+                    android:id="@+id/status_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_dash_card"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -174,18 +183,18 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
+                            android:layout_marginTop="12dp"
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:text="@{profileName != null ? profileName : @string/not_selected}"
                             android:textColor="?attr/dashTextPrimary"
-                            android:textSize="24sp"
+                            android:textSize="20sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="6dp"
                             android:text="@{mode}"
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="14sp" />
@@ -207,8 +216,10 @@
                         android:orientation="vertical">
 
                         <FrameLayout
-                            android:layout_width="104dp"
-                            android:layout_height="104dp"
+                            android:id="@+id/power_button"
+                            android:layout_width="88dp"
+                            android:layout_height="88dp"
+                            android:stateListAnimator="@animator/dash_press_scale"
                             android:clickable="true"
                             android:contentDescription="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
                             android:focusable="true"
@@ -223,14 +234,14 @@
                                 android:background="@{clashRunning ? @drawable/bg_dash_power_on : @drawable/bg_dash_power_off}" />
 
                             <View
-                                android:layout_width="72dp"
-                                android:layout_height="72dp"
+                                android:layout_width="70dp"
+                                android:layout_height="70dp"
                                 android:layout_gravity="center"
                                 android:background="@drawable/bg_dash_power_center" />
 
                             <View
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
                                 android:layout_gravity="center"
                                 android:background="@drawable/ic_dash_power" />
                         </FrameLayout>
@@ -247,12 +258,13 @@
 
                 <!-- Network speed card -->
                 <LinearLayout
+                    android:id="@+id/speed_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_dash_card"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -271,7 +283,7 @@
                             android:layout_marginStart="8dp"
                             android:text="@string/dash_network_speed"
                             android:textColor="?attr/dashTextPrimary"
-                            android:textSize="18sp"
+                            android:textSize="16sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -288,7 +300,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/bg_dash_card_inner"
                             android:orientation="vertical"
-                            android:padding="16dp">
+                            android:padding="14dp">
 
                             <LinearLayout
                                 android:layout_width="wrap_content"
@@ -307,27 +319,44 @@
                                     android:layout_marginStart="6dp"
                                     android:text="@string/dash_upload"
                                     android:textColor="?attr/dashTextSecondary"
-                                    android:textSize="15sp" />
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:baselineAligned="true"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@{uploadSpeedValue}"
+                                    android:textColor="?attr/dashTextPrimary"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:maxLines="1"
+                                    android:text="@{uploadSpeedUnit}"
+                                    android:textColor="?attr/dashTextSecondary"
+                                    android:textSize="12sp" />
                             </LinearLayout>
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
+                                android:layout_marginTop="4dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:text="@{uploadSpeed}"
-                                android:textColor="?attr/dashTextPrimary"
-                                android:textSize="24sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
                                 android:text="@{@string/dash_format_cumulative(uploadTotal)}"
                                 android:textColor="?attr/dashTextSecondary"
-                                android:textSize="13sp" />
+                                android:textSize="12sp" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -337,7 +366,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/bg_dash_card_inner"
                             android:orientation="vertical"
-                            android:padding="16dp">
+                            android:padding="14dp">
 
                             <LinearLayout
                                 android:layout_width="wrap_content"
@@ -356,39 +385,57 @@
                                     android:layout_marginStart="6dp"
                                     android:text="@string/dash_download"
                                     android:textColor="?attr/dashTextSecondary"
-                                    android:textSize="15sp" />
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:baselineAligned="true"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@{downloadSpeedValue}"
+                                    android:textColor="?attr/dashTextPrimary"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:maxLines="1"
+                                    android:text="@{downloadSpeedUnit}"
+                                    android:textColor="?attr/dashTextSecondary"
+                                    android:textSize="12sp" />
                             </LinearLayout>
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
+                                android:layout_marginTop="4dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:text="@{downloadSpeed}"
-                                android:textColor="?attr/dashTextPrimary"
-                                android:textSize="24sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
                                 android:text="@{@string/dash_format_cumulative(downloadTotal)}"
                                 android:textColor="?attr/dashTextSecondary"
-                                android:textSize="13sp" />
+                                android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
                 <!-- Outbound mode card -->
                 <LinearLayout
+                    android:id="@+id/mode_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_dash_card"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -407,7 +454,7 @@
                             android:layout_marginStart="8dp"
                             android:text="@string/dash_outbound"
                             android:textColor="?attr/dashTextPrimary"
-                            android:textSize="18sp"
+                            android:textSize="16sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -419,7 +466,7 @@
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="76dp"
+                            android:layout_height="64dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:background="@{modeRule ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_card_inner}"
@@ -427,7 +474,9 @@
                             android:focusable="true"
                             android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:gravity="center"
+                            android:id="@+id/segment_rule"
                             android:onClick="@{() -> self.requestMode(Mode.Rule)}"
+                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
@@ -441,13 +490,13 @@
                                 android:layout_marginTop="6dp"
                                 android:text="@string/rule"
                                 android:textColor="@{modeRule ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="76dp"
+                            android:layout_height="64dp"
                             android:layout_marginStart="5dp"
                             android:layout_marginEnd="5dp"
                             android:layout_weight="1"
@@ -456,7 +505,9 @@
                             android:focusable="true"
                             android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:gravity="center"
+                            android:id="@+id/segment_global"
                             android:onClick="@{() -> self.requestMode(Mode.Global)}"
+                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
@@ -470,13 +521,13 @@
                                 android:layout_marginTop="6dp"
                                 android:text="@string/dash_mode_global"
                                 android:textColor="@{modeGlobal ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="76dp"
+                            android:layout_height="64dp"
                             android:layout_marginStart="5dp"
                             android:layout_weight="1"
                             android:background="@{modeDirect ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_card_inner}"
@@ -484,7 +535,9 @@
                             android:focusable="true"
                             android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:gravity="center"
+                            android:id="@+id/segment_direct"
                             android:onClick="@{() -> self.requestMode(Mode.Direct)}"
+                            android:stateListAnimator="@animator/dash_press_scale"
                             android:orientation="vertical">
 
                             <View
@@ -498,7 +551,7 @@
                                 android:layout_marginTop="6dp"
                                 android:text="@string/dash_mode_direct"
                                 android:textColor="@{modeDirect ? @color/dash_on_accent : colorDashTextSecondary}"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -506,9 +559,11 @@
 
                 <!-- Profile card -->
                 <LinearLayout
+                    android:id="@+id/profile_card"
+                    android:stateListAnimator="@animator/dash_press_scale"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_dash_card"
                     android:clickable="true"
                     android:focusable="true"
@@ -516,11 +571,11 @@
                     android:gravity="center_vertical"
                     android:onClick="@{() -> self.request(Request.OpenProfiles)}"
                     android:orientation="horizontal"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <FrameLayout
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
                         android:background="@drawable/bg_dash_icon_chip">
 
                         <View
@@ -566,9 +621,10 @@
 
                 <!-- More entries -->
                 <LinearLayout
+                    android:id="@+id/more_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_dash_card"
                     android:orientation="vertical"
                     android:paddingTop="8dp"
@@ -582,15 +638,15 @@
 
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="56dp"
+                            android:layout_height="52dp"
                             android:clickable="true"
                             android:focusable="true"
                             android:foreground="?attr/selectableItemBackground"
                             android:gravity="center_vertical"
                             android:onClick="@{() -> self.request(Request.OpenProviders)}"
                             android:orientation="horizontal"
-                            android:paddingStart="20dp"
-                            android:paddingEnd="20dp">
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp">
 
                             <View
                                 android:layout_width="24dp"
@@ -617,13 +673,13 @@
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginStart="58dp"
+                            android:layout_marginStart="54dp"
                             android:background="?attr/dashCardStroke" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
@@ -658,12 +714,12 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="58dp"
+                        android:layout_marginStart="54dp"
                         android:background="?attr/dashCardStroke" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
@@ -698,12 +754,12 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="58dp"
+                        android:layout_marginStart="54dp"
                         android:background="?attr/dashCardStroke" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
@@ -738,12 +794,12 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="58dp"
+                        android:layout_marginStart="54dp"
                         android:background="?attr/dashCardStroke" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
@@ -779,7 +835,7 @@
                 <!-- Clearance for the floating bottom navigation -->
                 <View
                     android:layout_width="match_parent"
-                    android:layout_height="112dp" />
+                    android:layout_height="136dp" />
             </LinearLayout>
         </ScrollView>
 
@@ -791,6 +847,7 @@
             android:paddingBottom="@{self.surface.insets.bottom}">
 
             <LinearLayout
+                android:id="@+id/bottom_nav"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
@@ -833,6 +890,7 @@
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackgroundBorderless"
                     android:gravity="center_horizontal"
+                    android:stateListAnimator="@animator/dash_press_scale"
                     android:onClick="@{() -> self.request(Request.OpenProxy)}"
                     android:orientation="vertical"
                     android:paddingTop="8dp"
@@ -860,6 +918,7 @@
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackgroundBorderless"
                     android:gravity="center_horizontal"
+                    android:stateListAnimator="@animator/dash_press_scale"
                     android:onClick="@{() -> self.request(Request.OpenProfiles)}"
                     android:orientation="vertical"
                     android:paddingTop="8dp"
@@ -887,6 +946,7 @@
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackgroundBorderless"
                     android:gravity="center_horizontal"
+                    android:stateListAnimator="@animator/dash_press_scale"
                     android:onClick="@{() -> self.request(Request.OpenSettings)}"
                     android:orientation="vertical"
                     android:paddingTop="8dp"

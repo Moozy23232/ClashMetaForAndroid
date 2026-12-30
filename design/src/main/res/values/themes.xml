@@ -126,6 +126,11 @@
         <item name="dashTextPrimary">@color/dash_light_text_primary</item>
         <item name="dashTextSecondary">@color/dash_light_text_secondary</item>
         <item name="dashAccent">@color/dash_light_accent</item>
+        <item name="dashAccentSoft">@color/dash_light_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_light_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_light_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_light_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
 
         <item name="colorPrimary">@color/color_clash_light</item>
         <item name="colorOnPrimary">@android:color/white</item>
@@ -158,6 +163,11 @@
         <item name="dashTextPrimary">@color/dash_dark_text_primary</item>
         <item name="dashTextSecondary">@color/dash_dark_text_secondary</item>
         <item name="dashAccent">@color/dash_dark_accent</item>
+        <item name="dashAccentSoft">@color/dash_dark_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_dark_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_dark_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_dark_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
 
         <item name="colorPrimary">@color/color_clash_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>

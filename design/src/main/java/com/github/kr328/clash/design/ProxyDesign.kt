@@ -108,7 +108,22 @@ class ProxyDesign(
             binding.urlTestFloatView.visibility = View.GONE
         } else {
             binding.urlTestFloatView.supportImageTintList = ColorStateList.valueOf(
-                context.resolveThemedColor(com.google.android.material.R.attr.colorOnPrimary)
+                context.resolveThemedColor(R.attr.dashOnAccentColor)
+            )
+            binding.urlTestFloatView.backgroundTintList = ColorStateList.valueOf(
+                context.resolveThemedColor(R.attr.dashAccent)
+            )
+            binding.tabLayoutView.setTabTextColors(
+                ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_selected),
+                        intArrayOf()
+                    ),
+                    intArrayOf(
+                        context.resolveThemedColor(R.attr.dashOnAccentColor),
+                        context.resolveThemedColor(R.attr.dashTextSecondary)
+                    )
+                )
             )
 
             binding.pagesView.apply {

@@ -8,15 +8,20 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.resolveThemedResourceId
 
 class ProxyViewConfig(val context: Context, var proxyLine: Int) {
-    private val colorSurface = context.resolveThemedColor(com.google.android.material.R.attr.colorSurface)
+    private val colorSurface = context.resolveThemedColor(R.attr.dashCard)
 
     val clickableBackground =
         context.resolveThemedResourceId(android.R.attr.selectableItemBackground)
 
-    val selectedControl = context.resolveThemedColor(com.google.android.material.R.attr.colorOnPrimary)
-    val selectedBackground = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
+    val selectedControl = context.resolveThemedColor(R.attr.dashOnAccentColor)
+    val selectedBackground = context.resolveThemedColor(R.attr.dashAccent)
 
-    val unselectedControl = context.resolveThemedColor(com.google.android.material.R.attr.colorOnSurface)
+    val unselectedControl = context.resolveThemedColor(R.attr.dashTextPrimary)
+    val unselectedSubtitle = context.resolveThemedColor(R.attr.dashTextSecondary)
+    val cardStroke = context.resolveThemedColor(R.attr.dashCardStroke)
+    val delayGood = context.resolveThemedColor(R.attr.dashDelayGood)
+    val delayWarn = context.resolveThemedColor(R.attr.dashDelayWarn)
+    val delayBad = context.resolveThemedColor(R.attr.dashDelayBad)
     val unselectedBackground: Int
         get() = if (proxyLine==1) Color.TRANSPARENT else colorSurface
 
