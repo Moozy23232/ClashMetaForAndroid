@@ -379,12 +379,14 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                             if (!sent) {
                                 finishPowerRequest()
+                                exit.refresh.routeChanged()
                             } else {
                                 // Release the input lock if the broadcast is lost. Never
                                 // infer that the requested state was actually reached.
                                 powerTimeout = launch {
                                     delay(10_000L)
                                     dashboard.finishPowerRequest(clashRunning)
+                                    exit.refresh.routeChanged()
                                 }
                             }
                         }

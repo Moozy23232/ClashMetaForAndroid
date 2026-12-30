@@ -12,8 +12,12 @@ class ExitIpProbeTest {
         assertFalse(ExitIpProbe.routeAllowed(true, true, true, true, false))
         assertFalse(ExitIpProbe.routeAllowed(true, false, false, false, false))
         assertFalse(ExitIpProbe.routeAllowed(false, true, true, true, true))
-        assertTrue(ExitIpProbe.routeAllowed(false, false, false, false, false))
-        assertTrue(ExitIpProbe.routeAllowed(false, false, false, true, false))
+        assertTrue(ExitIpProbe.routeAllowed(false, false, false, false, false, confirmedDirect = true))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, false, false, false))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, false, true, false))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, false, true, true, confirmedDirect = true))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, true, false, false, confirmedDirect = true))
+        assertFalse(ExitIpProbe.routeAllowed(true, false, false, false, false, confirmedDirect = true))
     }
 
     @Test fun classifyAndEstimate() {

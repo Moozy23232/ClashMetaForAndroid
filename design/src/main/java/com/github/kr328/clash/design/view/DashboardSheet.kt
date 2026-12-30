@@ -40,11 +40,16 @@ private fun Context.sheetAction(icon: Int, label: Int, onClick: () -> Unit) = Im
 open class DashboardSheet internal constructor(
     context: Context, title: String, close: () -> Unit,
 ) : LinearLayout(context) {
-    protected val header: LinearLayout = object : LinearLayout(context) {
+    protected val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val dismiss = context.sheetAction(R.drawable.ic_baseline_close, R.string.close, close)
+    private val header = object : LinearLayout(context) {
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            // One close action precedes the title. Reserve the same space on both sides.
-            val imbalance = (childCount - 3) * context.dp(48)
-            setPaddingRelative(maxOf(0, imbalance), 0, maxOf(0, -imbalance), 0)
+            // Close stays at the physical right edge. Reserve equal title gutters
+            // without padding either outer control away from its edge.
+            val hit = context.dp(48)
+            val side = maxOf(1, actions.childCount) * hit
+            actions.layoutParams.width = side
+            (dismiss.layoutParams as LayoutParams).leftMargin = side - hit
             super.onMeasure(widthSpec, heightSpec)
         }
     }
@@ -64,7 +69,8 @@ open class DashboardSheet internal constructor(
             topMargin = context.dp(10)
         })
         header.gravity = Gravity.CENTER_VERTICAL
-        header.addView(context.sheetAction(R.drawable.ic_baseline_close, R.string.close, close))
+        header.layoutDirection = LAYOUT_DIRECTION_LTR
+        header.addView(actions, LayoutParams(context.dp(48), WRAP_CONTENT))
         header.addView(heading.apply {
             text = title
             gravity = Gravity.CENTER
@@ -72,6 +78,7 @@ open class DashboardSheet internal constructor(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(context.dp(6), 0, context.dp(6), 0)
         }, LayoutParams(0, WRAP_CONTENT, 1f))
+        header.addView(dismiss)
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             topMargin = context.dp(8)
             bottomMargin = context.dp(12)
@@ -94,9 +101,9 @@ class ProfileQuickSheet(
     private val content = LinearLayout(context).apply { orientation = VERTICAL }
 
     init {
-        if (profile.canUpdate) header.addView(context.sheetAction(R.drawable.ic_baseline_sync,
+        if (profile.canUpdate) actions.addView(context.sheetAction(R.drawable.ic_baseline_sync,
             R.string.dash_refresh_profile, update))
-        header.addView(context.sheetAction(R.drawable.ic_outline_article, R.string.sheet_details, details))
+        actions.addView(context.sheetAction(R.drawable.ic_outline_article, R.string.sheet_details, details))
         val counts = listOf(R.string.dash_proxy_groups to profile.groups, R.string.sheet_proxies to profile.proxies,
             R.string.sheet_rules to profile.rules, R.string.sheet_providers to profile.providers)
             .mapNotNull { (label, value) -> value?.let { label to it } }
@@ -203,7 +210,7 @@ class GroupQuickSheet(
             setOnClickListener { chooseGroup() }
         }
         updateName()
-        header.addView(context.sheetAction(R.drawable.ic_dash_nav_proxy, R.string.sheet_open_proxy, all))
+        actions.addView(context.sheetAction(R.drawable.ic_dash_nav_proxy, R.string.sheet_open_proxy, all))
         message.apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END

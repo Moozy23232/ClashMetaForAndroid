@@ -292,6 +292,9 @@ class DashboardSheetTest {
                     assertEquals(width, sheet.width)
                     assertEquals(48, sheet.button(R.string.close).width)
                     val strip = sheet.getChildAt(1) as ViewGroup
+                    val close = sheet.button(R.string.close)
+                    assertEquals(strip.width, close.right)
+                    assertEquals(16, width - strip.left - close.right)
                     val title = strip.getChildAt(1) as TextView
                     assertEquals(1, title.maxLines)
                     assertEquals(width, 2 * strip.left + title.left + title.right)
@@ -300,7 +303,8 @@ class DashboardSheetTest {
                         assertEquals(48, child.width)
                         assertEquals(48, child.height)
                         assertEquals(22, child.width - child.paddingLeft - child.paddingRight)
-                        assertTrue(child.right <= title.left || child.left >= title.right)
+                        if (child !== close) assertTrue(child.right <= title.left)
+                        else assertTrue(child.left >= title.right)
                     }
                     val bitmap = Bitmap.createBitmap(width, sheet.height, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(ctx.resolveThemedColor(R.attr.dashCard))
