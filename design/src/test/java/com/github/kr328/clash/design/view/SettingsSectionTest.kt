@@ -80,6 +80,7 @@ class SettingsSectionTest {
 
     @Test fun toolsKeepTheirActionsAndUpdateBadgeAcrossWidthsAndProviderChanges() {
         val entries = listOf(
+            Triple(R.id.tool_requests, R.string.requests_title, R.drawable.ic_tool_requests),
             Triple(R.id.tool_open_providers, R.string.providers, R.drawable.ic_baseline_swap_vertical_circle),
             Triple(R.id.tool_open_logs, R.string.logs, R.drawable.ic_baseline_assignment),
             Triple(R.id.tool_traffic, R.string.tools_traffic, R.drawable.ic_tools_traffic),
@@ -96,7 +97,7 @@ class SettingsSectionTest {
             Triple(R.id.tool_open_about, R.string.about, R.drawable.ic_baseline_info),
             Triple(R.id.tool_check_update, R.string.check_update, R.drawable.ic_baseline_cloud_download),
         )
-        assertEquals(15, entries.size)
+        assertEquals(16, entries.size)
         for (dark in listOf(true, false)) for (rtl in listOf(false, true))
             for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1.3f)) {
                 val ctx = context(scale, dark)
@@ -129,12 +130,15 @@ class SettingsSectionTest {
                     row.performClick()
                 }
                 assertEquals(entries.map { it.first }, labels)
+                val requests = root.required<View>(R.id.tool_requests)
                 val provider = root.required<View>(R.id.tool_open_providers)
                 val logs = root.required<View>(R.id.tool_open_logs)
+                assertEquals(0, requests.top)
+                assertEquals(requests.bottom, provider.top)
                 assertEquals(provider.bottom, logs.top)
                 provider.visibility = View.GONE
                 flush()
-                assertEquals(0, logs.top)
+                assertEquals(requests.bottom, logs.top)
                 checkOutline(logs.parent as SettingsSection)
                 val update = root.required<ViewGroup>(R.id.tool_check_update)
                 val badge = update.required<View>(R.id.available_badge)
