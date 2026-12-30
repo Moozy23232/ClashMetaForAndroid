@@ -2,6 +2,7 @@ package com.github.kr328.clash.design.view
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Looper
@@ -25,8 +26,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "mdpi")
 class DashboardControlsTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -120,6 +123,10 @@ class DashboardControlsTest {
     }
 
     @Test fun oneSlidingIndicatorWithDragOnlyTicks() {
+        // The production application declares supportsRtl. Standalone library
+        // test manifests may omit the flag and silently resolve RTL as LTR.
+        val appInfo = activity.applicationInfo
+        appInfo.flags = appInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
         for (rtl in listOf(false, true)) for (scale in listOf(1f, 1.8f)) {
             val ctx = themed(rtl, scale)
             val shell = LayoutInflater.from(ctx).inflate(R.layout.design_shell, null)
@@ -168,6 +175,7 @@ class DashboardControlsTest {
             }
             fun tap(i: Int) {
                 send(i, MotionEvent.ACTION_DOWN)
+                assertTrue(nav.child(icons[i]).scaleX < 1f)
                 send(i, MotionEvent.ACTION_UP)
             }
             fun settle(i: Int) {
@@ -182,10 +190,13 @@ class DashboardControlsTest {
             assertEquals(0, ticks.size)
             changes.clear()
             val pitch = (items[1].left - items[0].left).toFloat()
+            assertEquals(rtl, pitch < 0)
             send(0, MotionEvent.ACTION_DOWN)
             send(0, MotionEvent.ACTION_MOVE, pitch * 0.38f)
             assertTrue(abs(marker.translationX - items[0].left - pitch * 0.38f) < 2)
             assertEquals(0, ticks.size)
+            row.requestLayout()
+            nav.place(288, height)
             for (step in listOf(0.62f, 0.9f, 1f, 1.2f, 1.7f, 2.9f, 8f, 8f)) {
                 send(0, MotionEvent.ACTION_MOVE, pitch * step)
                 assertTrue(marker.translationX >= 0 && marker.translationX + marker.width <= row.width)

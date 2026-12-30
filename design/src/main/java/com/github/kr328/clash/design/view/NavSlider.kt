@@ -30,8 +30,8 @@ internal class NavSlider(
     private var pressedIcon: View? = null
 
     init {
-        row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (dragging) endPress()
+        row.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (dragging && (l != oldL || t != oldT || r != oldR || b != oldB)) endPress()
             position(animate = false)
         }
     }
@@ -56,7 +56,10 @@ internal class NavSlider(
                     downX = event.x
                     downY = event.y
                     pressedIcon = icon
-                    icon.animate().scaleX(0.86f).scaleY(0.86f).setDuration(75).start()
+                    // Even a tap shorter than a frame gets a visible release.
+                    icon.animate().cancel()
+                    icon.scaleX = 0.88f
+                    icon.scaleY = 0.88f
                 }
                 MotionEvent.ACTION_MOVE -> if (pressed == index) {
                     val dx = event.x - downX

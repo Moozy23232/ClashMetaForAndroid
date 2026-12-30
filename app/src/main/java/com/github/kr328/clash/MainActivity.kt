@@ -296,9 +296,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 Event.ActivityStart -> if (activityStarted) exit.refresh.start()
                                 Event.ClashStart, Event.ClashStop -> {
                                     finishPowerRequest()
-                                    exit.refresh.routeChanged()
+                                    exit.refresh.serviceChanged(clashRunning)
                                 }
-                                Event.ServiceRecreated -> exit.refresh.clear()
+                                Event.ServiceRecreated -> exit.refresh.routeChanged()
                                 // The core broadcasts ProfileLoaded only after applying
                                 // the active profile, overrides and saved selectors.
                                 Event.ProfileLoaded -> if (clashRunning) exit.refresh.routeChanged()

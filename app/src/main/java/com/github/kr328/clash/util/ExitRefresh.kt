@@ -48,6 +48,12 @@ internal class ExitRefresh<T : Any>(
         if (accepted && previous != requested) routeChanged()
     }
 
+    fun serviceChanged(running: Boolean) {
+        // ClashStart is emitted from onStartCommand, before the active profile
+        // and saved selectors necessarily exist. ProfileLoaded will refresh.
+        if (running) clear() else routeChanged()
+    }
+
     fun routeChanged() {
         clear()
         if (foreground && automatic()) schedule(manual = false)

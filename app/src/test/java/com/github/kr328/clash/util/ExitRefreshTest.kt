@@ -70,6 +70,10 @@ class ExitRefreshTest {
         }, states::add)
         refresh.start()
         running = true
+        refresh.serviceChanged(running)
+        // Deliberately slower than debounce. Never probe before ProfileLoaded.
+        advanceTimeBy(3000)
+        assertEquals(0, calls)
         refresh.routeChanged()
         advanceTimeBy(450)
         refresh.routeChanged()
@@ -77,7 +81,7 @@ class ExitRefreshTest {
         assertEquals(1, calls)
         assertEquals(ExitRefresh.State.Success("vpn"), states.last())
         running = false
-        refresh.routeChanged()
+        refresh.serviceChanged(running)
         assertEquals(ExitRefresh.State.Idle, states.last())
         advanceUntilIdle()
         assertEquals(2, calls)

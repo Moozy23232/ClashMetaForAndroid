@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import com.github.kr328.clash.core.model.TunnelState
