@@ -178,8 +178,14 @@ subprojects {
                     }
 
                     fun signingValue(key: String, fallback: String): String =
-                        prop.getProperty(key)?.takeIf { it.isNotBlank() } ?: fallback
+                        prop.getProperty(key)
+                            ?.trim()
+                            ?.trim('"')
+                            ?.takeIf { it.isNotBlank() } ?: fallback
 
+                    // Fork keystore decoded from release.keystore.b64 is
+                    // PKCS12, not JKS; without this AGP rejects it.
+                    storeType = "PKCS12"
                     storeFile = rootProject.file("release.keystore")
                     storePassword = signingValue("keystore.password", "cmfafork2026")
                     keyAlias = signingValue("key.alias", "cmfa")
