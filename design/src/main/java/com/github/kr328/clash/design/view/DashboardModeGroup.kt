@@ -46,6 +46,9 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
     private var originY = 0f
     private var moved = false
     private var finishTap = false
+    internal var followsScroll = false
+        private set
+    private var releasingFor = 0.0
     private val lift = Spring()
     private val pullX = Spring()
     private val pullY = Spring()
@@ -159,11 +162,20 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
             val now = SystemClock.uptimeMillis()
             val step = (now - lastFrame) / (1000.0 * scale)
             lastFrame = now
-            lift.advance(step, false)
-            pullX.advance(step, pointer != MotionEvent.INVALID_POINTER_ID)
-            pullY.advance(step, pointer != MotionEvent.INVALID_POINTER_ID)
+            val releasing = pointer == MotionEvent.INVALID_POINTER_ID && !finishTap
+            if (releasing) releasingFor += step
+            if (releasing && releasingFor >= 0.32) {
+                lift.reset()
+                pullX.reset()
+                pullY.reset()
+            } else {
+                lift.advance(step, false, releasing)
+                pullX.advance(step, !releasing, releasing)
+                pullY.advance(step, !releasing, releasing)
+            }
             if (finishTap && lift.position >= 0.975) {
                 finishTap = false
+                releasingFor = 0.0
                 lift.target = 0.0
             }
             if (selecting < 1f) {
@@ -178,6 +190,8 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
     }
 
     private fun release(tap: Boolean) {
+        followsScroll = false
+        releasingFor = 0.0
         pointer = MotionEvent.INVALID_POINTER_ID
         pullX.target = 0.0
         pullY.target = 0.0
@@ -194,6 +208,34 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
         moved = true
     }
 
+    private fun follow(event: MotionEvent) {
+        if (raised < 0) return
+        val child = getChildAt(raised)
+        val limit = minOf(child.width, child.height) * 7.0 / 32
+        if (limit <= 0.0) return
+        fun pull(delta: Float) = sign(delta) * limit * (1 - 1 / (abs(delta) * 0.55 / limit + 1))
+        pullX.target = pull(event.rawX - originX)
+        pullY.target = pull(event.rawY - originY)
+        startFrames()
+    }
+
+    internal fun takeOverScroll(event: MotionEvent): Boolean {
+        if (pointer == MotionEvent.INVALID_POINTER_ID || raised < 0 || event.pointerCount != 1) return false
+        followsScroll = true
+        follow(event)
+        return true
+    }
+
+    internal fun continueScroll(event: MotionEvent): Boolean {
+        if (!followsScroll) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> follow(event)
+            MotionEvent.ACTION_UP -> release(false)
+            else -> settle()
+        }
+        return followsScroll
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val handled = super.dispatchTouchEvent(event)
@@ -205,8 +247,9 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
             }
             if (index < 0) return true
             pointer = event.getPointerId(0)
-            originX = event.x
-            originY = event.y
+            originX = event.rawX
+            originY = event.rawY
+            followsScroll = false
             moved = false
             finishTap = false
             if (motionAllowed()) {
@@ -216,7 +259,9 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
                     pullY.reset()
                 }
                 raised = index
+                lift.position = maxOf(0.055, lift.position)
                 lift.target = 1.0
+                invalidate()
                 startFrames()
             }
             return true
@@ -224,7 +269,8 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
         if (pointer == MotionEvent.INVALID_POINTER_ID) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             if (!moved) cancelClick(event)
-            release(false)
+            if (followsScroll && event.actionMasked == MotionEvent.ACTION_CANCEL) return true
+            settle()
             return true
         }
         val idx = event.findPointerIndex(pointer)
@@ -233,17 +279,10 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
             release(false)
             return true
         }
-        val dx = event.getX(idx) - originX
-        val dy = event.getY(idx) - originY
+        val dx = event.rawX - originX
+        val dy = event.rawY - originY
         if (!moved && dx * dx + dy * dy > slop * slop) cancelClick(event)
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && raised >= 0) {
-            val child = getChildAt(raised)
-            val limit = minOf(child.width, child.height) * 7.0 / 32
-            fun pull(delta: Float) = sign(delta) * limit * (1 - 1 / (abs(delta) * 0.55 / limit + 1))
-            pullX.target = pull(dx)
-            pullY.target = pull(dy)
-            startFrames()
-        }
+        if (event.actionMasked == MotionEvent.ACTION_MOVE) follow(event)
         if (!moved) super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP) release(!moved)
         return true
@@ -271,6 +310,21 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
         return drawn
     }
 
+    internal fun finishPreviousPress() {
+        if (raised < 0 || pointer != MotionEvent.INVALID_POINTER_ID) return
+        raised = -1
+        finishTap = false
+        lift.reset()
+        pullX.reset()
+        pullY.reset()
+        // Keep the independent transition to a confirmed mode, if any.
+        if (selecting >= 1f) {
+            ticking = false
+            removeCallbacks(frame)
+        }
+        invalidate()
+    }
+
     internal fun settle() {
         if (pointer != MotionEvent.INVALID_POINTER_ID && !moved) {
             val time = SystemClock.uptimeMillis()
@@ -281,6 +335,7 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
         removeCallbacks(frame)
         ticking = false
         raised = -1
+        followsScroll = false
         pointer = MotionEvent.INVALID_POINTER_ID
         finishTap = false
         lift.reset()
@@ -319,10 +374,18 @@ class DashboardModeGroup(context: Context, attrs: AttributeSet?) : LinearLayout(
             speed = 0.0
         }
 
-        fun advance(dt: Double, tracking: Boolean) {
+        fun advance(dt: Double, tracking: Boolean, releasing: Boolean) {
             if (still) return
-            val omega = if (tracking) 2 * PI / 0.12 else sqrt(311.0)
-            val decay = if (tracking) omega else omega * 0.593
+            val omega = when {
+                tracking -> 2 * PI / 0.12
+                releasing -> 34.0
+                else -> sqrt(311.0)
+            }
+            val decay = when {
+                tracking -> omega
+                releasing -> omega * 0.5
+                else -> omega * 0.593
+            }
             val w = sqrt(omega * omega - decay * decay)
             val x = position - target
             val e = exp(-decay * dt)

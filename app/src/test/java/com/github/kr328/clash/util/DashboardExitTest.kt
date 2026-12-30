@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Switch
+import android.widget.TextView
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.store.UiStore
@@ -71,6 +72,90 @@ class DashboardExitTest {
         layout()
         assertEquals(if (value) View.VISIBLE else View.GONE,
             page.root.findViewById<View>(R.id.exit_controls)!!.visibility)
+    }
+
+    @Test fun firstUseShowsAnOptOutBeforeOneAutomaticCheckAndReusesTheSameRoute() = runTest {
+        val host = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = host.get()
+        activity.setTheme(R.style.AppThemeLight)
+        page = MainDesign(activity)
+        activity.setContentView(page.root)
+        layout()
+        var calls = 0
+        val store = UiStore(activity)
+        assertTrue(store.automaticExitCheck)
+        assertTrue(store.needsExitNotice)
+        val controller = ExitIpController(this, page, store, StatusClient(activity), lookup = {
+            calls++
+            ExitIpController.Observation(false, ExitIpProbe.Result(
+                "203.0.113.7", "JP", "Example", ExitIpProbe.Type.UNKNOWN, null))
+        }, identify = { ExitRoute(10, null, 0) }, memory = ExitRefresh.Memory()) { false }
+        fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        controller.setForeground(true)
+        idle(450)
+        val notice = activity.getString(R.string.exit_probe_first_notice)
+        assertNotNull(find(activity.window.decorView) { it is TextView && it.text == notice })
+        controller.refresh.routeChanged()
+        advanceUntilIdle()
+        assertEquals(0, calls)
+        controller.setForeground(false)
+        idle(7000)
+        advanceUntilIdle()
+        assertEquals(0, calls)
+        assertTrue(store.needsExitNotice)
+        controller.setForeground(true)
+        idle(7000)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        assertFalse(UiStore(activity).needsExitNotice)
+        controller.setForeground(false)
+        controller.setForeground(true)
+        advanceUntilIdle()
+        assertTrue(controller.refresh.restored)
+        assertEquals(1, calls)
+        controller.setForeground(false)
+        host.pause().stop().destroy()
+    }
+
+    @Test fun explicitOptOutPersistsAndCannotBeOverriddenByRouteEvents() = runTest {
+        val host = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = host.get()
+        activity.setTheme(R.style.AppThemeLight)
+        page = MainDesign(activity)
+        activity.setContentView(page.root)
+        layout()
+        var calls = 0
+        var localReads = 0
+        fun create() = ExitIpController(this, page, UiStore(activity), StatusClient(activity),
+            lookup = { calls++; null }, identify = { localReads++; ExitRoute(10, null, 0) },
+            memory = ExitRefresh.Memory()) { false }
+        val controller = create()
+        controller.setForeground(true)
+        shadowOf(Looper.getMainLooper()).idleFor(450, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val label = activity.getString(R.string.exit_probe_disable)
+        checkNotNull(find(activity.window.decorView) { it is TextView && it.text == label }).performClick()
+        controller.setForeground(false)
+        shadowOf(Looper.getMainLooper()).idleFor(7000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(UiStore(activity).automaticExitCheck)
+        assertFalse(UiStore(activity).needsExitNotice)
+        val next = create()
+        next.setForeground(true)
+        next.refresh.networkChanged()
+        next.refresh.selected("a", "b", true)
+        next.refresh.serviceChanged(false)
+        advanceUntilIdle()
+        assertEquals(0, calls)
+        assertEquals(0, localReads)
+        next.showDetails()
+        layout()
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+        layout()
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        assertFalse(UiStore(activity).automaticExitCheck)
+        next.setForeground(false)
+        host.pause().stop().destroy()
     }
 
     @Test fun confirmedRouteSurvivesActivityReplacementUntilBackendSelectionChanges() = runTest {

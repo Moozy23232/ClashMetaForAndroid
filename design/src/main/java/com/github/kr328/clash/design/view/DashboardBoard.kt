@@ -41,9 +41,32 @@ internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this)
 class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
     internal val surfacePress = DashboardSurfacePress(this)
 
+    private var draggingMode: DashboardModeGroup? = null
+    internal var onSurfaceDown: ((MotionEvent) -> Unit)? = null
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        val intercepted = super.onInterceptTouchEvent(event)
+        if (intercepted && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            // RecyclerView will send a child CANCEL. Keep only the visual owner, never
+            // its click, for the remainder of this same finger's real list gesture.
+            draggingMode = findViewById<DashboardModeGroup>(R.id.outbound_modes)
+                ?.takeIf { it.takeOverScroll(event) }
+        }
+        return intercepted
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         surfacePress.observe(event)
-        return super.dispatchTouchEvent(event)
+        draggingMode?.let { if (!it.continueScroll(event)) draggingMode = null }
+        val handled = super.dispatchTouchEvent(event)
+        if (handled && event.actionMasked == MotionEvent.ACTION_DOWN) onSurfaceDown?.invoke(event)
+        return handled
+    }
+
+    internal fun resetContact() {
+        surfacePress.reset()
+        draggingMode?.settle()
+        draggingMode = null
     }
 
     internal var header: View? = null
@@ -53,7 +76,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
             field = value
             findViewById<StatusCardLayout>(R.id.status_card)?.motion?.sync()
             if (!value) {
-                surfacePress.reset()
+                resetContact()
                 findViewById<DashboardModeGroup>(R.id.outbound_modes)?.settle()
             }
             sway?.sync()
@@ -61,13 +84,13 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE) surfacePress.reset()
+        if (visibility != VISIBLE) resetContact()
         sway?.sync()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (isAttachedToWindow && !isShown) surfacePress.reset()
+        if (isAttachedToWindow && !isShown) resetContact()
     }
 
     override fun onAttachedToWindow() {
@@ -76,7 +99,7 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
     }
 
     override fun onDetachedFromWindow() {
-        surfacePress.reset()
+        resetContact()
         sway?.detach()
         super.onDetachedFromWindow()
     }
@@ -173,6 +196,7 @@ internal class DashboardBoard(
         list.layoutManager = LinearLayoutManager(context)
         list.itemAnimator = null
         list.adapter = adapter
+        list.onSurfaceDown = ::pressSurface
         touch.attachToRecyclerView(list)
         edit.setOnClickListener {
             if (editing) {
@@ -226,7 +250,7 @@ internal class DashboardBoard(
     }
 
     private fun render() {
-        list.surfacePress.reset()
+        list.resetContact()
         sway.edit(editing)
         available = if (editing) DashboardWidget.entries.filterNot(draft.cards::contains) else emptyList()
         edit.setImageResource(if (editing) R.drawable.ic_dash_check else R.drawable.ic_baseline_edit)
@@ -237,22 +261,22 @@ internal class DashboardBoard(
         adapter.notifyDataSetChanged()
     }
 
+    private fun pressSurface(event: MotionEvent) {
+        if (editing) return
+        // Observe the list's DOWN even when it was consumed to stop a fling.
+        val item = list.findChildViewUnder(event.x, event.y) ?: return
+        val frame = (list.getChildViewHolder(item) as? Row)?.box ?: return
+        if (frame.childCount != 1) return
+        val card = frame.getChildAt(0)
+        val x = event.x - item.x - frame.x - card.x
+        val y = event.y - item.y - frame.y - card.y
+        if (card.isEnabled && card.isShown && x >= 0 && x < card.width && y >= 0 && y < card.height)
+            list.surfacePress.begin(card, x, y)
+    }
+
     // A vertical RecyclerView first measures rows with an unbounded height.
     // Size the edit shield after the content, even when it's the only MATCH_PARENT child.
     private inner class CardFrame(context: Context) : FrameLayout(context) {
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            val handled = super.dispatchTouchEvent(event)
-            // A real button (including the outbound elastic group) already has its own
-            // feedback. Only observe a down that nobody inside the card consumed.
-            if (!handled && !editing && event.actionMasked == MotionEvent.ACTION_DOWN && childCount == 1) {
-                val card = getChildAt(0)
-                if (card.isEnabled && card.isShown && event.x >= card.left && event.x < card.right &&
-                    event.y >= card.top && event.y < card.bottom
-                ) list.surfacePress.begin(card, event)
-            }
-            return handled
-        }
-
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             for (i in 0 until childCount) {

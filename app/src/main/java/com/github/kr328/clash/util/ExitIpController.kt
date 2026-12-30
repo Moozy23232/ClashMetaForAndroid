@@ -1,5 +1,6 @@
 package com.github.kr328.clash.util
 
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -8,11 +9,13 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.Process
+import android.view.View
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.remote.StatusClient
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,6 +48,7 @@ internal class ExitIpController(
         identify ?: ::route, { key -> if (lookup != null) lookup() else query(key) }, memory, ::render,
     )
     private var foreground = false
+    private var firstNotice: Snackbar? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
     private val networkEvents = ExitNetworkEvents()
     private var checkedNetwork: ExitNetwork? = null
@@ -56,9 +60,50 @@ internal class ExitIpController(
     fun setForeground(active: Boolean) {
         foreground = active
         val visible = active && dashboard.exitVisible
-        observeNetwork(visible && store.automaticExitCheck)
+        val automatic = supported && visible && store.automaticExitCheck
+        if (automatic && store.needsExitNotice) {
+            // Do not register a callback or allow a service event to race the disclosure.
+            refresh.stop()
+            if (firstNotice == null) showFirstNotice()
+            return
+        }
+        dismissFirstNotice()
+        observeNetwork(automatic)
         if (!dashboard.exitVisible || !store.automaticExitCheck) refresh.clear()
         if (visible) refresh.start() else refresh.stop()
+    }
+
+    private fun dismissFirstNotice() {
+        val old = firstNotice ?: return
+        firstNotice = null
+        old.dismiss()
+    }
+
+    private fun showFirstNotice() {
+        val activity = context as? Activity ?: return
+        val host = activity.findViewById<View>(android.R.id.content) ?: return
+        val notice = Snackbar.make(context, host, context.getString(R.string.exit_probe_first_notice), 5000)
+            .setTextMaxLines(10)
+        activity.findViewById<View>(R.id.bottom_nav_overlay)?.let { notice.setAnchorView(it) }
+        notice.setAction(R.string.exit_probe_disable) {
+            if (firstNotice === notice) {
+                store.automaticExitCheck = false
+                setForeground(foreground)
+            }
+        }
+        notice.addCallback(object : Snackbar.Callback() {
+            override fun onDismissed(bar: Snackbar, event: Int) {
+                if (firstNotice !== bar) return
+                firstNotice = null
+                if (!foreground || !dashboard.exitVisible) return
+                // If another message interrupted this one, wait for the next entry.
+                if (event != DISMISS_EVENT_TIMEOUT && event != DISMISS_EVENT_SWIPE) return
+                store.exitNoticeShown = true
+                setForeground(true)
+            }
+        })
+        firstNotice = notice
+        notice.show()
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.M)
@@ -157,7 +202,9 @@ internal class ExitIpController(
     }
 
     fun tap() {
-        if (supported && dashboard.exitVisible && store.automaticExitCheck) refresh.manual() else showDetails()
+        if (supported && dashboard.exitVisible && store.automaticExitCheck && !store.needsExitNotice) {
+            refresh.manual()
+        } else showDetails()
     }
 
     fun showDetails() {
@@ -169,6 +216,8 @@ internal class ExitIpController(
             dialog.setMessage(R.string.exit_probe_unsupported).show()
             return
         }
+        val first = store.needsExitNotice
+        if (first) dismissFirstNotice()
         dialog.setMessage(listOfNotNull(
             if (refresh.restored) context.getString(R.string.probe_last_result) else null,
             details,
@@ -178,11 +227,21 @@ internal class ExitIpController(
         ).joinToString("\n\n"))
             .setPositiveButton(if (enabled) R.string.exit_probe_disable else R.string.exit_probe_enable) { _, _ ->
                 store.automaticExitCheck = !enabled
-                observeNetwork(!enabled && foreground && dashboard.exitVisible)
-                if (enabled) refresh.clear() else refresh.manual()
+                setForeground(foreground)
+                if (!enabled) refresh.manual()
             }
             .setNeutralButton(if (enabled) R.string.exit_probe_refresh else R.string.exit_probe_once) { _, _ ->
+                if (first) {
+                    store.exitNoticeShown = true
+                    setForeground(foreground)
+                }
                 refresh.manual()
+            }
+            .setOnDismissListener {
+                if (first && store.needsExitNotice) {
+                    store.exitNoticeShown = true
+                    setForeground(foreground)
+                }
             }
             .show()
     }
