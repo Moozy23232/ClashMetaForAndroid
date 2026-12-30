@@ -326,4 +326,10 @@
     <string name="update_open_settings">打开设置</string>
     <string name="dash_tools_diagnostics">诊断工具</string>
     <string name="dash_tools_support">帮助与更新</string>
+    <string name="proxy_group_layout">策略组布局</string>
+    <string name="proxy_layout_tabs">横向标签</string>
+    <string name="proxy_layout_groups">纵向分组</string>
+    <string name="proxy_group_expand">展开策略组</string>
+    <string name="proxy_group_collapse">折叠策略组</string>
+    <string name="proxy_locate_selected">定位当前节点</string>
 </resources>

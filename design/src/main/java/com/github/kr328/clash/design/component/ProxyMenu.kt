@@ -34,6 +34,13 @@ class ProxyMenu(
 
                 requests.trySend(ProxyDesign.Request.ReLaunch)
             }
+            R.id.proxy_layout_tabs, R.id.proxy_layout_groups -> {
+                val grouped = item.itemId == R.id.proxy_layout_groups
+                if (uiStore.proxyGrouped != grouped) {
+                    uiStore.proxyGrouped = grouped
+                    requests.trySend(ProxyDesign.Request.ReLaunch)
+                }
+            }
             R.id.single -> {
                 uiStore.proxyLine = 1
 
@@ -92,6 +99,7 @@ class ProxyMenu(
         menu.menuInflater.inflate(R.menu.menu_proxy, menu.menu)
 
         menu.menu.apply {
+            findItem(if (uiStore.proxyGrouped) R.id.proxy_layout_groups else R.id.proxy_layout_tabs).isChecked = true
             findItem(R.id.not_selectable).isChecked = uiStore.proxyExcludeNotSelectable
 
             when (uiStore.proxyLine){
