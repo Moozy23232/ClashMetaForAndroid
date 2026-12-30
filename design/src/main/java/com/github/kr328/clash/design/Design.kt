@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 abstract class Design<R>(val context: Context) :
     CoroutineScope by CoroutineScope(Dispatchers.Unconfined) {
@@ -47,12 +50,48 @@ abstract class Design<R>(val context: Context) :
 
     init {
         when (context) {
-            is AppCompatActivity -> {
-                context.window.decorView.setOnInsertsChangedListener {
-                    if (surface.insets != it) {
-                        surface.insets = it
+            is AppCompatActivity -> registerInsets(context.window.decorView, surface)
+        }
+    }
+
+    companion object {
+        // One decorView can host several designs at once (the shell's tab
+        // pages). A plain setOnApplyWindowInsetsListener per design would
+        // let each new design overwrite the previous one's listener, so
+        // only the last-created design ever received window insets and the
+        // other pages rendered under the status bar. Keep a registry of
+        // surfaces per decorView and fan the insets out to all of them.
+        private val surfacesByDecorView =
+            Collections.synchronizedMap(
+                WeakHashMap<View, MutableSet<WeakReference<Surface>>>()
+            )
+
+        private fun registerInsets(decorView: View, surface: Surface) {
+            val surfaces = synchronized(surfacesByDecorView) {
+                surfacesByDecorView.getOrPut(decorView) { mutableSetOf() }
+            }
+            val first = synchronized(surfaces) {
+                val wasEmpty = surfaces.isEmpty()
+                surfaces.add(WeakReference(surface))
+                wasEmpty
+            }
+
+            if (first) {
+                decorView.setOnInsertsChangedListener { insets ->
+                    val targets = synchronized(surfaces) {
+                        surfaces.removeAll { it.get() == null }
+                        surfaces.mapNotNull { it.get() }
+                    }
+                    targets.forEach { target ->
+                        if (target.insets != insets) {
+                            target.insets = insets
+                        }
                     }
                 }
+            } else {
+                // Listener already installed; ask for a fresh dispatch so
+                // the newly registered surface gets the current insets.
+                decorView.requestApplyInsets()
             }
         }
     }

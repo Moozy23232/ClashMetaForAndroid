@@ -105,14 +105,13 @@
                 android:background="@android:color/transparent"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                app:tabBackground="@drawable/bg_dash_tab_selector"
+                app:tabBackground="@android:color/transparent"
                 app:tabGravity="start"
                 app:tabIndicatorHeight="0dp"
                 app:tabMinWidth="0dp"
                 app:tabMode="scrollable"
-                app:tabPaddingStart="18dp"
-                app:tabPaddingEnd="18dp"
-                app:tabTextAppearance="@style/DashTabText"
+                app:tabPaddingStart="0dp"
+                app:tabPaddingEnd="0dp"
                 app:tabRippleColor="@android:color/transparent" />
         </LinearLayout>
 
