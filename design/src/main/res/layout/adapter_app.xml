@@ -1,69 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android">
-    <data>
-        <variable
-            name="app"
-            type="com.github.kr328.clash.design.model.AppInfo" />
-        <variable
-            name="selected"
-            type="boolean" />
-    </data>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="72dp"
+    android:background="@drawable/bg_dash_tools_ripple"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/section_inset"
+    android:paddingEnd="@dimen/section_inset"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:clickable="true"
+    android:focusable="true">
 
-    <RelativeLayout
-        android:layout_width="match_parent"
+    <ImageView
+        android:id="@+id/icon_view"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_dash_inner_row"
-        android:clickable="true"
-        android:focusable="true"
-        android:minHeight="@dimen/item_min_height"
-        android:paddingEnd="@dimen/item_tailing_margin"
-        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:layout_marginStart="14dp"
         android:layout_marginEnd="12dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp">
+        android:orientation="vertical">
 
-        <View
-            android:id="@+id/icon_view"
-            android:layout_width="@dimen/item_header_component_size"
-            android:layout_height="@dimen/item_header_component_size"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="@dimen/item_header_margin"
-            android:layout_marginEnd="@dimen/item_header_margin"
-            android:background="@{app.icon}"
-            android:clickable="false"
-            android:focusable="false" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
+        <TextView
+            android:id="@+id/title_view"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_toStartOf="@id/switch_view"
-            android:layout_toEndOf="@id/icon_view"
-            android:orientation="vertical">
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textAppearance="@style/SectionEntryTitle" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@{app.label}"
-                android:textAppearance="@style/DashRowTitle" />
+        <TextView
+            android:id="@+id/app_package"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="middle"
+            android:textDirection="ltr"
+            android:textAlignment="viewStart"
+            android:textSize="13sp"
+            android:textColor="?attr/dashTextSecondary" />
+    </LinearLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/item_text_margin"
-                android:text="@{app.packageName}"
-                android:textAppearance="@style/DashRowSummary" />
-        </LinearLayout>
-
-        <com.google.android.material.checkbox.MaterialCheckBox
-            android:id="@+id/switch_view"
-            android:layout_width="@dimen/item_tailing_component_size"
-            android:layout_height="@dimen/item_tailing_component_size"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:checked="@{selected}"
-            android:clickable="false"
-            android:focusable="false"
-            android:gravity="center_horizontal|end" />
-    </RelativeLayout>
-</layout>
+    <ImageView
+        android:id="@+id/switch_view"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:padding="4dp"
+        android:tint="?attr/dashOnAccentColor"
+        android:importantForAccessibility="no" />
+</LinearLayout>

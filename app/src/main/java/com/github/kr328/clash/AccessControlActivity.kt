@@ -20,6 +20,10 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
 class AccessControlActivity : BaseActivity<AccessControlDesign>() {
+    override fun onBackPressed() {
+        if (design?.dismissSearch() != true) super.onBackPressed()
+    }
+
     override suspend fun main() {
         val service = ServiceStore(this)
 
@@ -41,7 +45,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
             }
         }
 
-        val design = AccessControlDesign(this, uiStore, selected)
+        val design = AccessControlDesign(this, uiStore, selected, service.accessControlMode)
 
         setContentDesign(design)
 
@@ -55,7 +59,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
                 design.requests.onReceive {
                     when (it) {
                         AccessControlDesign.Request.ReloadApps -> {
-                            design.patchApps(loadApps(selected))
+                            design.patchApps(loadApps(selected.toSet()))
                         }
 
                         AccessControlDesign.Request.SelectAll -> {
@@ -76,8 +80,9 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
                         }
 
                         AccessControlDesign.Request.SelectInvert -> {
+                            val snapshot = selected.toSet()
                             val all = withContext(Dispatchers.Default) {
-                                design.apps.map(AppInfo::packageName).toSet() - selected
+                                design.apps.map(AppInfo::packageName).toSet() - snapshot
                             }
 
                             selected.clear()
