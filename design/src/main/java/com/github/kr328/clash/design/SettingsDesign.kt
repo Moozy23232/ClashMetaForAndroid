@@ -2,6 +2,8 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.view.View
+import androidx.appcompat.app.AlertDialog
+import com.github.kr328.clash.design.databinding.DesignAboutBinding
 import com.github.kr328.clash.design.databinding.DesignSettingsBinding
 import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.applyTabTitle
@@ -10,8 +12,12 @@ import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
 
 class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context) {
+    // Enum (not sealed objects) so data-binding generated Java can
+    // reference entries as Request.OpenLogs from layout expressions.
     enum class Request {
         StartApp, StartNetwork, StartOverride, StartMetaFeature,
+        // Moved here from the dashboard in UI v7.
+        OpenProviders, OpenLogs, OpenHelp, OpenAbout,
     }
 
     private val binding = DesignSettingsBinding
@@ -31,6 +37,22 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
     /** Embedded as a shell tab page: fixed title, no back arrow. */
     fun setTabTitle() {
         binding.activityBarLayout.applyTabTitle(context, R.string.settings)
+    }
+
+    /** Providers row visibility, mirroring the old dashboard entry. */
+    fun setProvidersState(running: Boolean, hasProviders: Boolean) {
+        binding.clashRunning = running
+        binding.hasProviders = hasProviders
+    }
+
+    fun showAbout(versionName: String) {
+        val aboutBinding = DesignAboutBinding.inflate(context.layoutInflater).apply {
+            this.versionName = versionName
+        }
+
+        AlertDialog.Builder(context)
+            .setView(aboutBinding.root)
+            .show()
     }
 
     fun request(request: Request) {

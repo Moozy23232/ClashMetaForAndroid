@@ -177,14 +177,15 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         suspend fun onTabSelected(tab: Int) {
             when (tab) {
-                ShellDesign.TAB_DASHBOARD -> dashboard.fetch()
+                ShellDesign.TAB_DASHBOARD -> dashboard.fetch(settings)
                 ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
                 ShellDesign.TAB_PROFILES -> profiles.fetch()
+                ShellDesign.TAB_TOOLS -> dashboard.fetch(settings)
                 else -> Unit
             }
         }
 
-        dashboard.fetch()
+        dashboard.fetch(settings)
         ensureProxyPage(reload = false)
         profiles.fetch()
 
@@ -199,7 +200,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
-                            dashboard.fetch()
+                            dashboard.fetch(settings)
                             if (shell.currentTab == ShellDesign.TAB_PROXY) {
                                 ensureProxyPage(reload = true)
                             }
@@ -221,8 +222,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             else
                                 dashboard.startClash(shell)
                         }
-                        MainDesign.Request.OpenProxy ->
-                            shell.selectTab(ShellDesign.TAB_PROXY)
                         MainDesign.Request.PatchModeRule,
                         MainDesign.Request.PatchModeGlobal,
                         MainDesign.Request.PatchModeDirect -> {
@@ -252,23 +251,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 )
                             }
                         }
-                        MainDesign.Request.OpenProfiles ->
-                            shell.selectTab(ShellDesign.TAB_PROFILES)
-                        MainDesign.Request.OpenProviders ->
-                            startActivity(ProvidersActivity::class.intent)
-                        MainDesign.Request.OpenLogs -> {
-                            if (LogcatService.running) {
-                                startActivity(LogcatActivity::class.intent)
-                            } else {
-                                startActivity(LogsActivity::class.intent)
-                            }
-                        }
-                        MainDesign.Request.OpenSettings ->
-                            shell.selectTab(ShellDesign.TAB_TOOLS)
-                        MainDesign.Request.OpenHelp ->
-                            startActivity(HelpActivity::class.intent)
-                        MainDesign.Request.OpenAbout ->
-                            dashboard.showAbout(queryAppVersionName())
                     }
                 }
                 proxyRequests.onReceive { request ->
@@ -434,6 +416,19 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             startActivity(OverrideSettingsActivity::class.intent)
                         SettingsDesign.Request.StartMetaFeature ->
                             startActivity(MetaFeatureSettingsActivity::class.intent)
+                        SettingsDesign.Request.OpenProviders ->
+                            startActivity(ProvidersActivity::class.intent)
+                        SettingsDesign.Request.OpenLogs -> {
+                            if (LogcatService.running) {
+                                startActivity(LogcatActivity::class.intent)
+                            } else {
+                                startActivity(LogsActivity::class.intent)
+                            }
+                        }
+                        SettingsDesign.Request.OpenHelp ->
+                            startActivity(HelpActivity::class.intent)
+                        SettingsDesign.Request.OpenAbout ->
+                            settings.showAbout(queryAppVersionName())
                     }
                 }
                 // Traffic ticker only while the dashboard tab is visible.
@@ -457,7 +452,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
     }
 
-    private suspend fun MainDesign.fetch() {
+    private suspend fun MainDesign.fetch(settings: SettingsDesign) {
         setClashRunning(clashRunning)
 
         val state = withClash {
@@ -468,7 +463,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         setMode(state.mode)
-        setHasProviders(providers.isNotEmpty())
+        settings.setProvidersState(clashRunning, providers.isNotEmpty())
 
         if (clashRunning)
             fetchTraffic()
