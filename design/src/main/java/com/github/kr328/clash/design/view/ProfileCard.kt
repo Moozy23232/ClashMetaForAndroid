@@ -56,7 +56,7 @@ class ProfileCard @JvmOverloads constructor(
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val usage = WavyUsageView(context)
+    private val usage = UsageBarView(context)
     private val selectedMark = context.glyph(R.drawable.ic_dash_check).apply {
         setBackgroundResource(R.drawable.bg_dash_check_on)
         setColorFilter(context.resolveThemedColor(R.attr.dashOnAccentColor))
@@ -72,7 +72,7 @@ class ProfileCard @JvmOverloads constructor(
     }
 
     init {
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
         setPaddingRelative(context.dp(16), context.dp(12), context.dp(4), context.dp(12))
         minimumHeight = context.dp(76)
         val labels = LinearLayout(context).apply { orientation = VERTICAL }
@@ -83,11 +83,18 @@ class ProfileCard @JvmOverloads constructor(
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         labels.addView(subtitle, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(3) })
         labels.addView(metadata, MATCH_PARENT, WRAP_CONTENT)
-        labels.addView(usage, LayoutParams(MATCH_PARENT, context.dp(10)).apply { topMargin = context.dp(5) })
-        addView(labels, LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(elapsed, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = context.dp(8) })
-        addView(selectedMark, LayoutParams(context.dp(24), context.dp(24)).apply { marginStart = context.dp(8) })
-        addView(menu, context.dp(48), context.dp(48))
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(labels, LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(elapsed, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = context.dp(8) })
+            addView(selectedMark, LayoutParams(context.dp(24), context.dp(24)).apply { marginStart = context.dp(8) })
+            addView(menu, context.dp(48), context.dp(48))
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
+        // Keep both ends 16dp from the card edges, independent of the controls above.
+        addView(usage, LayoutParams(MATCH_PARENT, context.dp(10)).apply {
+            marginEnd = context.dp(12)
+            topMargin = context.dp(6)
+        })
     }
 
     internal fun bind(profile: Profile, select: () -> Unit, more: () -> Unit) {
