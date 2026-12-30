@@ -31,7 +31,7 @@ fun PreferenceScreen.clickable(
     val binding = PreferenceClickableBinding
         .inflate(context.layoutInflater, root, false)
 
-    if (editsSnapshot) binding.arrangeField()
+    if (editsSnapshot) binding.arrangeField(action = summary != null)
 
     val impl = object : ClickablePreference {
         override var icon: Drawable?
@@ -81,7 +81,7 @@ fun PreferenceScreen.clickable(
 
 /** Short values sit across from the field label. On a narrow or large-type
  * screen the existing two-line layout gives both labels the full column. */
-private fun PreferenceClickableBinding.arrangeField() {
+private fun PreferenceClickableBinding.arrangeField(action: Boolean) {
     val config = root.resources.configuration
     summaryView.alpha = 0.76f
     summaryView.maxLines = 2
@@ -91,7 +91,10 @@ private fun PreferenceClickableBinding.arrangeField() {
     container.orientation = LinearLayout.HORIZONTAL
     container.gravity = Gravity.CENTER_VERTICAL
     titleView.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-    summaryView.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+    // A short, fixed action label leaves the rest for the full item name.
+    val trailing = if (action) LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+    summaryView.layoutParams = trailing.apply {
         marginStart = root.resources.getDimensionPixelSize(R.dimen.section_title_gap)
     }
     summaryView.textAlignment = View.TEXT_ALIGNMENT_VIEW_END

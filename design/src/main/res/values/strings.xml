@@ -67,9 +67,9 @@
     <string name="age_secret_key_error">Invalid format. Key should start with AGE-SECRET-KEY-</string>
     <string name="age_key_helper">Age Key</string>
     <string name="age_key_category">Age Key</string>
-    <string name="age_key_generate_summary">Tap to generate</string>
+    <string name="age_key_generate_summary">Generate</string>
     <string name="age_key_type_x25519" translatable="false">X25519</string>
-    <string name="age_key_type_hybrid" translatable="false">MLKEM768-X25519</string>
+    <string name="age_key_type_hybrid" translatable="false">MLKEM768-\u200BX25519</string>
     <string name="age_public_key">Age Public Key</string>
     <string name="age_public_key_error">Invalid age public key</string>
     <string name="age_key_generate">Generate</string>
@@ -316,26 +316,29 @@
     <string name="clash_meta_wiki_url" translatable="false">https://wiki.metacubex.one</string>
 
     <string name="meta_features">Meta Features</string>
-    <string name="unified_delay">Unified Delay</string>
-    <string name="geodata_mode">Geodata Mode</string>
-    <string name="tcp_concurrent">TCP Concurrent</string>
-    <string name="find_process_mode">Find Process Mode</string>
+    <string name="unified_delay">Unified delay</string>
+    <string name="geodata_mode">Geodata mode</string>
+    <string name="tcp_concurrent">Concurrent TCP</string>
+    <string name="find_process_mode">Process lookup</string>
 
-    <string name="sniffer_setting">Sniffer Setting</string>
+    <string name="meta_core_options">Core options</string>
+    <string name="meta_sniff_protocols">Sniffing protocols</string>
+    <string name="meta_sniff_scope">Sniffing scope</string>
+    <string name="sniffer_setting">Sniffing</string>
     <string name="sniffer">Sniffer</string>
-    <string name="force_dns_mapping">Force DNS Mapping</string>
-    <string name="parse_pure_ip">Parse Pure IP</string>
-    <string name="override_destination">Override Destination</string>
-    <string name="force_domain">Force Domain</string>
-    <string name="skip_domain">Skip Domain</string>
-    <string name="skip_src_address">Skip Src Address</string>
-    <string name="skip_dst_address">Skip Dst Address</string>
-    <string name="sniff_http_ports">Sniff HTTP Ports</string>
-    <string name="sniff_tls_ports">Sniff TLS Ports</string>
-    <string name="sniff_quic_ports">Sniff QUIC Ports</string>
-    <string name="sniff_http_override_destination">Sniff HTTP Override Destination</string>
-    <string name="sniff_tls_override_destination">Sniff TLS Override Destination</string>
-    <string name="sniff_quic_override_destination">Sniff QUIC Override Destination</string>
+    <string name="force_dns_mapping">Force DNS mapping</string>
+    <string name="parse_pure_ip">IP-only traffic</string>
+    <string name="override_destination">Override destination</string>
+    <string name="force_domain">Force domains</string>
+    <string name="skip_domain">Skip domains</string>
+    <string name="skip_src_address">Skip source IPs</string>
+    <string name="skip_dst_address">Skip target IPs</string>
+    <string name="sniff_http_ports">HTTP ports</string>
+    <string name="sniff_tls_ports">TLS ports</string>
+    <string name="sniff_quic_ports">QUIC ports</string>
+    <string name="sniff_http_override_destination">HTTP destination override</string>
+    <string name="sniff_tls_override_destination">TLS destination override</string>
+    <string name="sniff_quic_override_destination">QUIC destination override</string>
 
     <string name="geox_url_setting">GeoX Url Setting</string>
     <string name="geox_geoip">GeoIp Url</string>
@@ -344,12 +347,12 @@
     <string name="geoip_url" translatable="false">https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geoip.dat</string>
     <string name="mmdb_url" translatable="false">https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/country.mmdb</string>
     <string name="geosite_url" translatable="false">https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geosite.dat</string>
-    <string name="geox_files" >Geo Files</string>
-    <string name="import_geoip_file">Import GeoIP Database</string>
-    <string name="import_geosite_file">Import GeoSite Database</string>
-    <string name="import_country_file">Import Country Database</string>
-    <string name="import_asn_file">Import ASN Database</string>
-    <string name="press_to_import">Press to import...</string>
+    <string name="geox_files">Geo databases</string>
+    <string name="import_geoip_file">GeoIP</string>
+    <string name="import_geosite_file">GeoSite</string>
+    <string name="import_country_file">Country</string>
+    <string name="import_asn_file">ASN</string>
+    <string name="press_to_import">Import file</string>
     <string name="geofile_import_failed">Import failed</string>
     <string name="geofile_unknown_db_format">Unknown Database format</string>
     <string name="geofile_unknown_db_format_message">Only %1$s are supported</string>
