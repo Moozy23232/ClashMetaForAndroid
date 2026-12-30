@@ -105,6 +105,9 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         )
     }
 
+    // @JvmOverloads: layout expressions call selectTab(index) from
+    // data-binding generated Java, which cannot see Kotlin defaults.
+    @JvmOverloads
     fun selectTab(index: Int, animate: Boolean = true) {
         if (index == binding.shellPages.currentItem) return
         binding.shellPages.setCurrentItem(index, animate)
