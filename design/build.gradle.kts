@@ -4,7 +4,14 @@ plugins {
     id("com.android.library")
 }
 
+android {
+    testOptions.unitTests.isIncludeAndroidResources = true
+}
+
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+
     implementation(project(":common"))
     implementation(project(":core"))
     implementation(project(":service"))

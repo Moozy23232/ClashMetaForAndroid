@@ -6,6 +6,8 @@ import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.EmptyCoroutineContext
 import org.json.JSONObject
 import java.net.URL
 import java.net.InetAddress
@@ -13,7 +15,7 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Manual, single-request egress lookup. The endpoint observes the IP that
+ * Consent-gated, single-request egress lookup. The endpoint observes the IP that
  * actually reached it, not a nominated selector or the physical device.
  * No credentials, profile identifiers, node names or scheduled queries.
  * Field reference: https://ipquery.io/developers/fields
@@ -81,30 +83,38 @@ internal object ExitIpProbe {
     suspend fun query(network: Network): Result = withContext(Dispatchers.IO) {
         ensureActive()
         val connection = network.openConnection(URL("https://api.ipquery.io/?format=json")) as HttpsURLConnection
-        try {
-            connection.connectTimeout = 5000
-            connection.readTimeout = 5000
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/json")
-            ensureActive()
-            check(connection.responseCode == 200)
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                val output = StringBuilder()
-                val buffer = CharArray(1024)
-                while (true) {
-                    ensureActive()
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    check(output.length + count <= 65536)
-                    output.append(buffer, 0, count)
-                }
-                output.toString()
+        suspendCancellableCoroutine { continuation ->
+            // Cancellation can arrive on the UI thread during a blocking TLS/read call.
+            continuation.invokeOnCancellation {
+                Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { connection.disconnect() } }
             }
-            ensureActive()
-            parse(JSONObject(body))
-        } finally {
-            connection.disconnect()
+            try {
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.setRequestProperty("Accept", "application/json")
+                ensureActive()
+                check(connection.responseCode == 200)
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(1024)
+                    while (true) {
+                        ensureActive()
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        check(output.length + count <= 65536)
+                        output.append(buffer, 0, count)
+                    }
+                    output.toString()
+                }
+                ensureActive()
+                continuation.resumeWith(kotlin.Result.success(parse(JSONObject(body))))
+            } catch (e: Exception) {
+                continuation.resumeWith(kotlin.Result.failure(e))
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 }

@@ -1,10 +1,8 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
-import android.graphics.Outline
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.decodeTraffic
@@ -17,6 +15,7 @@ import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
+import com.github.kr328.clash.design.view.DashboardStatus
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +31,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenProfiles,
         OpenProxy,
         RefreshProfile,
-        CheckExitIp
+        CheckExitIp,
+        ExitIpDetails
     }
 
     private val binding = DesignMainBinding
@@ -40,6 +40,17 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     override val root: View
         get() = binding.root
+
+    private val status = DashboardStatus(
+        checkNotNull(root.findViewById<View>(R.id.status_card)),
+        toggle = { request(Request.ToggleStatus) },
+        refresh = { request(Request.CheckExitIp) },
+        details = { request(Request.ExitIpDetails) },
+    )
+
+    val pendingPowerTarget: Boolean? get() = status.pendingTarget
+
+    fun finishPowerRequest(running: Boolean) = status.setRunning(running, finished = true)
 
     /**
      * FlClash-style profile card from the real active profile.
@@ -49,6 +60,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setActiveProfile(profile: Profile?) {
         withContext(Dispatchers.Main) {
             binding.profileName = profile?.name
+            status.setProfile(profile?.name)
             binding.canRefreshProfile =
                 profile != null && profile.imported &&
                     profile.type != Profile.Type.File
@@ -146,31 +158,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setClashRunning(running: Boolean) {
         withContext(Dispatchers.Main) {
-            val changed = lastRunning != null && lastRunning != running
             lastRunning = running
-            binding.clashRunning = running
+            status.setRunning(running)
             if (!running) clearTrafficHistory()
-
-            if (changed) {
-                // Short settle pulse on the power button; no looping.
-                binding.powerButton.animate().cancel()
-                binding.powerButton.scaleX = 1f
-                binding.powerButton.scaleY = 1f
-                binding.powerButton.animate()
-                    .scaleX(1.05f)
-                    .scaleY(1.05f)
-                    .setDuration(140)
-                    .setInterpolator(DecelerateInterpolator())
-                    .withEndAction {
-                        binding.powerButton.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(180)
-                            .setInterpolator(DecelerateInterpolator())
-                            .start()
-                    }
-                    .start()
-            }
         }
     }
 
@@ -244,12 +234,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setMode(mode: TunnelState.Mode) {
         withContext(Dispatchers.Main) {
-            binding.mode = when (mode) {
-                TunnelState.Mode.Direct -> context.getString(R.string.direct_mode)
-                TunnelState.Mode.Global -> context.getString(R.string.global_mode)
-                TunnelState.Mode.Rule -> context.getString(R.string.rule_mode)
-                else -> context.getString(R.string.rule_mode)
-            }
             binding.modeRule = mode == TunnelState.Mode.Rule
             binding.modeGlobal = mode == TunnelState.Mode.Global
             binding.modeDirect = mode == TunnelState.Mode.Direct
@@ -289,31 +273,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.proxyGroupCount = "0"
         binding.profileProgress = 0
 
-        // Strictly circular power button: clip content and the foreground
-        // ripple to the 88dp visual circle inside the 96dp touch box
-        // (4dp inset), with no elevation shadow. Without this the scaled
-        // pulse was clipped by the parent into flat edges.
-        binding.powerButton.apply {
-            elevation = 0f
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    val inset = (4f * view.resources.displayMetrics.density).toInt()
-                    if (view.width <= inset * 2 || view.height <= inset * 2) {
-                        outline.setEmpty()
-                        return
-                    }
-                    outline.setOval(
-                        inset,
-                        inset,
-                        view.width - inset,
-                        view.height - inset
-                    )
-                }
-            }
-            clipToOutline = true
-            post { invalidateOutline() }
-        }
-
         binding.colorDashTextSecondary =
             context.resolveThemedColor(R.attr.dashTextSecondary)
         binding.uploadChart.setSeriesColor(
@@ -332,7 +291,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
         // One-shot staggered card entrance (FlClash-like), ~350ms total.
         val cards = listOf(
-            binding.statusCard,
+            status.root,
             binding.speedCard,
             binding.modeCard,
             binding.profileCard,
@@ -361,35 +320,11 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     fun setExitProbe(
-        title: String? = null, detail: String? = null, checking: Boolean = false,
-        type: String? = null, quality: String? = null, score: Int? = null
-    ) {
-        binding.exitProbeTitle.text = title ?: context.getString(R.string.exit_probe_title)
-        binding.exitProbeDetail.text = detail ?: context.getString(R.string.exit_probe_notice)
-        binding.exitProbeRow.isEnabled = !checking
-        binding.exitProbeBadges.visibility = if (type == null) View.GONE else View.VISIBLE
-        binding.exitProbeType.text = type
-        binding.exitProbeQuality.text = quality
-        val tone = when {
-            score == null -> R.attr.dashTextSecondary
-            score >= 80 -> R.attr.dashDelayGood
-            score >= 50 -> R.attr.dashDelayWarn
-            else -> R.attr.dashDelayBad
-        }
-        val color = context.resolveThemedColor(tone)
-        binding.exitProbeQuality.setTextColor(color)
-        binding.exitProbeQuality.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor((color and 0x00FFFFFF) or 0x20000000)
-            cornerRadius = 16f * context.resources.displayMetrics.density
-        }
-    }
+        title: String, checking: Boolean = false, type: String? = null,
+        quality: String? = null, organization: String? = null, score: Int? = null,
+    ) = status.setExit(title, checking, type, quality, organization, score)
 
-    fun setRunningDuration(startedAt: Long?) {
-        val seconds = startedAt?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0) / 1000 }
-        binding.runningDuration.text = if (seconds == null) context.getString(R.string.exit_runtime_unknown)
-            else context.getString(R.string.exit_runtime, String.format(Locale.ROOT, "%02d:%02d:%02d",
-                seconds / 3600, seconds % 3600 / 60, seconds % 60))
-    }
+    fun setRunningDuration(startedAt: Long?) = status.setDuration(startedAt)
 
     fun request(request: Request) {
         requests.trySend(request)

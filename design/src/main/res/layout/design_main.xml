@@ -6,13 +6,7 @@
             name="self"
             type="com.github.kr328.clash.design.MainDesign" />
         <variable
-            name="clashRunning"
-            type="boolean" />
-        <variable
             name="forwarded"
-            type="String" />
-        <variable
-            name="mode"
             type="String" />
         <variable
             name="modeRule"
@@ -110,250 +104,7 @@
                 android:paddingBottom="@{(float) self.surface.insets.bottom + self.surface.bottomOverlay + 16}">
 
 
-                <!-- Status card -->
-                <LinearLayout
-                    android:id="@+id/status_card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_dash_card"
-                    android:clipChildren="false"
-                    android:gravity="center_vertical"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:clipChildren="false"
-                        android:orientation="horizontal">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:background="@drawable/ic_baseline_flash_on" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="@string/dash_status"
-                                android:textColor="?attr/dashTextPrimary"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
-                                android:background="@{clashRunning ? @drawable/bg_dash_pill_running : @drawable/bg_dash_card_inner}"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="12dp"
-                                android:paddingTop="5dp"
-                                android:paddingBottom="5dp">
-
-                                <View
-                                    android:layout_width="8dp"
-                                    android:layout_height="8dp"
-                                    android:background="@{clashRunning ? @drawable/bg_dash_dot_running : @drawable/bg_dash_dot_stopped}" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:text="@{clashRunning ? @string/running : @string/stopped}"
-                                    android:textColor="@{clashRunning ? @color/dash_pill_running_text : colorDashTextSecondary}"
-                                    android:textSize="14sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@{profileName != null ? profileName : @string/not_selected}"
-                            android:textColor="?attr/dashTextPrimary"
-                            android:textSize="20sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="@{mode}"
-                            android:textColor="?attr/dashTextSecondary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@{@string/format_traffic_forwarded(forwarded)}"
-                            android:textColor="?attr/dashTextSecondary"
-                            android:textSize="14sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:clipChildren="false"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <!-- 96dp touch/clip box around the 88dp visual circle:
-                             the settle pulse scales past 1.0, and without the
-                             4dp breathing room the parent clipped the circle
-                             into flat edges on all four sides. MainDesign
-                             also sets a circular outline + clipToOutline so
-                             the ripple is strictly round. -->
-                        <FrameLayout
-                            android:id="@+id/power_button"
-                            android:layout_width="96dp"
-                            android:layout_height="96dp"
-                            android:stateListAnimator="@animator/dash_press_scale"
-                            android:clickable="true"
-                            android:contentDescription="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
-                            android:elevation="0dp"
-                            android:focusable="false"
-                            android:foreground="@drawable/bg_dash_ripple_circle"
-                            android:onClick="@{() -> self.request(Request.ToggleStatus)}">
-
-                            <View
-                                android:layout_width="88dp"
-                                android:layout_height="88dp"
-                                android:layout_gravity="center"
-                                android:background="@{clashRunning ? @drawable/bg_dash_power_on : @drawable/bg_dash_power_off}" />
-
-                            <View
-                                android:layout_width="70dp"
-                                android:layout_height="70dp"
-                                android:layout_gravity="center"
-                                android:background="@drawable/bg_dash_power_center" />
-
-                            <View
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:background="@drawable/ic_dash_power" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
-                            android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/exit_probe_row"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/bg_dash_inner_row"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:minHeight="48dp"
-                        android:orientation="vertical"
-                        android:padding="12dp"
-                        android:onClick="@{() -> self.request(Request.CheckExitIp)}">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/exit_probe_title"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/exit_probe_title"
-                                android:textColor="?attr/dashTextPrimary"
-                                android:textSize="16sp"
-                                android:textStyle="bold" />
-
-                            <ImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:layout_marginStart="8dp"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/ic_baseline_update"
-                                android:tint="?attr/dashAccent" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/exit_probe_badges"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="7dp"
-                            android:orientation="horizontal"
-                            android:visibility="gone">
-
-                            <TextView
-                                android:id="@+id/exit_probe_type"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_dash_chip_unselected"
-                                android:gravity="center"
-                                android:padding="6dp"
-                                android:textColor="?attr/dashTextSecondary"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:id="@+id/exit_probe_quality"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginStart="8dp"
-                                android:background="@drawable/bg_dash_chip_unselected"
-                                android:gravity="center"
-                                android:padding="6dp"
-                                android:textColor="?attr/dashTextSecondary"
-                                android:textSize="13sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/exit_probe_detail"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:text="@string/exit_probe_notice"
-                            android:textColor="?attr/dashTextSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/running_duration"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/exit_runtime_unknown"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                <include layout="@layout/dashboard_status" />
 
                 <!-- Network speed card -->
                 <LinearLayout
@@ -366,7 +117,7 @@
                     android:padding="16dp">
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
@@ -384,6 +135,16 @@
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="8dp"
+                            android:gravity="end"
+                            android:text="@{@string/format_traffic_forwarded(forwarded)}"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout

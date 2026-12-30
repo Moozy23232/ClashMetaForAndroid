@@ -7,7 +7,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.ViewOutlineProvider
-import android.view.animation.DecelerateInterpolator
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -19,6 +18,7 @@ import com.github.kr328.clash.design.databinding.DesignShellBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
+import com.github.kr328.clash.design.view.NavSlider
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.channels.Channel
@@ -98,11 +98,13 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     }
 
     private var selectedTab = NO_SUPPRESSED_PAGE
-    private var indicatorTargetX = Float.NaN
-    private var indicatorTargetY = Float.NaN
+    private val slider = NavSlider(
+        binding.navRow, binding.navIndicator, navItems.map { it.container }
+    ) { selectTab(it) }
 
     init {
         binding.self = this
+        navItems.forEachIndexed { index, item -> slider.bind(index, item.icon, item.text) }
 
         binding.shellPages.apply {
             adapter = PageAdapter()
@@ -136,6 +138,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                         // User grabbed the pager: abandon any pending
                         // far-switch correction so we never fight a swipe.
                         ViewPager2.SCROLL_STATE_DRAGGING -> {
+                            slider.cancel()
                             switchGeneration++
                             pendingTarget = NO_SUPPRESSED_PAGE
                             suppressedPage = NO_SUPPRESSED_PAGE
@@ -169,9 +172,6 @@ class ShellDesign(context: Context) : Design<Int>(context) {
 
         binding.bottomNav.layoutParams = binding.bottomNav.layoutParams.apply {
             height = navHeight(context)
-        }
-        binding.navRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            positionNavIndicator(animate = false)
         }
         updateNavSelection(0)
         setupGlassNav()
@@ -293,7 +293,6 @@ class ShellDesign(context: Context) : Design<Int>(context) {
 
     private fun updateNavSelection(selected: Int) {
         if (selectedTab == selected) return
-        val animate = selectedTab != NO_SUPPRESSED_PAGE
         selectedTab = selected
         val accent = context.resolveThemedColor(R.attr.dashAccent)
         val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
@@ -310,46 +309,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                 if (isSelected) Typeface.BOLD else Typeface.NORMAL
             )
         }
-        positionNavIndicator(animate)
-    }
-
-    // One shared layer, behind all four items. Animate only the transform
-    // (no layout work per frame), including when a tap skips distant tabs.
-    private fun positionNavIndicator(animate: Boolean) {
-        val item = navItems.getOrNull(selectedTab)?.container ?: return
-        if (item.width == 0 || item.height == 0) return
-        val indicator = binding.navIndicator
-        val x = (binding.navRow.left + item.left).toFloat()
-        val y = (binding.navRow.top + item.top).toFloat()
-        val wasVisible = indicator.visibility == View.VISIBLE
-        val sizeChanged = indicator.layoutParams.width != item.width ||
-            indicator.layoutParams.height != item.height
-
-        // Font/typeface changes can request another layout with identical
-        // bounds. Do not cancel an in-flight selection animation for it.
-        if (wasVisible && !sizeChanged &&
-            x == indicatorTargetX && y == indicatorTargetY
-        ) return
-        indicatorTargetX = x
-        indicatorTargetY = y
-        if (sizeChanged) {
-            indicator.layoutParams = indicator.layoutParams.apply {
-                width = item.width
-                height = item.height
-            }
-        }
-        indicator.animate().cancel()
-        indicator.translationY = y
-        if (animate && wasVisible) {
-            indicator.animate()
-                .translationX(x)
-                .setDuration(210L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        } else {
-            indicator.translationX = x
-        }
-        indicator.visibility = View.VISIBLE
+        slider.selected(selected)
     }
 
     private inner class PageAdapter : RecyclerView.Adapter<PageAdapter.Holder>() {
