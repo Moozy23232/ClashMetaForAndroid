@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_form_required">必填</string>
+    <string name="profile_form_optional">选填</string>
+    <string name="profile_form_show">显示%1$s</string>
+    <string name="profile_form_hide">隐藏%1$s</string>
+    <string name="profile_form_interval">间隔（分钟）</string>
+    <string name="profile_form_minimum">至少 15</string>
+    <string name="profile_form_minutes">请输入至少 15 分钟，或关闭自动更新。</string>
+</resources>
