@@ -83,10 +83,9 @@ fun parseOfflineGroups(text: String, providerHint: String): List<OfflineGroup> {
     val result = mutableListOf<OfflineGroup>()
     for (item in groups) {
         val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
-        val members = item.lists["proxies"].orEmpty()
-            .filter { it.isNotEmpty() }
-            .map { member(it) }
-            .toMutableList()
+        val names = item.lists["proxies"].orEmpty()
+        val members = ArrayList<Proxy>(names.size)
+        for (entry in names) if (entry.isNotEmpty()) members.add(member(entry))
 
         val use = item.lists["use"].orEmpty().filter { it.isNotEmpty() }
         if (members.isEmpty() && use.isNotEmpty()) {
@@ -125,11 +124,21 @@ private fun parseSections(text: String, proxies: MutableList<RawItem>, groups: M
     }
 
     for (rawLine in logicalLines(text)) {
+        // Indented values and sequence items can't open a new top-level section.
+        // Skip rule lists without creating a trimmed copy of every rule.
+        if (section == null && (rawLine.startsWith(' ') || rawLine.startsWith('\t') ||
+            rawLine.startsWith('-'))) continue
         val line = stripComment(rawLine)
         if (line.isBlank()) continue
 
-        val indent: Int = line.takeWhile { it == ' ' || it == '\t' }
-            .fold(0) { acc, c -> acc + if (c == '\t') 2 else 1 }
+        var indent = 0
+        for (c in line) {
+            when (c) {
+                ' ' -> indent++
+                '\t' -> indent += 2
+                else -> break
+            }
+        }
         val content = line.trim()
 
         if (indent == 0 && !content.startsWith("-")) {
@@ -310,6 +319,7 @@ private fun unquote(value: String): String {
 }
 
 private fun stripComment(line: String): String {
+    if ('#' !in line) return line
     var inSingle = false
     var inDouble = false
 
@@ -328,35 +338,32 @@ private fun stripComment(line: String): String {
 }
 
 /** Join lines while flow brackets are unbalanced (multi-line flow style). */
-private fun logicalLines(text: String): List<String> {
-    val result = mutableListOf<String>()
+private fun logicalLines(text: String): Sequence<String> = sequence {
     var pending: StringBuilder? = null
     var joined = 0
 
     for (line in text.lineSequence()) {
         val current = pending
         if (current == null) {
-            if (flowBalance(line) > 0) {
+            if (('[' in line || '{' in line) && flowBalance(line) > 0) {
                 pending = StringBuilder(line)
                 joined = 0
             } else {
-                result += line
+                yield(line)
             }
         } else {
             current.append(' ').append(line.trim())
             joined++
-            if (flowBalance(current.toString()) <= 0 || joined >= 50) {
-                result += current.toString()
+            if (joined >= 50 || flowBalance(current) <= 0) {
+                yield(current.toString())
                 pending = null
             }
         }
     }
-    pending?.let { result += it.toString() }
-
-    return result
+    pending?.let { yield(it.toString()) }
 }
 
-private fun flowBalance(line: String): Int {
+private fun flowBalance(line: CharSequence): Int {
     var depth = 0
     var inSingle = false
     var inDouble = false
@@ -393,12 +400,61 @@ internal fun readProfileCounts(file: File): ProfileCounts? = try {
     null
 }
 
+/** Count entries as they arrive. Do not retain every rule or second-level property. */
+private class SectionCount(private val mapping: Boolean) {
+    private var indent = -1
+    private var flow = false
+    private var valid = true
+    private var entries = 0
+    private val keys = mutableSetOf<String>()
+    val count: Int? get() = if (valid && indent >= 0) entries else null
+
+    fun add(line: String) {
+        if (!valid) return
+        val depth = line.indexOfFirst { !it.isWhitespace() }
+        if (depth < 0 || flow) {
+            valid = false
+            return
+        }
+        if (indent < 0) {
+            indent = depth
+            flow = line[depth] == (if (mapping) '{' else '[')
+            if (flow) {
+                valid = readFlow(line.substring(depth))
+                return
+            }
+        }
+        // An alias, a scalar block, or an unrecognised shape is unknown, never zero.
+        if (depth < indent || flowBalance(line) != 0) {
+            valid = false
+        } else if (depth == indent) {
+            valid = if (mapping) uniqueKey(line.substring(depth))
+                else line.startsWith("- ", depth) || (line.length == depth + 1 && line[depth] == '-')
+            if (valid) entries++
+        }
+    }
+
+    private fun uniqueKey(content: String): Boolean {
+        val key = splitField(content)?.first ?: return false
+        return key != "<<" && keys.add(key)
+    }
+
+    private fun readFlow(value: String): Boolean {
+        if (!value.endsWith(if (mapping) "}" else "]") || flowBalance(value) != 0) return false
+        val body = value.substring(1, value.lastIndex)
+        if (body.isBlank()) return true
+        val values = splitFlow(body)
+        entries = values.size
+        return values.isNotEmpty() && (!mapping || values.all(::uniqueKey))
+    }
+}
+
 internal fun profileCounts(text: String): ProfileCounts? {
     if (text.count { it == '\n' } > 150_000) return null
     val sequences = setOf("proxy-groups", "proxies", "rules")
     val maps = setOf("proxy-providers", "rule-providers")
-    val sections = mutableMapOf<String, MutableList<String>>()
-    var current: MutableList<String>? = null
+    val sections = mutableMapOf<String, SectionCount>()
+    var current: SectionCount? = null
     for (raw in logicalLines(text)) {
         val line = stripComment(raw).trimEnd()
         if (line.isBlank() || line == "---" || line == "...") continue
@@ -408,49 +464,14 @@ internal fun profileCounts(text: String): ProfileCounts? {
             if (name == "<<") return null
             if (name !in sequences && name !in maps) continue
             if (name in sections) return null
-            if (value.isBlank()) {
-                current = mutableListOf()
-                sections[name] = current
-            } else sections[name] = mutableListOf(value)
+            val section = SectionCount(mapping = name in maps)
+            sections[name] = section
+            if (value.isBlank()) current = section else section.add(value)
         } else current?.add(line)
     }
     if (sections.isEmpty()) return null
 
-    fun count(name: String): Int? {
-        val lines = sections[name] ?: return 0
-        if (lines.isEmpty()) return null
-        val mapping = name in maps
-        val first = lines.first().trimStart()
-        if (first.startsWith(if (mapping) "{" else "[")) {
-            if (lines.size != 1 || !first.endsWith(if (mapping) "}" else "]") ||
-                flowBalance(first) != 0) return null
-            val body = first.drop(1).dropLast(1)
-            if (body.isBlank()) return 0
-            val values = splitFlow(body)
-            if (values.isEmpty()) return null
-            if (mapping) {
-                val keys = values.map { splitField(it)?.first ?: return null }
-                if ("<<" in keys || keys.distinct().size != keys.size) return null
-            }
-            return values.size
-        }
-        // An alias, a scalar block, or an unrecognised shape is unknown, never zero.
-        val indent = lines.first().length - first.length
-        val keys = mutableSetOf<String>()
-        var count = 0
-        for (line in lines) {
-            val content = line.trimStart()
-            val depth = line.length - content.length
-            if (depth < indent || flowBalance(content) != 0) return null
-            if (depth != indent) continue
-            if (mapping) {
-                val key = splitField(content)?.first ?: return null
-                if (key == "<<" || !keys.add(key)) return null
-            } else if (content != "-" && !content.startsWith("- ")) return null
-            count++
-        }
-        return count
-    }
+    fun count(name: String): Int? = if (name in sections) sections.getValue(name).count else 0
     val proxySources = count("proxy-providers")
     val ruleSources = count("rule-providers")
     val providers = if (proxySources != null && ruleSources != null) proxySources + ruleSources else null
