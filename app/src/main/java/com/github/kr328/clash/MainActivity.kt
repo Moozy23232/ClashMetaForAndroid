@@ -88,22 +88,37 @@ class MainActivity : BaseActivity<ShellDesign>() {
         var proxyForwarder: Job? = null
         var proxyOffline = false
         var offlineGroups: List<OfflineGroup> = emptyList()
+        data class OfflineCacheKey(val uuid: UUID, val updatedAt: Long, val modified: Long, val size: Long)
+        var offlineCacheKey: OfflineCacheKey? = null
+        var offlineCache: List<OfflineGroup> = emptyList()
 
         // While the core is stopped, preview the active profile's groups
         // parsed from its config.yaml (read-only, no fake delay/selection).
         suspend fun loadOffline(): List<OfflineGroup> {
-            val active = withProfile { queryActive() } ?: return emptyList()
-            if (!active.imported) return emptyList()
+            val active = withProfile { queryActive() }
+            if (active == null || !active.imported) {
+                offlineCacheKey = null
+                offlineCache = emptyList()
+                return emptyList()
+            }
 
             val file = filesDir.resolve("imported")
                 .resolve(active.uuid.toString())
                 .resolve("config.yaml")
 
             return withContext(Dispatchers.IO) {
-                loadOfflineGroups(
-                    file,
-                    getString(DesignR.string.proxy_offline_provider_nodes)
-                )
+                val key = OfflineCacheKey(active.uuid, active.updatedAt, file.lastModified(), file.length())
+                if (offlineCacheKey == key) return@withContext offlineCache
+                val parsed = loadOfflineGroups(file, getString(DesignR.string.proxy_offline_provider_nodes))
+                // Avoid caching a read that raced with a profile rewrite.
+                if (file.lastModified() == key.modified && file.length() == key.size) {
+                    offlineCacheKey = key
+                    offlineCache = parsed
+                } else {
+                    offlineCacheKey = null
+                    offlineCache = emptyList()
+                }
+                parsed
             }
         }
 
@@ -236,6 +251,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
+                            offlineCacheKey = null
+                            offlineCache = emptyList()
                             dashboard.fetch(settings)
                             refreshDashboardGroups()
                             if (shell.currentTab == ShellDesign.TAB_PROXY) {
@@ -531,7 +548,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
             queryTrafficNow() to queryTrafficTotal()
         }
 
-        setTraffic(now, total)
+        setTraffic(
+            now, total,
+            recordHistory = activityStarted && shell?.currentTab == ShellDesign.TAB_DASHBOARD
+        )
     }
 
     private suspend fun ProfilesDesign.fetch() {
