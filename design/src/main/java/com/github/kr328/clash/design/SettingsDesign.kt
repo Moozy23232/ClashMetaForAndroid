@@ -28,7 +28,7 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
     enum class Request {
         StartApp, StartNetwork, StartOverride, StartMetaFeature,
         // Moved here from the dashboard in UI v7.
-        OpenProviders, OpenLogs, OpenHelp, OpenAbout,
+        OpenRequests, OpenProviders, OpenLogs, OpenHelp, OpenAbout,
         // Fork in-app updater.
         CheckUpdate,
         StartDns, StartAccess, OpenTraffic, OpenLanguage, ChooseTheme, OpenNotifications, ToggleSpeed,

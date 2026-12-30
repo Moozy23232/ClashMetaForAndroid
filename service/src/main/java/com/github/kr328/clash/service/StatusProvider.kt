@@ -4,7 +4,9 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import com.github.kr328.clash.common.Global
 import java.util.concurrent.atomic.AtomicLong
@@ -12,6 +14,13 @@ import java.util.concurrent.atomic.AtomicLong
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         return when (method) {
+            METHOD_REQUESTS -> {
+                if (Binder.getCallingUid() != Process.myUid()) throw SecurityException()
+                if (arg !in setOf("read", "record", "stop", "clear", "leave", "more")) return null
+                val monitor = requests ?: return null
+                val result = monitor.request(arg!!, extras?.getString("session"), extras?.getLong("cursor") ?: 0L)
+                result.takeIf { monitor === requests && serviceRunning }
+            }
             METHOD_RUNTIME_STATUS -> Bundle().apply {
                 putBoolean("running", serviceRunning)
                 putBoolean("vpnReady", vpnReady)
@@ -67,6 +76,8 @@ class StatusProvider : ContentProvider() {
     }
 
     companion object {
+        const val METHOD_REQUESTS = "requests"
+        @Volatile private var requests: RequestMonitor? = null
         const val METHOD_RUNTIME_STATUS = "runtimeStatus"
         const val METHOD_CURRENT_PROFILE = "currentProfile"
 
@@ -81,8 +92,13 @@ class StatusProvider : ContentProvider() {
 
         @Volatile var serviceRunning: Boolean = false
             set(value) {
-                if (value && !field) runningSinceElapsed = SystemClock.elapsedRealtime()
+                if (value && !field) {
+                    requests = RequestMonitor.create()
+                    runningSinceElapsed = SystemClock.elapsedRealtime()
+                }
                 if (!value) {
+                    requests?.dispose()
+                    requests = null
                     runningSinceElapsed = -1L
                     vpnReady = false
                     profileReady = false

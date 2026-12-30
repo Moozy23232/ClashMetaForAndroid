@@ -1,0 +1,516 @@
+package com.github.kr328.clash.design
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.design.util.resolveThemedColor
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class ObservedConnection(
+    val id: String, val start: Long, val seen: Long, val host: String, val ip: String,
+    val port: Int, val network: String, val process: String, val uid: Int,
+    val app: String, val icon: Drawable.ConstantState?, val rule: String, val payload: String,
+    val path: List<String>, val route: Route, val up: Long, val down: Long,
+    val upRate: Long?, val downRate: Long?,
+) {
+    enum class Route { DIRECT, PROXY, UNKNOWN }
+
+    fun matches(filter: Route?, text: String): Boolean {
+        if (filter != null && route != filter) return false
+        if (text.isBlank()) return true
+        return listOf(host, ip, network, app, process, rule, payload, route.name,
+            if (uid > 0) uid.toString() else "").any { it.contains(text, true) } ||
+            path.any { it.contains(text, true) }
+    }
+}
+
+data class RequestScreen(
+    val session: String = "",
+    val active: List<ObservedConnection> = emptyList(),
+    val ended: List<ObservedConnection> = emptyList(),
+    val total: Int = 0, val remaining: Long = 0, val frozen: Boolean = false,
+    val partial: Boolean = false, val error: Int = 0,
+)
+
+class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) {
+    enum class Action { Record, Stop, Clear }
+
+    private fun dp(n: Int) = (n * context.resources.displayMetrics.density).roundToInt()
+    private val primary = context.resolveThemedColor(R.attr.dashTextPrimary)
+    private val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
+    private val card = context.resolveThemedColor(R.attr.dashCard)
+    private val accent = context.resolveThemedColor(R.attr.dashAccentInk)
+    private val soft = context.resolveThemedColor(R.attr.dashAccentSoft)
+    private val good = context.resolveThemedColor(R.attr.dashDelayGood)
+    private val largeType = context.resources.configuration.fontScale >= 1.5f
+    private val bg = context.resolveThemedColor(R.attr.dashBackground)
+    private val minute = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+    private var screen = RequestScreen()
+    private var dialog: AlertDialog? = null
+    private var filter: ObservedConnection.Route? = null
+    private var past = false
+    private var newest = true
+
+    private fun shape(fill: Int, radius: Int) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(fill)
+    }
+
+    private fun ripple(fill: Int, radius: Int) =
+        RippleDrawable(ColorStateList.valueOf((primary and 0xffffff) or 0x16000000),
+            shape(fill, radius), shape(Color.WHITE, radius))
+
+    private fun row(vertical: Boolean = false) = LinearLayout(context).apply {
+        orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private fun weight() = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+    private fun label(size: Int, ink: Int = primary, bold: Boolean = false) = TextView(context).apply {
+        textSize = size.toFloat()
+        setTextColor(ink)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        includeFontPadding = false
+    }
+
+    private fun tool(key: Int, icon: Int, desc: Int, click: () -> Unit) = ImageButton(context).apply {
+        id = key
+        contentDescription = context.getString(desc)
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        background = ripple(Color.TRANSPARENT, 24)
+        setImageResource(icon)
+        setColorFilter(primary)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(13), dp(13), dp(13), dp(13))
+        setOnClickListener { click() }
+    }
+
+    private fun pill(key: Int, title: Int, click: () -> Unit) = label(14).apply {
+        id = key
+        setText(title)
+        minHeight = dp(48)
+        gravity = Gravity.CENTER
+        setPadding(dp(13), dp(4), dp(13), dp(4))
+        isFocusable = true
+        setOnClickListener { click() }
+    }
+    private fun TextView.mark(on: Boolean) {
+        isSelected = on
+        setTextColor(if (on) accent else secondary)
+        background = ripple(if (on) soft else Color.TRANSPARENT, 24)
+    }
+
+    private val record = pill(R.id.requests_record, R.string.requests_record) {
+        if (screen.remaining > 0) requests.trySend(Action.Stop)
+        else confirm(R.string.requests_record, R.string.requests_record_prompt, Action.Record)
+    }
+    private val clear = tool(R.id.requests_clear, R.drawable.ic_baseline_clear_all, R.string.requests_clear) {
+        confirm(R.string.requests_clear, R.string.requests_clear_prompt, Action.Clear)
+    }
+    private val live = pill(R.id.requests_active, R.string.requests_all) { switchList(false) }
+    private val ended = pill(R.id.requests_ended, R.string.requests_all) { switchList(true) }
+    private val sort = tool(R.id.requests_sort, R.drawable.ic_baseline_swap_vert, R.string.requests_newest) {
+        newest = !newest
+        redraw(true)
+    }
+
+    private val chips = listOf(
+        pill(R.id.requests_all, R.string.requests_all) { select(null) },
+        pill(R.id.requests_direct, R.string.requests_direct) { select(ObservedConnection.Route.DIRECT) },
+        pill(R.id.requests_proxy, R.string.requests_proxy) { select(ObservedConnection.Route.PROXY) },
+        pill(R.id.requests_unknown, R.string.requests_unknown) { select(ObservedConnection.Route.UNKNOWN) },
+    )
+    private val search = EditText(context).apply {
+        id = R.id.requests_search
+        hint = context.getString(R.string.requests_search)
+        setHintTextColor(secondary)
+        setTextColor(primary)
+        background = null
+        textSize = 15f
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        isSaveEnabled = false
+        minHeight = dp(48)
+        setPaddingRelative(dp(16), dp(6), 0, dp(6))
+    }
+    private val adapter = Rows()
+    private val list = RecyclerView(context).apply {
+        id = R.id.requests_list
+        layoutManager = LinearLayoutManager(context)
+        adapter = this@RequestsDesign.adapter
+        itemAnimator = null
+        setHasFixedSize(true)
+        clipToPadding = false
+        setPadding(0, 0, 0, dp(12))
+    }
+    private val empty = label(15, secondary).apply {
+        gravity = Gravity.CENTER
+        maxLines = 5
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+    }
+    override val root = row(true).apply {
+        setBackgroundColor(bg)
+        isFocusableInTouchMode = true
+        gravity = Gravity.TOP
+    }
+
+    init {
+        val bar = row()
+        bar.addView(tool(R.id.requests_back, R.drawable.ic_baseline_arrow_back, R.string.close) {
+            (context as? Activity)?.finish()
+        })
+        bar.addView(label(23, primary, true).apply { setText(R.string.requests_title) }, weight())
+        bar.addView(tool(R.id.requests_help, R.drawable.ic_baseline_info, R.string.requests_help) {
+            message(context.getString(R.string.requests_help), context.getString(R.string.requests_explain))
+        })
+        bar.addView(clear)
+        root.addView(bar, MATCH_PARENT, WRAP_CONTENT)
+        val controls = row()
+        val tabs = row()
+        tabs.addView(live)
+        tabs.addView(ended)
+        val tabStrip = strip(tabs)
+        controls.addView(tabStrip, weight())
+        controls.addView(record)
+        controls.setPaddingRelative(dp(6), dp(4), dp(10), dp(4))
+        root.addView(controls, MATCH_PARENT, WRAP_CONTENT)
+        if (largeType) root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val stack = r - l < dp(465) && b - t >= dp(540)
+            val orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            if (controls.orientation != orientation) {
+                controls.orientation = orientation
+                tabStrip.layoutParams = if (stack) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else weight()
+                record.layoutParams = LinearLayout.LayoutParams(if (stack) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT)
+            }
+        }
+        val filters = row()
+        val options = row()
+        chips.forEach { options.addView(it) }
+        filters.addView(strip(options), weight())
+        filters.addView(sort)
+        filters.setPaddingRelative(dp(6), 0, dp(4), 0)
+        root.addView(filters, MATCH_PARENT, WRAP_CONTENT)
+        val pane = FrameLayout(context).apply {
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(list, MATCH_PARENT, MATCH_PARENT)
+            addView(empty, MATCH_PARENT, MATCH_PARENT)
+        }
+        root.addView(pane, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val field = row().apply {
+            background = shape(card, 28)
+            addView(search, weight())
+        }
+        val erase = tool(View.NO_ID, R.drawable.ic_baseline_close, R.string.requests_clear_query) { search.text.clear() }
+        erase.visibility = View.GONE
+        field.addView(erase)
+        search.doAfterTextChanged {
+            erase.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE
+            redraw(true)
+        }
+        root.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            setMargins(dp(14), dp(5), dp(14), dp(10))
+        })
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            view.setPadding(safe.left, safe.top, safe.right, maxOf(ime, safe.bottom))
+            val small = ime > 0
+            bar.visibility = if (small) View.GONE else View.VISIBLE
+            controls.visibility = if (small) View.GONE else View.VISIBLE
+            insets
+        }
+        root.requestFocus()
+        select(null)
+        show(RequestScreen(error = R.string.requests_waiting))
+    }
+
+    private fun strip(content: View) = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(dp(12))
+        addView(content)
+    }
+
+    private fun TextView.update(next: String) {
+        if (text != next) text = next
+    }
+
+    fun show(next: RequestScreen) {
+        if (screen.session != next.session) {
+            past = false
+            dismiss()
+        }
+        val controlsChanged = record.background == null || (screen.remaining > 0) != (next.remaining > 0) || screen.frozen != next.frozen
+        screen = next
+        val recording = next.remaining > 0
+        val disabled = next.session.isEmpty()
+        clear.isEnabled = !disabled
+        clear.alpha = if (disabled) 0.4f else 1f
+        record.isEnabled = recording || (!disabled && next.error == 0)
+        record.alpha = if (record.isEnabled) 1f else 0.5f
+        if (controlsChanged) {
+            record.setText(if (recording) R.string.requests_end else if (next.frozen) R.string.requests_new else R.string.requests_record)
+            record.background = ripple(if (recording) soft else card, 24)
+            record.setTextColor(accent)
+        }
+        live.update(context.getString(if (next.frozen) R.string.requests_snapshot else R.string.requests_active, next.total))
+        ended.update(context.getString(R.string.requests_ended, next.ended.size))
+        redraw(false)
+    }
+
+    private fun select(route: ObservedConnection.Route?) {
+        filter = route
+        chips.forEachIndexed { i, text -> text.mark(i == (route?.ordinal ?: -1) + 1) }
+        redraw(true)
+    }
+    private fun switchList(ended: Boolean) {
+        past = ended
+        redraw(true)
+    }
+
+    private fun redraw(reset: Boolean) {
+        if (live.isSelected != !past) live.mark(!past)
+        if (ended.isSelected != past || ended.background == null) ended.mark(past)
+        sort.contentDescription = context.getString(if (newest) R.string.requests_newest else R.string.requests_oldest)
+        sort.isSelected = !newest
+        sort.setColorFilter(if (newest) secondary else accent)
+        val query = search.text.toString().trim()
+        val entries = if (past) screen.ended else screen.active
+        chips[0].update(context.getString(R.string.requests_all) + " " + entries.size)
+        val matches = if (filter == null && query.isEmpty()) entries else entries.filter { it.matches(filter, query) }
+        val shown = if (newest) matches else matches.asReversed()
+        val visible = mutableListOf<Cell>()
+        val status = when {
+            screen.frozen -> context.getString(R.string.requests_frozen)
+            screen.remaining > 0 -> context.getString(R.string.requests_recording, duration(screen.remaining))
+            else -> context.getString(R.string.requests_tip)
+        }
+        val partial = if (screen.partial) " · " + context.getString(R.string.requests_partial) else ""
+        if (screen.session.isNotEmpty()) visible += Cell("status", status + partial)
+        if (screen.error == 0) {
+            var last = Long.MIN_VALUE
+            for (item in shown) {
+                val key = item.start / 60000
+                if (key != last) {
+                    val text = minute.format(Date(item.start))
+                    visible += Cell("t$key", text)
+                    last = key
+                }
+                visible += Cell(item.id, "", item, past)
+            }
+        }
+        val noRows = screen.error != 0 || shown.isEmpty()
+        empty.visibility = if (noRows) View.VISIBLE else View.GONE
+        if (noRows) empty.setText(when {
+            screen.error != 0 -> screen.error
+            query.isNotEmpty() || filter != null -> R.string.requests_no_match
+            past -> R.string.requests_none_ended
+            else -> R.string.requests_none
+        })
+        val top = reset || (!list.canScrollVertically(-1) && list.scrollState == RecyclerView.SCROLL_STATE_IDLE)
+        adapter.submitList(visible) { if (top && visible.isNotEmpty()) list.scrollToPosition(0) }
+    }
+
+    private fun confirm(title: Int, body: Int, action: Action) {
+        dismiss()
+        val current = screen.session
+        dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(title).setMessage(body)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(title) { _, _ -> if (screen.session == current) requests.trySend(action) }
+            .show()
+    }
+
+    fun dismiss() {
+        dialog?.dismiss()
+        dialog = null
+    }
+
+    private fun message(title: String, body: String) {
+        dismiss()
+        dialog = MaterialAlertDialogBuilder(context).setTitle(title).setMessage(body)
+            .setPositiveButton(R.string.close, null).show()
+    }
+
+    private fun duration(ms: Long): String {
+        val seconds = ms.coerceAtLeast(0) / 1000
+        return if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d",
+            seconds / 3600, seconds / 60 % 60, seconds % 60)
+        else String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private fun bytes(n: Long): String {
+        if (n < 1024) return "$n B"
+        val units = arrayOf("KiB", "MiB", "GiB", "TiB")
+        var value = n / 1024.0
+        var unit = 0
+        while (unit < units.lastIndex && value >= 1024) {
+            value /= 1024
+            unit++
+        }
+        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
+    }
+    private fun rate(row: ObservedConnection) = if (row.upRate == null || row.downRate == null) "—"
+        else "↑ ${bytes(row.upRate)}/s   ↓ ${bytes(row.downRate)}/s"
+
+    private fun owner(row: ObservedConnection) = row.app.ifEmpty { row.process }.ifEmpty {
+        if (row.uid > 0) "UID ${row.uid}" else context.getString(R.string.requests_incomplete)
+    }
+
+    private fun destination(r: ObservedConnection) = r.host.ifEmpty { r.ip }.ifEmpty { "—" }
+
+    private fun route(r: ObservedConnection): String {
+        val node = r.path.firstOrNull()
+        return when (r.route) {
+            ObservedConnection.Route.DIRECT -> if (node == "DIRECT" || node == null) "DIRECT" else "DIRECT · $node"
+            ObservedConnection.Route.PROXY -> node ?: context.getString(R.string.requests_proxy)
+            ObservedConnection.Route.UNKNOWN -> listOfNotNull(context.getString(R.string.requests_unknown), node).joinToString(" · ")
+        }
+    }
+
+    private fun detail(r: ObservedConnection, closed: Boolean) {
+        val values = listOf(
+            R.string.requests_outbound to route(r),
+            R.string.requests_path to r.path.asReversed().joinToString(" → "),
+            R.string.requests_rule to r.rule,
+            R.string.requests_payload to r.payload,
+            R.string.requests_app to owner(r),
+            R.string.requests_process to r.process,
+            R.string.requests_uid to r.uid.takeIf { it > 0 }?.toString(),
+            R.string.requests_domain to r.host,
+            R.string.requests_address to r.ip,
+            R.string.requests_port to r.port.takeIf { it > 0 }?.toString(),
+            R.string.requests_network to r.network,
+            R.string.requests_start to stamp.format(Date(r.start)),
+            R.string.requests_seen to stamp.format(Date(r.seen)),
+            R.string.requests_duration to duration(r.seen - r.start),
+            R.string.requests_transfer to "↑ ${bytes(r.up)}   ↓ ${bytes(r.down)}",
+            R.string.requests_rate to rate(r),
+        )
+        val text = values.joinToString("\n\n") { (key, v) ->
+            context.getString(key) + "\n" + (v?.takeIf { it.isNotBlank() } ?: "—")
+        }
+        message(destination(r), if (closed) text + "\n\n" + context.getString(R.string.requests_ended_note) else text)
+    }
+
+    private data class Cell(val key: String, val title: String, val item: ObservedConnection? = null, val closed: Boolean = false)
+
+    private class Heading(text: TextView) : RecyclerView.ViewHolder(text)
+    private inner class ConnectionHolder(private val container: LinearLayout) : RecyclerView.ViewHolder(container) {
+        val icon = ImageView(context)
+        val host = label(16, primary, true)
+        val time = label(12, secondary).apply { typeface = Typeface.MONOSPACE }
+        val chain = label(14)
+        val name = label(12, secondary)
+        val traffic = label(12, secondary).apply { maxLines = if (largeType) 5 else 2 }
+        var bound: Cell? = null
+
+        init {
+            container.layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            }
+            container.setPaddingRelative(dp(13), dp(13), dp(13), dp(13))
+            container.background = ripple(card, 22)
+            container.minimumHeight = dp(76)
+            container.isFocusable = true
+            container.addView(icon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
+            val info = row(true)
+            val header = row()
+            header.addView(host, weight())
+            if (!largeType) header.addView(time, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) })
+            info.addView(header, MATCH_PARENT, WRAP_CONTENT)
+            if (largeType) info.addView(time, MATCH_PARENT, WRAP_CONTENT)
+            for (field in listOf(chain, name, traffic)) info.addView(field,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            container.addView(info, weight())
+            container.setOnClickListener { bound?.let { cell -> cell.item?.let { detail(it, cell.closed) } } }
+        }
+
+        fun bind(cell: Cell, statsOnly: Boolean) {
+            val r = requireNotNull(cell.item)
+            bound = cell
+            if (!statsOnly) {
+                host.text = destination(r)
+                val group = r.path.lastOrNull()?.takeIf { r.path.size > 1 }
+                chain.text = listOfNotNull(route(r), group).joinToString("  ‹  ")
+                chain.setTextColor(when (r.route) {
+                    ObservedConnection.Route.DIRECT -> good
+                    ObservedConnection.Route.PROXY -> accent
+                    ObservedConnection.Route.UNKNOWN -> secondary
+                })
+                name.text = owner(r) + "  ·  " + r.network
+                icon.clearColorFilter()
+                val drawable = r.icon?.newDrawable(context.resources)
+                if (drawable == null) {
+                    icon.setImageResource(R.drawable.ic_baseline_apps)
+                    icon.setColorFilter(secondary)
+                } else icon.setImageDrawable(drawable)
+            }
+            val elapsed = duration(r.seen - r.start)
+            if (time.text != elapsed) time.text = elapsed
+            val summary = context.getString(R.string.requests_total, bytes(r.up + r.down))
+            val value = if (cell.closed) summary else rate(r) + (if (largeType) "\n" else "   ") + summary
+            if (traffic.text != value) traffic.text = value
+        }
+    }
+
+    private inner class Rows : ListAdapter<Cell, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<Cell>() {
+        override fun areItemsTheSame(a: Cell, b: Cell) = a.key == b.key
+        override fun areContentsTheSame(a: Cell, b: Cell) = a == b
+        override fun getChangePayload(a: Cell, b: Cell): Any? {
+            val old = a.item ?: return null
+            val next = b.item ?: return null
+            return if (old.copy(seen = next.seen, up = next.up, down = next.down,
+                    upRate = next.upRate, downRate = next.downRate) == next && a.closed == b.closed) "stats" else null
+        }
+    }) {
+        override fun getItemViewType(position: Int) = if (getItem(position).item == null) 0 else 1
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
+            if (type == 1) ConnectionHolder(row()) else Heading(label(13, secondary).apply {
+                maxLines = 4
+                setPadding(dp(8), dp(9), dp(8), dp(8))
+                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            })
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val cell = getItem(position)
+            if (holder is ConnectionHolder) holder.bind(cell, false)
+            else (holder.itemView as TextView).text = cell.title
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (holder is ConnectionHolder && payloads.isNotEmpty()) holder.bind(getItem(position), true)
+            else onBindViewHolder(holder, position)
+        }
+    }
+}

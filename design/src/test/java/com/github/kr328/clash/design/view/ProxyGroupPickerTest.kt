@@ -161,11 +161,11 @@ class ProxyGroupPickerTest {
 
     private fun <T : View> View.required(id: Int) = checkNotNull(findViewById<T>(id))
 
-    private fun page(offline: Boolean, grouped: Boolean, count: Int = 31): Pair<ProxyDesign, UiStore> {
+    private fun page(offline: Boolean, grouped: Boolean?, count: Int = 31): Pair<ProxyDesign, UiStore> {
         val base = activity.createConfigurationContext(Configuration(activity.resources.configuration))
         val ctx = ContextThemeWrapper(base, if (offline) R.style.AppThemeLight else R.style.AppThemeDark)
         val prefs = UiStore(ctx).apply {
-            proxyGrouped = grouped
+            if (grouped != null) proxyGrouped = grouped
             proxyLastGroup = ""
         }
         val groups = List(count) { "Group ${it + 1}" }
@@ -207,6 +207,31 @@ class ProxyGroupPickerTest {
             if (!offline) assertEquals(ProxyDesign.Request.UrlTest(30), design.requests.tryReceive().getOrNull())
             assertTrue(design.requests.tryReceive().isFailure)
         }
+    }
+
+    @Test fun freshInstallUsesVerticalGroupsAndExistingChoicesWinOnReopen() {
+        val raw = activity.getSharedPreferences("ui", Activity.MODE_PRIVATE)
+        raw.edit().remove("proxy_grouped").apply()
+        val (first, prefs) = page(false, null, 4)
+        assertTrue(prefs.proxyGrouped)
+        assertFalse(raw.contains("proxy_grouped"))
+        assertTrue(first.root.required<View>(R.id.grouped_view).isShown)
+        assertFalse(anchor.isShown)
+
+        raw.edit().putBoolean("proxy_grouped", false).apply()
+        val (_, horizontal) = page(true, null, 31)
+        assertFalse(horizontal.proxyGrouped)
+        assertTrue(anchor.isShown)
+        val popup = open()
+        assertEquals(31, popup.list().adapter!!.itemCount)
+        popup.dismiss()
+
+        horizontal.proxyGrouped = true
+        val (restored, saved) = page(true, null, 4)
+        assertTrue(raw.getBoolean("proxy_grouped", false))
+        assertTrue(saved.proxyGrouped)
+        assertTrue(restored.root.required<View>(R.id.grouped_view).isShown)
+        assertFalse(anchor.isShown)
     }
 
     @Test fun groupedSingleAndEmptyToolbarsKeepTheirOriginalActions() {

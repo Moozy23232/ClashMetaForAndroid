@@ -14,6 +14,8 @@ object Bridge {
     external fun nativeForceGc()
     external fun nativeSuspend(suspend: Boolean)
     external fun nativeQueryTunnelState(): String
+    external fun nativeQueryConnections(): String
+    external fun nativeQueryConnectionOwner(id: String): Int
     external fun nativeQueryTrafficNow(): Long
     external fun nativeQueryTrafficTotal(): Long
     external fun nativeNotifyDnsChanged(dnsList: String)

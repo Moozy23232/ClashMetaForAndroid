@@ -30,6 +30,7 @@ class ToolsRouteTest {
                 Request.StartApp to AppSettingsActivity::class.java,
                 Request.StartAccess to AccessControlActivity::class.java,
                 Request.OpenHelp to HelpActivity::class.java,
+                Request.OpenRequests to RequestsActivity::class.java,
                 Request.OpenLogs to LogsActivity::class.java,
                 Request.OpenProviders to ProvidersActivity::class.java,
             )

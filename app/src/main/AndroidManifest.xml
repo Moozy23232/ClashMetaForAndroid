@@ -140,6 +140,12 @@
             android:exported="false"
             android:label="@string/providers" />
         <activity
+            android:name=".RequestsActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+            android:label="@string/requests_title" />
+        <activity
             android:name=".LogsActivity"
             android:configChanges="uiMode"
             android:exported="false"

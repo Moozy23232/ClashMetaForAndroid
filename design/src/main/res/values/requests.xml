@@ -1,0 +1,65 @@
+<resources>
+    <item name="requests_record" type="id" />
+    <item name="requests_clear" type="id" />
+    <item name="requests_help" type="id" />
+    <item name="requests_active" type="id" />
+    <item name="requests_ended" type="id" />
+    <item name="requests_sort" type="id" />
+    <item name="requests_search" type="id" />
+    <item name="requests_list" type="id" />
+    <item name="requests_all" type="id" />
+    <item name="requests_direct" type="id" />
+    <item name="requests_proxy" type="id" />
+    <item name="requests_unknown" type="id" />
+    <item name="requests_back" type="id" />
+    <string name="requests_title">Requests</string>
+    <string name="requests_record">Record</string>
+    <string name="requests_end">Stop</string>
+    <string name="requests_new">Record again</string>
+    <string name="requests_clear">Clear history</string>
+    <string name="requests_clear_prompt">Remove this session from memory and return to live view. This stops recording and leaves all connections open.</string>
+    <string name="requests_record_prompt">Record in memory on this device for up to 10 minutes. Switch to the other app, reproduce the issue, then return here.\n\nSamples every half second include destinations, app identifiers, rules, outbound routes and traffic. No message content is read. Up to 128 active and 1,024 ended connections are shown. Short connections may be missed.\n\nStarting replaces previous records. Stopping the service clears them.</string>
+    <string name="requests_explain">Only connections tracked by this service are visible. Bypassed apps and failed dials may be missing.\n\nLive view samples once per second while visible. Choose Record before switching apps. Short connections between samples can be missed.\n\nEnded means absent from a later complete sample. Times and totals are from the last observation. App identity and rules depend on Android and the core.</string>
+    <string name="requests_help">How recording works</string>
+    <string name="requests_active">Live %1$d</string>
+    <string name="requests_snapshot">Last seen %1$d</string>
+    <string name="requests_ended">Ended %1$d</string>
+    <string name="requests_all">All</string>
+    <string name="requests_direct">Direct</string>
+    <string name="requests_proxy">Proxy</string>
+    <string name="requests_unknown">Unknown</string>
+    <string name="requests_newest">Newest first</string>
+    <string name="requests_oldest">Oldest first</string>
+    <string name="requests_search">Search apps, hosts, IPs, nodes or rules</string>
+    <string name="requests_offline">Start the service to view connections</string>
+    <string name="requests_waiting">Waiting for a profile</string>
+    <string name="requests_error">Connections unavailable</string>
+    <string name="requests_none">No active connections yet</string>
+    <string name="requests_none_ended">No ended connections observed yet</string>
+    <string name="requests_no_match">No matching connections</string>
+    <string name="requests_tip">Record before switching apps. Short connections may be missed.</string>
+    <string name="requests_recording">Recording on this device · %1$s left</string>
+    <string name="requests_frozen">Recording stopped · Clear to return to live view</string>
+    <string name="requests_partial">Some rows exceeded the limit</string>
+    <string name="requests_domain">Host</string>
+    <string name="requests_address">Destination IP</string>
+    <string name="requests_port">Port</string>
+    <string name="requests_network">Network</string>
+    <string name="requests_app">App</string>
+    <string name="requests_process">Package or process</string>
+    <string name="requests_uid">UID</string>
+    <string name="requests_rule">Matched rule</string>
+    <string name="requests_payload">Rule payload</string>
+    <string name="requests_path">Chain</string>
+    <string name="requests_outbound">Outbound</string>
+    <string name="requests_start">Started</string>
+    <string name="requests_seen">Last seen</string>
+    <string name="requests_duration">Observed duration</string>
+    <string name="requests_transfer">Transferred</string>
+    <string name="requests_rate">Sampled speed</string>
+    <string name="requests_total">Total %1$s</string>
+    <string name="requests_ended_note">No longer in the active list. Last observed totals may be lower than final usage.</string>
+    <string name="requests_row_counts">%1$d shown</string>
+    <string name="requests_clear_query">Clear search</string>
+    <string name="requests_incomplete">App unavailable</string>
+</resources>

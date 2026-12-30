@@ -61,6 +61,14 @@
                     android:layout_marginEnd="@dimen/section_inset">
 
                     <include
+                        android:id="@+id/tool_requests"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenRequests}"
+                        app:title="@{@string/requests_title}"
+                        app:icon="@{@drawable/ic_tool_requests}" />
+
+                    <include
                         android:id="@+id/tool_open_providers"
                         layout="@layout/item_tools_row"
                         app:self="@{self}"

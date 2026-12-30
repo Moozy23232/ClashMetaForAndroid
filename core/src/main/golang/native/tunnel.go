@@ -4,6 +4,7 @@ package main
 import "C"
 
 import (
+	"syscall"
 	"unsafe"
 
 	"cfa/native/app"
@@ -35,6 +36,32 @@ func queryTotal(upload, download *C.uint64_t) {
 
 	*upload = C.uint64_t(up)
 	*download = C.uint64_t(down)
+}
+
+//export queryConnections
+func queryConnections() *C.char {
+	return marshalJson(tunnel.QueryConnections())
+}
+
+//export queryConnectionOwner
+func queryConnectionOwner(id C.c_string) C.int {
+	if app.PlatformVersion() < 29 || !rTunLock.TryLock() {
+		return -1
+	}
+	t := rTun
+	rTunLock.Unlock()
+	if t == nil {
+		return -1
+	}
+	return C.int(tunnel.ConnectionOwner(C.GoString(id), func(network, src, dst string) int {
+		switch network {
+		case "tcp":
+			return t.querySocketUid(syscall.IPPROTO_TCP, src, dst)
+		case "udp":
+			return t.querySocketUid(syscall.IPPROTO_UDP, src, dst)
+		}
+		return -1
+	}))
 }
 
 //export queryGroupNames
