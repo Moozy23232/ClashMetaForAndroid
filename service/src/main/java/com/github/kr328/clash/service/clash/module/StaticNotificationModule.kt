@@ -19,6 +19,10 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
     private val builder = NotificationCompat.Builder(service, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_logo_service)
         .setOngoing(true)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setLocalOnly(true)
+        .setSilent(true)
         .setColor(service.getColorCompat(R.color.color_clash))
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
@@ -60,7 +64,9 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
                 NotificationChannelCompat.Builder(
                     CHANNEL_ID,
                     NotificationManagerCompat.IMPORTANCE_LOW
-                ).setName(service.getText(R.string.clash_service_status_channel)).build()
+                ).setName(service.getText(R.string.clash_service_status_channel))
+                    .setShowBadge(false)
+                    .build()
             )
         }
 
@@ -69,6 +75,10 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
                 NotificationCompat.Builder(service, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_logo_service)
                     .setOngoing(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                    .setLocalOnly(true)
+                    .setSilent(true)
                     .setColor(service.getColorCompat(R.color.color_clash))
                     .setOnlyAlertOnce(true)
                     .setShowWhen(false)

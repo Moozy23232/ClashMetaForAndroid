@@ -31,7 +31,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         PatchModeDirect,
         OpenProfiles,
         OpenProxy,
-        RefreshProfile
+        RefreshProfile,
+        CheckExitIp
     }
 
     private val binding = DesignMainBinding
@@ -357,6 +358,37 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     .start()
             }
         }
+    }
+
+    fun setExitProbe(
+        title: String? = null, detail: String? = null, checking: Boolean = false,
+        type: String? = null, quality: String? = null, score: Int? = null
+    ) {
+        binding.exitProbeTitle.text = title ?: context.getString(R.string.exit_probe_title)
+        binding.exitProbeDetail.text = detail ?: context.getString(R.string.exit_probe_notice)
+        binding.exitProbeRow.isEnabled = !checking
+        binding.exitProbeBadges.visibility = if (type == null) View.GONE else View.VISIBLE
+        binding.exitProbeType.text = type
+        binding.exitProbeQuality.text = quality
+        val tone = when {
+            score == null -> R.attr.dashTextSecondary
+            score >= 80 -> R.attr.dashDelayGood
+            score >= 50 -> R.attr.dashDelayWarn
+            else -> R.attr.dashDelayBad
+        }
+        val color = context.resolveThemedColor(tone)
+        binding.exitProbeQuality.setTextColor(color)
+        binding.exitProbeQuality.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor((color and 0x00FFFFFF) or 0x20000000)
+            cornerRadius = 16f * context.resources.displayMetrics.density
+        }
+    }
+
+    fun setRunningDuration(startedAt: Long?) {
+        val seconds = startedAt?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0) / 1000 }
+        binding.runningDuration.text = if (seconds == null) context.getString(R.string.exit_runtime_unknown)
+            else context.getString(R.string.exit_runtime, String.format(Locale.ROOT, "%02d:%02d:%02d",
+                seconds / 3600, seconds % 3600 / 60, seconds % 60))
     }
 
     fun request(request: Request) {

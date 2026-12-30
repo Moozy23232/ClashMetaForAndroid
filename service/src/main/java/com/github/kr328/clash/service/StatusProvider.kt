@@ -5,11 +5,17 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import com.github.kr328.clash.common.Global
 
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         return when (method) {
+            METHOD_RUNTIME_STATUS -> Bundle().apply {
+                putBoolean("running", serviceRunning)
+                putBoolean("vpnReady", vpnReady)
+                putLong("runningSinceElapsed", runningSinceElapsed)
+            }
             METHOD_CURRENT_PROFILE -> {
                 return if (serviceRunning)
                     Bundle().apply {
@@ -58,12 +64,21 @@ class StatusProvider : ContentProvider() {
     }
 
     companion object {
+        const val METHOD_RUNTIME_STATUS = "runtimeStatus"
         const val METHOD_CURRENT_PROFILE = "currentProfile"
 
         private const val CLASH_SERVICE_RUNNING_FILE = "service_running.lock"
 
-        var serviceRunning: Boolean = false
+        @Volatile private var runningSinceElapsed: Long = -1L
+        @Volatile internal var vpnReady: Boolean = false
+
+        @Volatile var serviceRunning: Boolean = false
             set(value) {
+                if (value && !field) runningSinceElapsed = SystemClock.elapsedRealtime()
+                if (!value) {
+                    runningSinceElapsed = -1L
+                    vpnReady = false
+                }
                 field = value
 
                 shouldStartClashOnBoot = value

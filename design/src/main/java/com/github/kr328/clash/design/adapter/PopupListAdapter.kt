@@ -1,7 +1,7 @@
 package com.github.kr328.clash.design.adapter
 
 import android.content.Context
-import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -15,8 +15,8 @@ class PopupListAdapter(
     private val texts: List<CharSequence>,
     private val selected: Int,
 ) : BaseAdapter() {
-    private val colorPrimary = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
-    private val colorOnPrimary = context.resolveThemedColor(com.google.android.material.R.attr.colorOnPrimary)
+    private val colorPrimary = context.resolveThemedColor(R.attr.dashAccentSoft)
+    private val colorOnPrimary = context.resolveThemedColor(R.attr.dashTextPrimary)
     private val colorControlNormal = context.resolveThemedColor(com.google.android.material.R.attr.colorControlNormal)
 
     override fun getCount(): Int {
@@ -35,24 +35,16 @@ class PopupListAdapter(
         val view = convertView ?: context.layoutInflater
             .inflate(android.R.layout.simple_list_item_1, parent, false)
 
-        val text: TextView = view.findViewById(android.R.id.text1)
+        val text = checkNotNull(view.findViewById<TextView>(android.R.id.text1))
 
         text.text = texts[position]
 
-        if (position == selected) {
-            text.setBackgroundColor(
-                Color.argb(
-                    200,
-                    Color.red(colorPrimary),
-                    Color.green(colorPrimary),
-                    Color.blue(colorPrimary)
-                )
-            )
-            text.setTextColor(colorOnPrimary)
-        } else {
-            text.setBackgroundColor(Color.TRANSPARENT)
-            text.setTextColor(colorControlNormal)
-        }
+        text.background = if (position == selected) GradientDrawable().apply {
+            setColor(colorPrimary)
+            cornerRadius = 16f * context.resources.displayMetrics.density
+        } else null
+        text.setTextColor(if (position == selected) colorOnPrimary else colorControlNormal)
+        text.isSelected = position == selected
 
         return view
     }

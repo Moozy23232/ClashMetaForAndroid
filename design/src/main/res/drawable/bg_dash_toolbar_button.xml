@@ -1,0 +1,9 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/dash_press_overlay">
+    <item>
+        <shape>
+            <solid android:color="?attr/dashCardInner" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+</ripple>

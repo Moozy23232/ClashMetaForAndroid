@@ -1,0 +1,110 @@
+package com.github.kr328.clash.util
+
+import android.net.Network
+import android.os.Build
+import androidx.annotation.RequiresApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import java.net.InetAddress
+import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Manual, single-request egress lookup. The endpoint observes the IP that
+ * actually reached it, not a nominated selector or the physical device.
+ * No credentials, profile identifiers, node names or scheduled queries.
+ * Field reference: https://ipquery.io/developers/fields
+ */
+internal object ExitIpProbe {
+    enum class Type { RESIDENTIAL, HOSTING, MOBILE, UNKNOWN }
+    data class Result(val ip: String, val country: String?, val organization: String?, val type: Type, val score: Int?)
+
+    // A service transition, a proxy-only service, or another app's VPN must
+    // never turn a request for our running VPN into a direct-network lookup.
+    fun routeAllowed(
+        running: Boolean, serviceRunning: Boolean, vpnReady: Boolean,
+        vpnTransport: Boolean, ownerMatches: Boolean,
+    ): Boolean {
+        if (running != serviceRunning) return false
+        return if (running) vpnReady && vpnTransport && ownerMatches else !vpnReady
+    }
+
+    fun classify(mobile: Boolean?, datacenter: Boolean?): Type = when {
+        datacenter == true -> Type.HOSTING
+        mobile == true -> Type.MOBILE
+        mobile == false && datacenter == false -> Type.RESIDENTIAL
+        else -> Type.UNKNOWN
+    }
+
+    // Local estimate, not a speed test or an assurance that an address is safe.
+    // Hosting and the individual flags reduce confidence; never treat absent
+    // booleans as false. The provider's policy risk score is an additional cap.
+    fun score(type: Type, vpn: Boolean?, proxy: Boolean?, tor: Boolean?, providerRisk: Int? = null): Int? {
+        if (type == Type.UNKNOWN || vpn == null || proxy == null || tor == null) return null
+        val base = (100 - (if (type == Type.HOSTING) 25 else 0) -
+            (if (vpn) 15 else 0) - (if (proxy) 20 else 0) - (if (tor) 70 else 0)).coerceIn(0, 100)
+        return if (providerRisk != null && providerRisk in 0..100) minOf(base, 100 - providerRisk) else base
+    }
+
+    private fun JSONObject?.flag(name: String): Boolean? = this?.opt(name) as? Boolean
+    private fun JSONObject?.field(name: String): String? = (this?.opt(name) as? String)
+        ?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+
+    fun parse(json: JSONObject): Result {
+        val ip = requireNotNull(json.field("ip"))
+        // Permit numeric literals only: validation never makes another network request.
+        require(ip.length <= 45 && ip.matches(Regex("[0-9A-Fa-f:.]+")) &&
+            (ip.contains('.') || ip.contains(':')))
+        if (!ip.contains(':')) {
+            val parts = ip.split('.')
+            require(parts.size == 4 && parts.all { part ->
+                part.isNotEmpty() && part.all(Char::isDigit) && (part.toIntOrNull() ?: -1) in 0..255
+            })
+        } else {
+            // Colon-containing numeric IPv6 literals are parsed without DNS.
+            InetAddress.getByName(ip)
+        }
+        val country = json.optJSONObject("location").field("country_code")
+            ?.uppercase(Locale.ROOT)?.takeIf { it.matches(Regex("[A-Z]{2}")) }
+        val isp = json.optJSONObject("isp")
+        val risk = json.optJSONObject("risk")
+        val type = classify(risk.flag("is_mobile"), risk.flag("is_datacenter"))
+        val providerRisk = (risk?.opt("risk_score") as? Number)?.toInt()?.takeIf { it in 0..100 }
+        return Result(ip, country, isp.field("org") ?: isp.field("isp") ?: isp.field("asn"),
+            type, score(type, risk.flag("is_vpn"), risk.flag("is_proxy"), risk.flag("is_tor"), providerRisk))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.M)
+    suspend fun query(network: Network): Result = withContext(Dispatchers.IO) {
+        ensureActive()
+        val connection = network.openConnection(URL("https://api.ipquery.io/?format=json")) as HttpsURLConnection
+        try {
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.setRequestProperty("Accept", "application/json")
+            ensureActive()
+            check(connection.responseCode == 200)
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(1024)
+                while (true) {
+                    ensureActive()
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    check(output.length + count <= 65536)
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
+            }
+            ensureActive()
+            parse(JSONObject(body))
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
