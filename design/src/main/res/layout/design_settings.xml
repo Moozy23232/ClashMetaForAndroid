@@ -12,6 +12,9 @@
         <variable
             name="hasProviders"
             type="boolean" />
+        <variable
+            name="buildInfo"
+            type="String" />
 
         <import type="android.view.View" />
         <import type="com.github.kr328.clash.design.SettingsDesign.Request" />
@@ -414,6 +417,69 @@
                         android:textColor="?attr/dashTextPrimary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dash_chevron_right"
+                        android:tint="?attr/dashTextSecondary" />
+                </LinearLayout>
+
+                <!-- Fork in-app updater -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="16dp"
+                    android:background="@drawable/bg_dash_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/bg_dash_ripple_card"
+                    android:gravity="center_vertical"
+                    android:onClick="@{() -> self.request(Request.CheckUpdate)}"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:stateListAnimator="@animator/dash_press_scale">
+
+                    <FrameLayout
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_dash_icon_chip">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_baseline_cloud_download"
+                            android:tint="?attr/dashAccent" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/check_update"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@{buildInfo}"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
 
                     <ImageView
                         android:layout_width="20dp"

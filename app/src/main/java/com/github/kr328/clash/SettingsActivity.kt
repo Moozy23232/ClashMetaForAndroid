@@ -5,12 +5,16 @@ import com.github.kr328.clash.core.bridge.Bridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.github.kr328.clash.design.SettingsDesign
+import com.github.kr328.clash.util.AppUpdater
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 
 class SettingsActivity : BaseActivity<SettingsDesign>() {
     override suspend fun main() {
-        val design = SettingsDesign(this)
+        val design = SettingsDesign(this).apply {
+            setBuildInfo(AppUpdater.buildInfoText(this@SettingsActivity))
+        }
 
         setContentDesign(design)
 
@@ -42,6 +46,8 @@ class SettingsActivity : BaseActivity<SettingsDesign>() {
                             startActivity(HelpActivity::class.intent)
                         SettingsDesign.Request.OpenAbout ->
                             design.showAbout(queryAppVersionName())
+                        SettingsDesign.Request.CheckUpdate ->
+                            launch { AppUpdater.manualCheck(this@SettingsActivity) }
                     }
                 }
             }

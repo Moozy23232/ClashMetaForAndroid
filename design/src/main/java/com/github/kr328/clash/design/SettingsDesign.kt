@@ -18,6 +18,8 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
         StartApp, StartNetwork, StartOverride, StartMetaFeature,
         // Moved here from the dashboard in UI v7.
         OpenProviders, OpenLogs, OpenHelp, OpenAbout,
+        // Fork in-app updater.
+        CheckUpdate,
     }
 
     private val binding = DesignSettingsBinding
@@ -37,6 +39,11 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
     /** Embedded as a shell tab page: fixed title, no back arrow. */
     fun setTabTitle() {
         binding.activityBarLayout.applyTabTitle(context, R.string.settings)
+    }
+
+    /** Subtitle of the check-update row: current build date + commit. */
+    fun setBuildInfo(text: String) {
+        binding.buildInfo = text
     }
 
     /** Providers row visibility, mirroring the old dashboard entry. */

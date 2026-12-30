@@ -26,6 +26,7 @@ import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.view.HorizontalScrollableHost
 import com.github.kr328.clash.service.model.Profile
+import com.github.kr328.clash.util.AppUpdater
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.startClashService
@@ -57,7 +58,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
     override suspend fun main() {
         val dashboard = MainDesign(this)
         val profiles = ProfilesDesign(this).apply { setTabTitle() }
-        val settings = SettingsDesign(this).apply { setTabTitle() }
+        val settings = SettingsDesign(this).apply {
+            setTabTitle()
+            setBuildInfo(AppUpdater.buildInfoText(this@MainActivity))
+        }
         val shell = ShellDesign(this).also { this.shell = it }
 
         shell.setPageView(ShellDesign.TAB_DASHBOARD, dashboard.root)
@@ -205,6 +209,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
         refreshDashboardGroups()
         ensureProxyPage(reload = false)
         profiles.fetch()
+
+        // Fork in-app updater: silent check on start, throttled to 6h.
+        launch { AppUpdater.autoCheck(this@MainActivity) }
 
         val dashboardTicker = ticker(TimeUnit.SECONDS.toMillis(1))
         val profilesTicker = ticker(TimeUnit.MINUTES.toMillis(1))
@@ -459,6 +466,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             startActivity(HelpActivity::class.intent)
                         SettingsDesign.Request.OpenAbout ->
                             settings.showAbout(queryAppVersionName())
+                        SettingsDesign.Request.CheckUpdate ->
+                            launch { AppUpdater.manualCheck(this@MainActivity) }
                     }
                 }
                 // Traffic ticker only while the dashboard tab is visible.

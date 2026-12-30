@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Downloaded update APK (in-app updater), shared with the
+         system installer through FileProvider. -->
+    <external-files-path
+        name="updates"
+        path="updates/" />
+    <cache-path
+        name="updates_cache"
+        path="updates/" />
+</paths>
