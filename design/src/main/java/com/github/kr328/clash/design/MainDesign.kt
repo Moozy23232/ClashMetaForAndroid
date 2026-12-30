@@ -3,7 +3,6 @@ package com.github.kr328.clash.design
 import android.content.Context
 import android.os.SystemClock
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.decodeTraffic
 import com.github.kr328.clash.design.databinding.DesignMainBinding
@@ -94,7 +93,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setActiveProfile(profile: Profile?) {
         withContext(Dispatchers.Main) {
             binding.profileName = profile?.name
-            status.setProfile(profile?.name)
             binding.canRefreshProfile =
                 profile != null && profile.imported &&
                     profile.type != Profile.Type.File
@@ -191,7 +189,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     private var lastRunning: Boolean? = null
-    private var lastMode: TunnelState.Mode? = null
 
     suspend fun setClashRunning(running: Boolean) {
         withContext(Dispatchers.Main) {
@@ -281,29 +278,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             binding.segmentRule.isSelected = mode == TunnelState.Mode.Rule
             binding.segmentGlobal.isSelected = mode == TunnelState.Mode.Global
             binding.segmentDirect.isSelected = mode == TunnelState.Mode.Direct
-
-            if (lastMode != null && lastMode != mode) {
-                val selected = when (mode) {
-                    TunnelState.Mode.Rule -> binding.segmentRule
-                    TunnelState.Mode.Global -> binding.segmentGlobal
-                    TunnelState.Mode.Direct -> binding.segmentDirect
-                    else -> null
-                }
-                selected?.let { view ->
-                    view.animate().cancel()
-                    view.alpha = 0.55f
-                    view.scaleX = 0.96f
-                    view.scaleY = 0.96f
-                    view.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(260)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                }
-            }
-            lastMode = mode
         }
     }
 
@@ -336,7 +310,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     fun setExitProbe(
         title: String, checking: Boolean = false, type: String? = null,
         quality: String? = null, organization: String? = null, score: Int? = null,
-    ) = status.setExit(title, checking, type, quality, organization, score)
+        country: String? = null,
+    ) = status.setExit(title, checking, type, quality, organization, score, country)
 
     fun setRunningDuration(startedAt: Long?) = status.setDuration(startedAt)
 

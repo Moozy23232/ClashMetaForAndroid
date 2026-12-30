@@ -15,4 +15,29 @@
         <item name="android:background">@drawable/bg_dash_toolbar_button</item>
         <item name="android:tint">?attr/dashTextPrimary</item>
     </style>
+    <style name="StatusText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">?attr/dashTextPrimary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="StatusText.Label">
+        <item name="android:textColor">?attr/dashTextSecondary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:layout_marginBottom">2dp</item>
+    </style>
+    <style name="StatusText.Chip">
+        <item name="android:textSize">11sp</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+        <item name="android:minWidth">42dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_dash_chip_unselected</item>
+    </style>
 </resources>

@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.util.resolveThemedColor
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -30,8 +31,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "w720dp-h960dp-mdpi")
 class DashboardBoardTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+
+    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
     private lateinit var screen: View
+    private lateinit var status: DashboardStatus
     private lateinit var widgets: DashboardWidgets
     private lateinit var list: RecyclerView
     private var saved = ""
@@ -49,6 +54,8 @@ class DashboardBoardTest {
     }
 
     private fun setup(w: Int = 360, scale: Float = 1f, rtl: Boolean = false, dark: Boolean = true) {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         width = w
         val info = activity.applicationInfo
         info.flags = info.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
@@ -59,11 +66,10 @@ class DashboardBoardTest {
         val ctx = ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
         screen = LayoutInflater.from(ctx).inflate(R.layout.design_main, null)
         screen.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        val status = DashboardStatus(child(R.id.status_card), { power++ }, {}, {})
+        status = DashboardStatus(child(R.id.status_card), { power++ }, {}, {})
         status.setRunning(true)
-        status.setProfile("Example")
         status.setDuration(0L)
-        status.setExit("🇨🇦 2001:db8::1", false, "Mobile", "Good", "Example Network", 90)
+        status.setExit("2001:db8::1", false, "Mobile", "Good", "Example Network", 90, "CA")
         widgets = DashboardWidgets(screen, status, saved, { saved = it }, {}, {})
         list = child(R.id.dashboard_list) as RecyclerView
         activity.setContentView(FrameLayout(activity).apply { addView(screen, this@DashboardBoardTest.width, 850) })
@@ -156,6 +162,8 @@ class DashboardBoardTest {
         }
         send(MotionEvent.ACTION_DOWN, start)
         idle(650)
+        assertTrue((first as SwayRow).held)
+        assertEquals(0f, first.getChildAt(0).rotation)
         repeat(10) {
             send(MotionEvent.ACTION_MOVE, start + (end - start) * (it + 1) / 10)
             idle(20)
@@ -186,6 +194,153 @@ class DashboardBoardTest {
         assertEquals(View.GONE, child(R.id.exit_controls).visibility)
         tap(R.id.power_button)
         assertEquals(1, power)
+    }
+
+    @Test fun editingMovesOnlyVisibleSavedCardsAndStopsImmediately() {
+        setup()
+        val dashboard = list as DashboardList
+        fun box(index: Int) = (list.getChildAt(index) as SwayRow).getChildAt(0)
+        fun atRest() {
+            for (i in 0 until list.childCount) {
+                assertEquals(0f, box(i).rotation)
+                assertEquals(0f, box(i).translationX)
+                assertEquals(0f, box(i).translationY)
+            }
+        }
+        fun moving() {
+            val samples = mutableListOf<Float>()
+            idle(32)
+            repeat(18) {
+                idle(16)
+                samples.add(box(0).rotation)
+                assertTrue(kotlin.math.abs(box(0).rotation) <= 0.431f)
+                assertTrue(kotlin.math.abs(box(1).translationX) <= 0.101f)
+                assertTrue(kotlin.math.abs(box(1).translationY) <= 0.101f)
+                assertNotEquals(box(0).rotation, box(1).rotation)
+                assertSame(box(1), action(R.string.widget_remove, DashboardWidget.Speed).parent)
+            }
+            assertTrue(samples.toString(), samples.min() < -0.25f && samples.max() > 0.25f)
+        }
+        atRest()
+        tap(R.id.widget_edit)
+        moving()
+        dashboard.pageSelected = false
+        atRest()
+        idle(96)
+        atRest()
+        dashboard.pageSelected = true
+        moving()
+        list.scrollBy(0, 260)
+        idle(32)
+        for (i in 0 until list.childCount) {
+            if (list.getChildAdapterPosition(list.getChildAt(i)) >= DashboardLayout.defaults.size)
+                assertEquals(0f, box(i).rotation)
+        }
+        tap(R.id.widget_edit)
+        atRest()
+        list.scrollToPosition(0)
+        place()
+        tap(R.id.widget_edit)
+        moving()
+        tap(R.id.widget_cancel)
+        atRest()
+        val resolver = activity.contentResolver
+        val key = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        val previous = android.provider.Settings.Global.getString(resolver, key)
+        try {
+            android.provider.Settings.Global.putFloat(resolver, key, 0f)
+            tap(R.id.widget_edit)
+            idle(96)
+            atRest()
+            android.provider.Settings.Global.putFloat(resolver, key, 1f)
+            resolver.notifyChange(android.provider.Settings.Global.getUriFor(key), null)
+            moving()
+            android.provider.Settings.Global.putFloat(resolver, key, 0f)
+            resolver.notifyChange(android.provider.Settings.Global.getUriFor(key), null)
+            idle(32)
+            atRest()
+        } finally {
+            android.provider.Settings.Global.putString(resolver, key, previous)
+        }
+        tap(R.id.widget_cancel)
+        tap(R.id.widget_edit)
+        idle(64)
+        activity.setContentView(View(activity))
+        atRest()
+    }
+
+    @Test fun powerAndProbeFramesNeverMoveTheNextCard() {
+        for ((w, scale) in listOf(320 to 2f, 360 to 1f, 390 to 1f, 412 to 1.3f, 720 to 1f)) {
+            for (dark in listOf(true, false)) for (rtl in listOf(false, true)) {
+                setup(w, scale, rtl, dark)
+                val card = child(R.id.status_card)
+                val button = child(R.id.power_button)
+                val ctx = card.context
+                val bottom = card.bottom
+                val next = list.getChildAt(1).top
+                fun verify(step: String) {
+                    place()
+                    val hint = "$w $scale $dark $rtl $step"
+                    assertEquals(hint, bottom, card.bottom)
+                    assertEquals(hint, next, list.getChildAt(1).top)
+                    assertTrue(hint, button.left >= 0 && button.right <= card.width)
+                    val occupied = android.graphics.Rect()
+                    val target = android.graphics.Rect()
+                    button.getDrawingRect(occupied)
+                    (card as ViewGroup).offsetDescendantRectToMyCoords(button, occupied)
+                    for (id in intArrayOf(R.id.status_heading, R.id.exit_controls, R.id.status_metrics)) {
+                        val row = child(id)
+                        row.getDrawingRect(target)
+                        card.offsetDescendantRectToMyCoords(row, target)
+                        assertFalse(hint, android.graphics.Rect.intersects(occupied, target))
+                    }
+                    val frame = Bitmap.createBitmap(w, 850, Bitmap.Config.ARGB_8888)
+                    screen.draw(Canvas(frame))
+                    assertNotEquals(0, frame.getPixel(w / 2, 130))
+                    if (step == "running" || step == "idle" || step == "stopped") {
+                        val disc = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+                        button.draw(Canvas(disc))
+                        val sample = disc.getPixel(button.width * 7 / 10, button.height / 2)
+                        val expected = if (step == "running") R.attr.dashCard else R.attr.dashAccent
+                        assertEquals(hint, ctx.resolveThemedColor(expected), sample)
+                        disc.recycle()
+                    }
+                    frame.recycle()
+                }
+                status.setRunning(false)
+                status.setDuration(null)
+                status.setExit(ctx.getString(R.string.exit_probe_system), false, null, null, null, null)
+                repeat(31) { idle(16) }
+                verify("idle")
+                status.setExit("203.0.113.15", false, ctx.getString(R.string.exit_probe_hosting),
+                    ctx.getString(R.string.exit_probe_quality_normal), "Example Network", 62, "JP")
+                verify("system")
+                button.performClick()
+                verify("starting")
+                status.setRunning(true)
+                status.setExit(ctx.getString(R.string.exit_probe_checking), true, null, null, null, null)
+                for (i in 0 until 5) {
+                    repeat(7) { idle(16) }
+                    verify("checking$i")
+                }
+                status.setDuration(SystemClock.elapsedRealtime() - 360010002L)
+                status.setExit("2001:db8:aaaa:bbbb:cccc:dddd:eeee:1234", false,
+                    ctx.getString(R.string.exit_probe_unknown), ctx.getString(R.string.exit_probe_quality_unknown),
+                    "Long organization ".repeat(12), null)
+                verify("unknown")
+                status.setDuration(SystemClock.elapsedRealtime() - 3661000L)
+                status.setExit("192.0.2.42", false, ctx.getString(R.string.exit_probe_mobile),
+                    ctx.getString(R.string.exit_probe_quality_good), "Example Network", 85, "CA")
+                verify("running")
+                status.setExit(ctx.getString(R.string.exit_probe_failed), false, null, null, null, null)
+                verify("failed")
+                button.performClick()
+                verify("stopping")
+                status.setRunning(false)
+                repeat(31) { idle(16) }
+                verify("stopped")
+            }
+        }
     }
 
     @Test fun layoutsKeepStatusAndControlsReachable() {

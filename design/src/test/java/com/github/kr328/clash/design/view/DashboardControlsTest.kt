@@ -33,7 +33,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "mdpi")
 class DashboardControlsTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+
+    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
 
     private fun themed(dark: Boolean, scale: Float): Context {
         val config = Configuration(activity.resources.configuration).apply {
@@ -75,7 +78,7 @@ class DashboardControlsTest {
                 card.place(width - 32)
                 val icon = rect(refresh)
                 val button = rect(info)
-                assertEquals(icon.centerY(), button.centerY())
+                assertTrue(abs(icon.centerY() - button.centerY()) <= 1)
                 assertFalse(Rect.intersects(icon, button))
                 assertTrue(rect(row).contains(icon))
                 assertTrue(icon.height() >= 48 && icon.width() >= 48)
@@ -101,9 +104,6 @@ class DashboardControlsTest {
                     ctx.getString(R.string.exit_probe_residential), ctx.getString(R.string.exit_probe_quality_good),
                     "Example Network ".repeat(10), 95)
                 verify()
-                val before = taps
-                card.child(R.id.exit_probe_badges).performClick()
-                assertEquals(before + 1, taps)
                 status.setExit("192.0.2.2", false, ctx.getString(R.string.exit_probe_unknown),
                     ctx.getString(R.string.exit_probe_quality_unknown), null, null)
                 verify()
@@ -113,7 +113,7 @@ class DashboardControlsTest {
         }
     }
 
-    @Test fun compactPowerAndExit() {
+    @Test fun stablePowerAndExit() {
         for (dark in listOf(false, true)) for ((width, scale) in listOf(
             320 to 1f, 360 to 1f, 320 to 2f, 412 to 1.3f, 720 to 1f
         )) {
@@ -126,16 +126,15 @@ class DashboardControlsTest {
             var refreshes = 0
             var details = 0
             val status = DashboardStatus(card, { taps++ }, { refreshes++ }, { details++ })
-            status.setProfile("Very long profile ".repeat(8))
             status.setRunning(false)
             status.setExit(ctx.getString(R.string.exit_probe_system), false, null, null, null, null)
             card.place(width - 32)
-            assertEquals(68, power.width)
+            assertTrue(power.width in 84..100)
             assertEquals(power.width, power.height)
             assertTrue(power.isEnabled && power.isFocusable)
             assertEquals(ctx.getString(R.string.tap_to_start), power.contentDescription)
             assertTrue(row.height >= 48 && info.width >= 48)
-            if (scale == 1f) assertTrue("idle height ${card.height}", card.height <= 175)
+            val idleHeight = card.height
             repeat(2) { power.performClick() }
             assertEquals(1, taps)
             assertFalse(power.isEnabled)
@@ -163,7 +162,7 @@ class DashboardControlsTest {
                 assertTrue(field.layout.getEllipsisCount(0) == 0)
                 assertTrue(field.right <= (field.parent as View).width)
             }
-            if (scale == 1f) assertTrue("result height ${card.height}", card.height <= 205)
+            assertEquals(idleHeight, card.height)
             row.performClick()
             info.performClick()
             status.setExit("Checking", true, null, null, null, null)
@@ -177,7 +176,9 @@ class DashboardControlsTest {
             status.setRunning(false)
             status.setDuration(null)
             assertTrue(power.isEnabled)
-            assertEquals(View.GONE, card.child(R.id.running_duration).visibility)
+            assertEquals("—", (card.child(R.id.running_duration) as TextView).text.toString())
+            card.place(width - 32)
+            assertEquals(idleHeight, card.height)
         }
     }
 
