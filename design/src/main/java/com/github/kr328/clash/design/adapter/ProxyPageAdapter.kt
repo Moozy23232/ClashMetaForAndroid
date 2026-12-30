@@ -23,7 +23,7 @@ class ProxyPageAdapter(
     /** Extra top clearance, e.g. for the offline-preview notice line. */
     private val extraTopPx: Int = 0,
     private val stateChanged: (Int) -> Unit,
-) : RecyclerView.Adapter<ProxyPageFactory.Holder>() {
+) : SlidingPageAdapter<ProxyPageFactory.Holder>() {
     private val factory = ProxyPageFactory(config)
     private var parent: RecyclerView? = null
 
@@ -100,7 +100,7 @@ class ProxyPageAdapter(
         return holder
     }
 
-    override fun onBindViewHolder(holder: ProxyPageFactory.Holder, position: Int) {
+    override fun bindPage(holder: ProxyPageFactory.Holder, position: Int) {
         val list = holder.recyclerView
         if (list.position == position && list.adapter === adapters[position]) return
         saveScroll(list)

@@ -23,11 +23,17 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <androidx.viewpager2.widget.ViewPager2
-                android:id="@+id/shell_pages"
+            <com.github.kr328.clash.design.view.PageSlideHost
+                android:id="@+id/shell_slide"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal" />
+                android:layout_height="match_parent">
+
+                <androidx.viewpager2.widget.ViewPager2
+                    android:id="@+id/shell_pages"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal" />
+            </com.github.kr328.clash.design.view.PageSlideHost>
         </com.github.kr328.clash.design.view.GlassBackdropSource>
 
         <FrameLayout

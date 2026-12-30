@@ -17,6 +17,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.ProxyAdapter
+import com.github.kr328.clash.design.adapter.SlidingPageAdapter
+import com.github.kr328.clash.design.adapter.ProxyPageAdapter
+import com.github.kr328.clash.design.component.ProxyPageFactory
+import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyState
@@ -24,6 +28,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.tabs.TabLayout
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +43,13 @@ import org.robolectric.shadows.ShadowChoreographer
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "w360dp-h780dp-mdpi")
 class ProxyGroupHostTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+
+    @After fun tearDown() {
+        controller.pause().stop().destroy()
+    }
+
     private val colors = IntArray(9) { 0xff203040.toInt() + it * 0x101504 }
     private val selected = mutableListOf<Int>()
     private var nodeClicks = 0
@@ -60,7 +71,7 @@ class ProxyGroupHostTest {
         tabs = TabLayout(context)
         tabs.tabMode = TabLayout.MODE_SCROLLABLE
         pager = ViewPager2(context)
-        pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        pager.adapter = object : SlidingPageAdapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = colors.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                 val page = if (grid) RecyclerView(context).apply {
@@ -73,12 +84,14 @@ class ProxyGroupHostTest {
                 page.layoutParams = ViewGroup.LayoutParams(-1, -1)
                 return object : RecyclerView.ViewHolder(page) {}
             }
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            override fun bindPage(holder: RecyclerView.ViewHolder, position: Int) {
                 val page = holder.itemView
                 if (page !is RecyclerView) {
                     page.setBackgroundColor(colors[position])
                     return
                 }
+                if (page.tag == position) return
+                page.tag = position
                 val config = ProxyViewConfig(context, 2)
                 page.setBackgroundColor(if (rtl) 0xfff7f3f1.toInt() else 0xff161212.toInt())
                 val shared = (1..24).map { "Region $it" }
@@ -147,7 +160,7 @@ class ProxyGroupHostTest {
                     scan(from, to)
                 }
                 assertEquals(listOf(to), selected)
-                assertTrue("split frame $counts", counts.all { it == 0 || it == 300 })
+                assertTrue("no slide $counts", counts.count { it in 1..299 } >= 6)
                 assertTrue("non-monotonic $counts", counts.zipWithNext().all { it.first <= it.second })
                 assertEquals(300, counts.last())
                 assertEquals(to, tabs.selectedTabPosition)
@@ -165,7 +178,7 @@ class ProxyGroupHostTest {
         repeat(4) { frames(1); scan(6, 1) }
         tap(4)
         tap(8)
-        repeat(28) { frames(1); assertEquals(300, scan(1, 8)) }
+        repeat(28) { frames(1); scan(1, 8) }
         assertEquals(300, scan(6, 8))
         assertEquals(listOf(1, 4, 8), selected)
         tap(8)
@@ -212,8 +225,12 @@ class ProxyGroupHostTest {
         touch(MotionEvent.ACTION_DOWN, 190f)
         touch(MotionEvent.ACTION_UP, 190f)
         frames(4)
-        assertEquals(1, nodeClicks)
+        assertEquals(0, nodeClicks)
         assertEquals(300, scan(1, 6))
+        touch(MotionEvent.ACTION_DOWN, 190f)
+        touch(MotionEvent.ACTION_UP, 190f)
+        frames(3)
+        assertEquals(1, nodeClicks)
         tap(2)
         repeat(4) { frames(1); scan(6, 2) }
         touch(MotionEvent.ACTION_DOWN, 285f)
@@ -243,31 +260,48 @@ class ProxyGroupHostTest {
         assertEquals(0, tabs.selectedTabPosition)
     }
 
-    @Test fun overlappingGridsAreReplacedInPlaceWithoutTransientPixels() {
+    @Test fun overlappingGridsOnlyShowTranslatedSourceAndDestination() {
         for (rtl in listOf(false, true)) {
             setup(rtl = rtl, grid = true)
-            fun capture(): Bitmap {
-                val frame = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
-                host.draw(Canvas(frame))
-                return frame
+            val list = pager.getChildAt(0) as RecyclerView
+            fun capture() = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888).also {
+                host.draw(Canvas(it))
             }
             val initial = capture()
-            for (to in listOf(2, 0, 1, 0, 5, 8, 0)) {
+            for (to in listOf(7, 0, 1, 0, 2, 5, 8, 0)) {
                 val old = capture()
+                val direction = to.compareTo(pager.currentItem) * if (rtl) -1 else 1
                 tap(to)
-                val observed = List(12) { frames(1); capture() }
-                val new = observed.last()
+                val observed = List(24) {
+                    frames(1)
+                    val offset = list.findViewHolderForAdapterPosition(to)?.itemView?.translationX?.toInt()
+                        ?: direction * host.width
+                    offset to capture()
+                }
+                val new = observed.last().second
                 assertFalse(old.sameAs(new))
+                assertTrue(observed.any { it.first * direction in 1 until host.width })
                 if (to == 0) assertTrue(initial.sameAs(new))
-                var changed = false
-                observed.forEachIndexed { i, frame ->
-                    if (new.sameAs(frame)) changed = true
-                    else assertTrue("partial, blank or stale frame $i to $to", !changed && old.sameAs(frame))
+                val expected = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+                val a = IntArray(host.width * host.height)
+                val b = IntArray(a.size)
+                observed.forEachIndexed { i, (x, frame) ->
+                    expected.eraseColor(0)
+                    val canvas = Canvas(expected)
+                    canvas.drawBitmap(old, (x - direction * host.width).toFloat(), 0f, null)
+                    canvas.drawBitmap(new, x.toFloat(), 0f, null)
+                    // Native Skia re-rasterizes clipped antialiased edges. Allow less than
+                    // 0.4% differing pixels, while scan() checks every tagged column exactly.
+                    expected.getPixels(a, 0, host.width, 0, 0, host.width, host.height)
+                    frame.getPixels(b, 0, host.width, 0, 0, host.width, host.height)
+                    val changed = a.indices.count { a[it] != b[it] }
+                    assertTrue("wrong grid at $i offset $x to $to rtl=$rtl diff=$changed", changed < a.size / 250)
                 }
                 assertEquals(to, pager.currentItem)
                 assertEquals(to, tabs.selectedTabPosition)
                 old.recycle()
-                observed.forEach { it.recycle() }
+                expected.recycle()
+                observed.forEach { it.second.recycle() }
             }
             tap(2)
             tap(7)
@@ -281,6 +315,72 @@ class ProxyGroupHostTest {
             }
             assertEquals(0, nodeClicks)
             initial.recycle()
+        }
+    }
+
+    @Test fun realProxyAdapterKeepsEachGroupsScrollPosition() {
+        setup(grid = true)
+        val config = ProxyViewConfig(host.context, 2)
+        val groups = List(9) { group ->
+            val state = ProxyState("Node 12")
+            ProxyAdapter(config, { nodeClicks++ }, { nodeClicks++ }).apply {
+                selectable = true
+                states = List(120) { index ->
+                    val name = "Node $index"
+                    val node = Proxy(name, name, "Group $group", "Example", 20 + index, false)
+                    ProxyViewState(config, node, state, null)
+                }
+            }
+        }
+        pager.adapter = ProxyPageAdapter(Surface(), config, groups) {}
+        val list = pager.getChildAt(0) as RecyclerView
+        fun viewport(position: Int): Pair<Int, Int> {
+            val page = list.findViewHolderForAdapterPosition(position) as ProxyPageFactory.Holder
+            assertSame(groups[position], page.recyclerView.adapter)
+            val grid = page.recyclerView.layoutManager as GridLayoutManager
+            val index = grid.findFirstVisibleItemPosition()
+            return index to grid.findViewByPosition(index)!!.top
+        }
+        fun scroll(position: Int, y: Int): Pair<Int, Int> {
+            val page = list.findViewHolderForAdapterPosition(position) as ProxyPageFactory.Holder
+            page.recyclerView.scrollBy(0, y)
+            frames(4)
+            return viewport(position)
+        }
+        frames(8)
+        val origin = scroll(0, 432)
+        tap(7)
+        frames(24)
+        val far = scroll(7, 996)
+        assertNotEquals(origin, far)
+        for (target in listOf(0, 7, 1, 3, 5, 0, 7)) {
+            tap(target)
+            frames(8)
+            groups[target].notifyItemRangeChanged(0, groups[target].itemCount)
+            frames(17)
+            if (target == 0) assertEquals(origin, viewport(target))
+            if (target == 7) assertEquals(far, viewport(target))
+        }
+        assertEquals(0, nodeClicks)
+    }
+
+    @Test fun fastRetargetAndDisabledMotion() {
+        setup()
+        tap(7)
+        repeat(6) { frames(1); scan(0, 7) }
+        tap(2)
+        val counts = List(24) { frames(1); scan(7, 2) }
+        assertTrue(counts.any { it in 1..299 })
+        assertEquals(300, counts.last())
+        assertEquals(listOf(7, 2), selected)
+        val key = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+        android.provider.Settings.Global.putFloat(activity.contentResolver, key, 0f)
+        try {
+            tap(8)
+            frames(1)
+            assertEquals(300, scan(2, 8))
+        } finally {
+            android.provider.Settings.Global.putFloat(activity.contentResolver, key, 1f)
         }
     }
 }
