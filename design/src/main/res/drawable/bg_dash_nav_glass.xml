@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Liquid-glass bottom nav tint used over the blurred backdrop
-     snapshot (API 31+): 75% tint for contrast during motion, same stroke/highlight. -->
+<!-- Liquid-glass bottom nav tint used over the live hardware backdrop
+     (API 31+): constant 65% tint, same stroke/highlight. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape>
