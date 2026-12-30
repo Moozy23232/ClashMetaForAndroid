@@ -8,10 +8,8 @@ import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import com.github.kr328.clash.common.compat.startForegroundServiceCompat
-import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.fileName
 import com.github.kr328.clash.common.util.intent
-import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.design.LogcatDesign
 import com.github.kr328.clash.design.dialog.withModelProgressBar
@@ -20,6 +18,8 @@ import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.showExceptionToast
 import com.github.kr328.clash.log.LogcatFilter
 import com.github.kr328.clash.log.LogcatReader
+import com.github.kr328.clash.log.LogcatStream
+import kotlinx.coroutines.CancellationException
 import com.github.kr328.clash.util.logsDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -47,9 +47,12 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
 
     private suspend fun mainLocalFile(file: LogFile) {
         val messages = try {
-            LogcatReader(this, file).readAll()
-        } catch (e: Exception) {
-            Log.e("Fail to read log file ${file.fileName}: ${e.message}")
+            withContext(Dispatchers.IO) {
+                LogcatReader(this@LogcatActivity, file).use { it.readAll() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             return showInvalid()
         }
 
@@ -57,7 +60,7 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
 
         setContentDesign(design)
 
-        design.patchMessages(messages, 0, messages.size)
+        design.patchMessages(messages, 0)
 
         while (isActive) {
             when (design.requests.receive()) {
@@ -99,35 +102,23 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
         startForegroundServiceCompat(LogcatService::class.intent)
 
         val logcat = bindLogcatService()
-        val ticker = ticker(500)
-
-        var initial = true
-
-        while (isActive) {
-            select<Unit> {
-                events.onReceive {
-
-                }
-                design.requests.onReceive {
-                    when (it) {
-                        LogcatDesign.Request.Close -> {
+        val stream = LogcatStream(this, logcat::snapshot, design::patchMessages)
+        stream.setVisible(activityStarted)
+        try {
+            while (isActive) {
+                select<Unit> {
+                    events.onReceive { stream.setVisible(activityStarted) }
+                    design.requests.onReceive {
+                        if (it == LogcatDesign.Request.Close) {
                             stopService(LogcatService::class.intent)
                             startActivity(LogsActivity::class.intent)
                             finish()
                         }
-                        else -> Unit
-                    }
-                }
-                if (activityStarted) {
-                    ticker.onReceive {
-                        val snapshot = logcat.snapshot(initial) ?: return@onReceive
-
-                        design.patchMessages(snapshot.messages, snapshot.removed, snapshot.appended)
-
-                        initial = false
                     }
                 }
             }
+        } finally {
+            stream.setVisible(false)
         }
     }
 

@@ -6,14 +6,13 @@ import android.content.Context
 import android.view.View
 import androidx.core.content.getSystemService
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.design.adapter.LogMessageAdapter
 import com.github.kr328.clash.design.databinding.DesignLogcatBinding
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class LogcatDesign(
     context: Context,
@@ -35,16 +34,30 @@ class LogcatDesign(
         }
     }
 
-    suspend fun patchMessages(messages: List<LogMessage>, removed: Int, appended: Int) {
-        withContext(Dispatchers.Main) {
-            adapter.messages = messages
+    private val live = if (streaming) ArrayDeque<LogMessage>() else null
 
-            adapter.notifyItemRangeInserted(adapter.messages.size, appended)
-            adapter.notifyItemRangeRemoved(0, removed)
+    // The Activity delivers both cached file contents and live deltas on the main thread.
+    fun patchMessages(appended: List<LogMessage>, removed: Int) {
+        val list = binding.recyclerList
+        val follow = streaming && list.scrollState == RecyclerView.SCROLL_STATE_IDLE &&
+                !list.canScrollVertically(-1)
 
-            if (streaming && binding.recyclerList.isTop) {
-                binding.recyclerList.scrollToPosition(messages.size - 1)
-            }
+        val start = if (live == null) {
+            // A history file is loaded once. Reuse it for display and export.
+            adapter.messages = appended
+            0
+        } else {
+            repeat(removed) { live.removeFirst() }
+            val kept = live.size
+            live.addAll(appended)
+            adapter.messages = live
+            kept
+        }
+
+        if (removed > 0) adapter.notifyItemRangeRemoved(0, removed)
+        if (appended.isNotEmpty()) {
+            adapter.notifyItemRangeInserted(start, appended.size)
+            if (follow) list.scrollToPosition(adapter.itemCount - 1)
         }
     }
 
