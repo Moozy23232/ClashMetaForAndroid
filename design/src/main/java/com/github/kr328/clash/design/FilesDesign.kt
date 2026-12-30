@@ -3,6 +3,8 @@ package com.github.kr328.clash.design
 import android.app.Dialog
 import android.content.Context
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.widget.NestedScrollView
 import com.github.kr328.clash.design.adapter.FileAdapter
 import com.github.kr328.clash.design.databinding.DesignFilesBinding
 import com.github.kr328.clash.design.databinding.DialogFilesMenuBinding
@@ -10,6 +12,7 @@ import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
 import com.github.kr328.clash.design.dialog.requestModelTextInput
 import com.github.kr328.clash.design.model.File
 import com.github.kr328.clash.design.util.*
+import com.github.kr328.clash.design.view.DashboardSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,7 +30,7 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
 
     private val binding = DesignFilesBinding
         .inflate(context.layoutInflater, context.root, false)
-    private val adapter: FileAdapter = FileAdapter(context, this::requestOpen, this::requestMore)
+    private val adapter = FileAdapter(context, this::requestOpen, this::requestMore, this::hasActions)
 
     override val root: View
         get() = binding.root
@@ -36,12 +39,16 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
         get() = binding.configurationEditable
         set(value) {
             binding.configurationEditable = value
+            adapter.updateActions()
         }
 
     suspend fun swapFiles(files: List<File>, currentInBaseDir: Boolean) {
         withContext(Dispatchers.Main) {
-            adapter.swapDataSet(adapter::files, files)
-            binding.currentInBaseDir = currentInBaseDir
+            adapter.patchDataSet(adapter::files, files, id = File::id)
+            if (binding.currentInBaseDir != currentInBaseDir) {
+                binding.currentInBaseDir = currentInBaseDir
+                adapter.updateActions()
+            }
         }
     }
 
@@ -106,8 +113,13 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
         requests.trySend(Request.ImportFile(null))
     }
 
+    // At the root only import and export can be available. Do not open an empty sheet.
+    private fun hasActions(file: File) = !binding.currentInBaseDir ||
+            (!file.isDirectory && (configurationEditable || file.size > 0))
+
     private fun requestMore(file: File) {
-        val dialog = AppBottomSheetDialog(context)
+        if (!hasActions(file)) return
+        val dialog = AppBottomSheetDialog(context, startExpanded = false)
 
         val binding = DialogFilesMenuBinding.inflate(context.layoutInflater)
 
@@ -117,7 +129,10 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
         binding.currentInBase = this.binding.currentInBaseDir
         binding.configurationEditable = this.binding.configurationEditable
 
-        dialog.setContentView(binding.root)
+        val sheet = DashboardSheet(context, file.name, { dialog.dismiss() }, headerGapDp = 4)
+        sheet.addView(NestedScrollView(context).apply { addView(binding.root) },
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.setDashboardContent(sheet)
         dialog.show()
     }
 }
