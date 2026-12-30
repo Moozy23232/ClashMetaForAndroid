@@ -136,6 +136,19 @@
                             android:tint="?attr/dashTextPrimary"
                             android:src="@drawable/ic_baseline_flash_on" />
 
+                        <ImageButton
+                            android:id="@+id/group_picker"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/bg_dash_toolbar_button"
+                            android:contentDescription="@string/proxy_go_to_group"
+                            android:padding="13dp"
+                            android:src="@drawable/ic_proxy_pick_group"
+                            android:stateListAnimator="@animator/dash_press_button"
+                            android:tint="?attr/dashTextPrimary"
+                            android:visibility="gone" />
+
                         <ProgressBar
                             android:id="@+id/url_test_progress_view"
                             android:layout_width="48dp"

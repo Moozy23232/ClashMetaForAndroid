@@ -9,6 +9,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.adapter.GroupedProxyAdapter
 import com.github.kr328.clash.design.component.ProxyGroupHeader
+import com.github.kr328.clash.design.view.ProxyGroupPicker
+import com.github.kr328.clash.design.view.dp
 import com.github.kr328.clash.design.util.bindInsets
 import com.github.kr328.clash.design.util.invalidateChildren
 import android.widget.Toast
@@ -57,6 +59,7 @@ class ProxyDesign(
     private val grouped = uiStore.proxyGrouped
     private val initialGroup = groupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
     private var groupedAdapter: GroupedProxyAdapter? = null
+    private var groupPicker: ProxyGroupPicker? = null
     private var stickyHeader: ProxyGroupHeader? = null
     private var pinnedGroup = -1
 
@@ -235,7 +238,18 @@ class ProxyDesign(
                 }
                 tabs.addTab(tab, false)
             }
+            if (groupNames.size > 1) {
+                binding.urlTestView.visibility = View.GONE
+                binding.groupPicker.visibility = View.VISIBLE
+                groupPicker = ProxyGroupPicker(binding.groupPicker, tabs, groupNames)
+                // Indicate an in-flight group test without hiding or blocking the picker.
+                val size = context.dp(18)
+                binding.urlTestProgressView.layoutParams = FrameLayout.LayoutParams(
+                    size, size, android.view.Gravity.TOP or android.view.Gravity.END
+                )
+            }
             binding.groupHost.bind(binding.pagesView, tabs, initialGroup) { position ->
+                groupPicker?.selectionChanged(position)
                 uiStore.proxyLastGroup = groupNames[position]
                 updateUrlTestButtonStatus()
             }
@@ -252,7 +266,7 @@ class ProxyDesign(
         )
     }
 
-    fun closeSearch() = binding.searchBar.dismiss()
+    fun closeSearch() = groupPicker?.dismiss() == true || binding.searchBar.dismiss()
 
     private fun setupGrouped(groupNames: List<String>, uiStore: UiStore) {
         binding.pagesView.visibility = View.GONE
@@ -421,18 +435,16 @@ class ProxyDesign(
     private fun updateUrlTestButtonStatus() {
         if (grouped || binding.searchBar.visibility == View.VISIBLE) {
             binding.urlTestFloatView.visibility = View.GONE
-        } else if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
+        } else if (horizontalScrolling || urlTesting || (groupPicker == null && verticalBottomScrolled)) {
+            // With the picker, the FAB is the only group test action. The list already
+            // reserves dash_fab_clearance below the last row.
             binding.urlTestFloatView.hide()
         } else {
             binding.urlTestFloatView.show()
         }
 
-        if (urlTesting) {
-            binding.urlTestView.visibility = View.GONE
-            binding.urlTestProgressView.visibility = View.VISIBLE
-        } else {
-            binding.urlTestView.visibility = View.VISIBLE
-            binding.urlTestProgressView.visibility = View.GONE
-        }
+        binding.urlTestView.visibility =
+            if (groupPicker == null && !urlTesting) View.VISIBLE else View.GONE
+        binding.urlTestProgressView.visibility = if (urlTesting) View.VISIBLE else View.GONE
     }
 }
