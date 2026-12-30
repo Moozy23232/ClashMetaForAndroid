@@ -58,7 +58,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
     override suspend fun main() {
         // Pages scroll under the floating glass bottom nav; reserve its
         // height as bottom padding so content can scroll clear of it.
-        val bottomOverlay = (88 * resources.displayMetrics.density).toInt()
+        val bottomOverlay = ShellDesign.bottomOverlayHeight(this)
         val dashboard = MainDesign(this).apply {
             surface.bottomOverlay = bottomOverlay
         }

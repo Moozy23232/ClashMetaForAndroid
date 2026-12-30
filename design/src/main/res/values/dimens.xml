@@ -23,6 +23,7 @@
     <dimen name="dash_fab_clearance">88dp</dimen>
     <!-- Floating glass bottom nav overlay height (pill + margins),
          reserved as bottom padding by shell tab pages. -->
+    <dimen name="dash_bottom_nav_height">72dp</dimen>
     <dimen name="dash_bottom_nav_overlay">88dp</dimen>
     <dimen name="tab_layout_elevation">5dp</dimen>
 

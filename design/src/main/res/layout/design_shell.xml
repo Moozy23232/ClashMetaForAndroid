@@ -36,12 +36,12 @@
                  the full AT_MOST height inside a wrap_content parent,
                  which stretched the pill (and the blurred snapshot)
                  over the whole screen and pushed the nav row to the
-                 top. 72dp = 6dp padding x2 + 8dp item padding x2 +
-                 24dp icon + 4dp gap + ~16dp label. -->
+                 top. ShellDesign grows this 72dp base height for large
+                 font sizes and reserves the same space in the pages. -->
             <FrameLayout
                 android:id="@+id/bottom_nav"
                 android:layout_width="match_parent"
-                android:layout_height="72dp"
+                android:layout_height="@dimen/dash_bottom_nav_height"
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="16dp"
                 android:layout_marginTop="4dp"
@@ -64,137 +64,166 @@
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_dash_nav" />
 
+                <!-- Absolute left is intentional: ShellDesign positions
+                     the layer using the actual laid-out item coordinates,
+                     including RTL layouts. -->
+                <View
+                    android:id="@+id/nav_indicator"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_gravity="top|left"
+                    android:background="@drawable/bg_dash_nav_selected"
+                    android:importantForAccessibility="no"
+                    android:visibility="invisible" />
+
                 <LinearLayout
+                    android:id="@+id/nav_row"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="6dp">
 
-<LinearLayout
-                    android:id="@+id/nav_dashboard"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:foreground="@drawable/bg_dash_ripple_rounded"
-                    android:gravity="center_horizontal"
-                    android:onClick="@{() -> self.selectTab(0)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    <LinearLayout
+                        android:id="@+id/nav_dashboard"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="@drawable/bg_dash_ripple_rounded"
+                        android:gravity="center"
+                        android:onClick="@{() -> self.selectTab(0)}"
+                        android:orientation="vertical"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:stateListAnimator="@animator/dash_press_scale">
 
-                    <View
-                        android:id="@+id/nav_dashboard_icon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_dashboard" />
+                        <View
+                            android:id="@+id/nav_dashboard_icon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:importantForAccessibility="no"
+                            android:background="@drawable/ic_dash_dashboard" />
 
-                    <TextView
-                        android:id="@+id/nav_dashboard_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/dashboard"
-                        android:textColor="?attr/dashAccent"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/nav_dashboard_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text="@string/dashboard"
+                            android:textColor="?attr/dashAccent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/nav_proxy"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:foreground="@drawable/bg_dash_ripple_rounded"
-                    android:gravity="center_horizontal"
-                    android:onClick="@{() -> self.selectTab(1)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    <LinearLayout
+                        android:id="@+id/nav_proxy"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="@drawable/bg_dash_ripple_rounded"
+                        android:gravity="center"
+                        android:onClick="@{() -> self.selectTab(1)}"
+                        android:orientation="vertical"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:stateListAnimator="@animator/dash_press_scale">
 
-                    <View
-                        android:id="@+id/nav_proxy_icon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_proxy" />
+                        <View
+                            android:id="@+id/nav_proxy_icon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:importantForAccessibility="no"
+                            android:background="@drawable/ic_dash_nav_proxy" />
 
-                    <TextView
-                        android:id="@+id/nav_proxy_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/proxy"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/nav_proxy_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text="@string/proxy"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/nav_profiles"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:foreground="@drawable/bg_dash_ripple_rounded"
-                    android:gravity="center_horizontal"
-                    android:onClick="@{() -> self.selectTab(2)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    <LinearLayout
+                        android:id="@+id/nav_profiles"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="@drawable/bg_dash_ripple_rounded"
+                        android:gravity="center"
+                        android:onClick="@{() -> self.selectTab(2)}"
+                        android:orientation="vertical"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:stateListAnimator="@animator/dash_press_scale">
 
-                    <View
-                        android:id="@+id/nav_profiles_icon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_profile" />
+                        <View
+                            android:id="@+id/nav_profiles_icon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:importantForAccessibility="no"
+                            android:background="@drawable/ic_dash_nav_profile" />
 
-                    <TextView
-                        android:id="@+id/nav_profiles_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/profile"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/nav_profiles_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text="@string/profile"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/nav_tools"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:foreground="@drawable/bg_dash_ripple_rounded"
-                    android:gravity="center_horizontal"
-                    android:onClick="@{() -> self.selectTab(3)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:stateListAnimator="@animator/dash_press_scale">
+                    <LinearLayout
+                        android:id="@+id/nav_tools"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="@drawable/bg_dash_ripple_rounded"
+                        android:gravity="center"
+                        android:onClick="@{() -> self.selectTab(3)}"
+                        android:orientation="vertical"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:stateListAnimator="@animator/dash_press_scale">
 
-                    <View
-                        android:id="@+id/nav_tools_icon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_tools" />
+                        <View
+                            android:id="@+id/nav_tools_icon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:importantForAccessibility="no"
+                            android:background="@drawable/ic_dash_nav_tools" />
 
-                    <TextView
-                        android:id="@+id/nav_tools_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/dash_tools"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/nav_tools_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text="@string/dash_tools"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
         </FrameLayout>

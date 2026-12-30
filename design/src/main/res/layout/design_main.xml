@@ -336,6 +336,7 @@
                                     android:layout_height="wrap_content"
                                     android:maxLines="1"
                                     android:text="@{uploadSpeedValue}"
+                                    android:fontFeatureSettings="tnum"
                                     android:textColor="?attr/dashTextPrimary"
                                     android:textSize="26sp"
                                     android:textStyle="bold" />
@@ -402,6 +403,7 @@
                                     android:layout_height="wrap_content"
                                     android:maxLines="1"
                                     android:text="@{downloadSpeedValue}"
+                                    android:fontFeatureSettings="tnum"
                                     android:textColor="?attr/dashTextPrimary"
                                     android:textSize="26sp"
                                     android:textStyle="bold" />

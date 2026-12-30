@@ -19,10 +19,10 @@
     <color name="dash_light_card_inner">#FFF3ECE9</color>
     <color name="dash_light_card_stroke">#FFEADCD6</color>
     <!-- Bottom nav glass: dash_*_nav is the translucent fallback tint
-         (85% opaque); dash_*_nav_glass is the lighter tint (55%) used
+         (85% opaque); dash_*_nav_glass is the lighter tint (75%) used
          over the blurred backdrop snapshot on API 31+. -->
     <color name="dash_light_nav">#D9FFFFFF</color>
-    <color name="dash_light_nav_glass">#8CFFFFFF</color>
+    <color name="dash_light_nav_glass">#BFFFFFFF</color>
     <color name="dash_light_nav_stroke">#B3EADCD6</color>
     <color name="dash_light_nav_selected">#E6FFE3DE</color>
     <color name="dash_light_text_primary">#FF221C1A</color>
@@ -38,7 +38,7 @@
     <color name="dash_dark_card_inner">#FF3A3230</color>
     <color name="dash_dark_card_stroke">#FF3A3230</color>
     <color name="dash_dark_nav">#D92E2725</color>
-    <color name="dash_dark_nav_glass">#8C2E2725</color>
+    <color name="dash_dark_nav_glass">#BF2E2725</color>
     <color name="dash_dark_nav_stroke">#B34A403C</color>
     <color name="dash_dark_nav_selected">#E64A3A36</color>
     <color name="dash_dark_text_primary">#FFF5EFEA</color>
