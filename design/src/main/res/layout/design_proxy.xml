@@ -28,11 +28,17 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-        <androidx.viewpager2.widget.ViewPager2
-            android:id="@+id/pages_view"
+        <com.github.kr328.clash.design.view.ProxyGroupHost
+            android:id="@+id/group_host"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="horizontal" />
+            android:layout_height="match_parent">
+
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/pages_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal" />
+        </com.github.kr328.clash.design.view.ProxyGroupHost>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/grouped_view"

@@ -46,6 +46,9 @@ internal class DashboardStatus(
             }
         }
         row.setOnClickListener { if (row.isEnabled) refresh() }
+        // The result still refreshes on tap. The row announces its complete description.
+        badges.setOnClickListener { row.performClick() }
+        badges.isFocusable = false
         child<View>(R.id.exit_probe_info).setOnClickListener { details() }
     }
 
