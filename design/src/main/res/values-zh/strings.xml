@@ -282,4 +282,18 @@
     <string name="shortcut_start_long">启动 Clash 服务</string>
     <string name="shortcut_stop_short">停止 Clash</string>
     <string name="shortcut_stop_long">停止 Clash 服务</string>
+
+    <!-- 仪表盘（FlClash 风格主页） -->
+    <string name="dashboard">仪表盘</string>
+    <string name="dash_status">状态</string>
+    <string name="dash_network_speed">网络速度</string>
+    <string name="dash_upload">上传</string>
+    <string name="dash_download">下载</string>
+    <string name="dash_outbound">出站</string>
+    <string name="dash_tools">工具</string>
+    <string name="dash_mode_global">全局</string>
+    <string name="dash_mode_direct">直连</string>
+    <string name="dash_tap_to_stop">点此停止</string>
+    <string name="dash_format_cumulative">累计 %s</string>
+    <string name="dash_requires_running">请先启动 Clash</string>
 </resources>

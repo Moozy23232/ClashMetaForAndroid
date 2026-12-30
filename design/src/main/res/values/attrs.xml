@@ -6,6 +6,17 @@
     <attr name="colorControlDisabled" format="color" />
     <attr name="colorLogo" format="color" />
 
+    <!-- Dashboard (FlClash-style main screen) -->
+    <attr name="dashBackground" format="color" />
+    <attr name="dashCard" format="color" />
+    <attr name="dashCardInner" format="color" />
+    <attr name="dashCardStroke" format="color" />
+    <attr name="dashNav" format="color" />
+    <attr name="dashNavSelected" format="color" />
+    <attr name="dashTextPrimary" format="color" />
+    <attr name="dashTextSecondary" format="color" />
+    <attr name="dashAccent" format="color" />
+
     <attr name="enabled" format="boolean" />
     <attr name="text" format="string" />
     <attr name="subtext" format="string" />

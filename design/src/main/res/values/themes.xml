@@ -117,6 +117,16 @@
         <item name="android:ambientShadowAlpha">0.08</item>
         <item name="android:spotShadowAlpha">0.08</item>
 
+        <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashCard">@color/dash_light_card</item>
+        <item name="dashCardInner">@color/dash_light_card_inner</item>
+        <item name="dashCardStroke">@color/dash_light_card_stroke</item>
+        <item name="dashNav">@color/dash_light_nav</item>
+        <item name="dashNavSelected">@color/dash_light_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_light_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_light_text_secondary</item>
+        <item name="dashAccent">@color/dash_light_accent</item>
+
         <item name="colorPrimary">@color/color_clash_light</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorControlNormal">@android:color/black</item>
@@ -138,6 +148,16 @@
         <item name="android:windowBackground">@color/color_dark_background</item>
         <item name="android:ambientShadowAlpha">0.08</item>
         <item name="android:spotShadowAlpha">0.08</item>
+
+        <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashCard">@color/dash_dark_card</item>
+        <item name="dashCardInner">@color/dash_dark_card_inner</item>
+        <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
+        <item name="dashNav">@color/dash_dark_nav</item>
+        <item name="dashNavSelected">@color/dash_dark_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_dark_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_dark_text_secondary</item>
+        <item name="dashAccent">@color/dash_dark_accent</item>
 
         <item name="colorPrimary">@color/color_clash_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>

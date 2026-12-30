@@ -10,4 +10,33 @@
     <color name="color_light_control_disabled">#FFD3D3D3</color>
     <color name="color_dark_control_disabled">#FF808080</color>
     <color name="color_error">#FFB00020</color>
+
+    <!-- Dashboard (FlClash-style main screen). Light/dark are selected by the
+         AppThemeLight/AppThemeDark theme attributes, not values-night, because
+         dark mode here is applied manually (see BaseActivity). -->
+    <color name="dash_light_background">#FFF7F3F1</color>
+    <color name="dash_light_card">#FFFFFFFF</color>
+    <color name="dash_light_card_inner">#FFF3ECE9</color>
+    <color name="dash_light_card_stroke">#FFEADCD6</color>
+    <color name="dash_light_nav">#FFFFFFFF</color>
+    <color name="dash_light_nav_selected">#FFFFE3DE</color>
+    <color name="dash_light_text_primary">#FF221C1A</color>
+    <color name="dash_light_text_secondary">#FF7A6A64</color>
+    <color name="dash_light_accent">#FFE8503F</color>
+
+    <color name="dash_dark_background">#FF161212</color>
+    <color name="dash_dark_card">#FF2A2321</color>
+    <color name="dash_dark_card_inner">#FF3A3230</color>
+    <color name="dash_dark_card_stroke">#FF3A3230</color>
+    <color name="dash_dark_nav">#FF2E2725</color>
+    <color name="dash_dark_nav_selected">#FF4A3A36</color>
+    <color name="dash_dark_text_primary">#FFF5EFEA</color>
+    <color name="dash_dark_text_secondary">#FFB8A9A3</color>
+    <color name="dash_dark_accent">#FFFF6B5E</color>
+
+    <color name="dash_accent_coral">#FFFF6B5E</color>
+    <color name="dash_on_accent">#FFFFFFFF</color>
+    <color name="dash_pill_running_bg">#FF7ED491</color>
+    <color name="dash_pill_running_text">#FF14301B</color>
+    <color name="dash_pill_running_dot">#FF1E7A34</color>
 </resources>

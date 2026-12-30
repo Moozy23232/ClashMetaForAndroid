@@ -15,6 +15,7 @@ import androidx.core.graphics.drawable.IconCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.ticker
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.startClashService
@@ -58,8 +59,33 @@ class MainActivity : BaseActivity<MainDesign>() {
                             else
                                 design.startClash()
                         }
-                        MainDesign.Request.OpenProxy ->
-                            startActivity(ProxyActivity::class.intent)
+                        MainDesign.Request.OpenProxy -> {
+                            if (clashRunning)
+                                startActivity(ProxyActivity::class.intent)
+                            else
+                                design.showToast(
+                                    DesignR.string.dash_requires_running,
+                                    ToastDuration.Long
+                                )
+                        }
+                        is MainDesign.Request.PatchMode -> {
+                            if (clashRunning) {
+                                withClash {
+                                    val o = queryOverride(Clash.OverrideSlot.Session)
+
+                                    o.mode = it.mode
+
+                                    patchOverride(Clash.OverrideSlot.Session, o)
+                                }
+
+                                design.setMode(it.mode)
+                            } else {
+                                design.showToast(
+                                    DesignR.string.dash_requires_running,
+                                    ToastDuration.Long
+                                )
+                            }
+                        }
                         MainDesign.Request.OpenProfiles ->
                             startActivity(ProfilesActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
@@ -101,15 +127,22 @@ class MainActivity : BaseActivity<MainDesign>() {
         setMode(state.mode)
         setHasProviders(providers.isNotEmpty())
 
+        if (clashRunning)
+            fetchTraffic()
+        else
+            setTraffic(0, 0)
+
         withProfile {
             setProfileName(queryActive()?.name)
         }
     }
 
     private suspend fun MainDesign.fetchTraffic() {
-        withClash {
-            setForwarded(queryTrafficTotal())
+        val (now, total) = withClash {
+            queryTrafficNow() to queryTrafficTotal()
         }
+
+        setTraffic(now, total)
     }
 
     private suspend fun MainDesign.startClash() {

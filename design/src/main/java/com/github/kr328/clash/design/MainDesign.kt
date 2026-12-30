@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.View
 import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.core.util.trafficDownload
 import com.github.kr328.clash.core.util.trafficTotal
+import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.design.databinding.DesignAboutBinding
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import com.github.kr328.clash.design.util.layoutInflater
@@ -14,15 +16,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
-    enum class Request {
-        ToggleStatus,
-        OpenProxy,
-        OpenProfiles,
-        OpenProviders,
-        OpenLogs,
-        OpenSettings,
-        OpenHelp,
-        OpenAbout,
+    sealed class Request {
+        object ToggleStatus : Request()
+        object OpenProxy : Request()
+        object OpenProfiles : Request()
+        object OpenProviders : Request()
+        object OpenLogs : Request()
+        object OpenSettings : Request()
+        object OpenHelp : Request()
+        object OpenAbout : Request()
+
+        data class PatchMode(val mode: TunnelState.Mode) : Request()
     }
 
     private val binding = DesignMainBinding
@@ -43,9 +47,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setForwarded(value: Long) {
+    suspend fun setTraffic(now: Long, total: Long) {
         withContext(Dispatchers.Main) {
-            binding.forwarded = value.trafficTotal()
+            binding.forwarded = total.trafficTotal()
+            binding.uploadSpeed = now.trafficUpload() + "/s"
+            binding.downloadSpeed = now.trafficDownload() + "/s"
+            binding.uploadTotal = total.trafficUpload()
+            binding.downloadTotal = total.trafficDownload()
         }
     }
 
@@ -57,6 +65,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 TunnelState.Mode.Rule -> context.getString(R.string.rule_mode)
                 else -> context.getString(R.string.rule_mode)
             }
+            binding.modeRule = mode == TunnelState.Mode.Rule
+            binding.modeGlobal = mode == TunnelState.Mode.Global
+            binding.modeDirect = mode == TunnelState.Mode.Direct
         }
     }
 
@@ -81,11 +92,20 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     init {
         binding.self = this
 
-        binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
-        binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
+        binding.colorDashTextSecondary =
+            context.resolveThemedColor(R.attr.dashTextSecondary)
+        binding.forwarded = "0 Bytes"
+        binding.uploadSpeed = "0 Bytes/s"
+        binding.downloadSpeed = "0 Bytes/s"
+        binding.uploadTotal = "0 Bytes"
+        binding.downloadTotal = "0 Bytes"
     }
 
     fun request(request: Request) {
         requests.trySend(request)
+    }
+
+    fun requestMode(mode: TunnelState.Mode) {
+        requests.trySend(Request.PatchMode(mode))
     }
 }
