@@ -210,19 +210,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     }
                     .start()
             }
-            binding.bottomNav.alpha = 0f
-            binding.bottomNav.translationY = rise
-            binding.bottomNav.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay(120)
-                .setDuration(300)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    binding.bottomNav.alpha = 1f
-                    binding.bottomNav.translationY = 0f
-                }
-                .start()
         }
     }
 

@@ -20,6 +20,22 @@ buildscript {
     }
 }
 
+// Fork fixed signing: decode the committed base64 keystore so every CI
+// build is signed with the same key and can install over the previous one.
+// (Upstream ships a password-less placeholder release.keystore; the fork
+// key is intentionally public, see signing.properties.)
+run {
+    val encoded = rootProject.file("release.keystore.b64")
+    if (encoded.exists()) {
+        val decoded = Base64.getMimeDecoder()
+            .decode(encoded.readText().trim())
+        val keystore = rootProject.file("release.keystore")
+        if (!keystore.exists() || !keystore.readBytes().contentEquals(decoded)) {
+            keystore.writeBytes(decoded)
+        }
+    }
+}
+
 subprojects {
     repositories {
         mavenCentral()
@@ -145,16 +161,29 @@ subprojects {
 
         signingConfigs {
             val keystore = rootProject.file("signing.properties")
-            if (keystore.exists()) {
+            // Fork fixed signing: Build Pre-Release overwrites
+            // signing.properties from (empty) CI secrets, so blank or
+            // missing values fall back to the fork key defaults that match
+            // the keystore decoded from release.keystore.b64 above. This
+            // keeps Build Debug and Build Pre-Release on the same fixed
+            // signature, so APKs install over previous versions.
+            if (keystore.exists() ||
+                rootProject.file("release.keystore.b64").exists()
+            ) {
                 create("release") {
                     val prop = Properties().apply {
-                        keystore.inputStream().use(this::load)
+                        if (keystore.exists()) {
+                            keystore.inputStream().use(this::load)
+                        }
                     }
 
+                    fun signingValue(key: String, fallback: String): String =
+                        prop.getProperty(key)?.takeIf { it.isNotBlank() } ?: fallback
+
                     storeFile = rootProject.file("release.keystore")
-                    storePassword = prop.getProperty("keystore.password")!!
-                    keyAlias = prop.getProperty("key.alias")!!
-                    keyPassword = prop.getProperty("key.password")!!
+                    storePassword = signingValue("keystore.password", "cmfafork2026")
+                    keyAlias = signingValue("key.alias", "cmfa")
+                    keyPassword = signingValue("key.password", "cmfafork2026")
                 }
             }
         }

@@ -99,6 +99,18 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 design.requests.send(ProxyDesign.Request.Reload(it.index))
                             }
                         }
+                        is ProxyDesign.Request.UrlTestNode -> {
+                            design.markNodeTesting(it.index, it.name)
+                            design.requestRedrawVisible()
+
+                            launch {
+                                withClash {
+                                    healthCheck(it.name)
+                                }
+
+                                design.requests.send(ProxyDesign.Request.Reload(it.index))
+                            }
+                        }
                         is ProxyDesign.Request.PatchMode -> {
                             design.showModeSwitchTips()
 

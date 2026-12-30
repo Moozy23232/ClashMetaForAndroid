@@ -15,6 +15,7 @@ import com.github.kr328.clash.design.databinding.DesignProxyBinding
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.applyFrom
+import com.github.kr328.clash.design.util.applyTabTitle
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
@@ -36,6 +37,7 @@ class ProxyDesign(
         data class Reload(val index: Int) : Request()
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
+        data class UrlTestNode(val index: Int, val name: String) : Request()
     }
 
     private val binding = DesignProxyBinding
@@ -131,9 +133,15 @@ class ProxyDesign(
                     surface,
                     config,
                     List(groupNames.size) { index ->
-                        ProxyAdapter(config) { name ->
-                            requests.trySend(Request.Select(index, name))
-                        }
+                        ProxyAdapter(
+                            config,
+                            clicked = { name ->
+                                requests.trySend(Request.Select(index, name))
+                            },
+                            delayClicked = { name ->
+                                requests.trySend(Request.UrlTestNode(index, name))
+                            }
+                        )
                     }
                 ) {
                     if (it == currentItem)
@@ -163,6 +171,40 @@ class ProxyDesign(
                 if (initialPosition > 0)
                     binding.pagesView.setCurrentItem(initialPosition, false)
             }
+        }
+    }
+
+    /** Embedded as a shell tab page: fixed title, no back arrow. */
+    fun setTabTitle() {
+        binding.activityBarLayout.applyTabTitle(context, R.string.proxy)
+    }
+
+    /**
+     * Whether the inner horizontal scrollers (group chips / group pager)
+     * can still consume a swipe starting at (x, y) in this page's
+     * coordinates. Used by the shell to decide tab-swipe vs group-swipe.
+     */
+    fun canConsumeHorizontalSwipe(x: Float, y: Float, dx: Float): Boolean {
+        if (binding.pagesView.visibility != View.VISIBLE) return false
+
+        val tab = binding.tabLayoutView
+        if (y >= tab.top && y <= tab.bottom) {
+            return tab.canScrollHorizontally(if (dx > 0) -1 else 1)
+        }
+
+        val count = binding.pagesView.adapter?.itemCount ?: 0
+        return if (dx > 0) {
+            binding.pagesView.currentItem > 0
+        } else {
+            binding.pagesView.currentItem < count - 1
+        }
+    }
+
+    /** Show the testing state on one node's delay pill. */
+    suspend fun markNodeTesting(index: Int, name: String) {
+        withContext(Dispatchers.Main) {
+            adapter.markNodeTesting(index, name)
+            adapter.requestRedrawVisible()
         }
     }
 

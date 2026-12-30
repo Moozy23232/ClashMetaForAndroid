@@ -4,41 +4,130 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
+import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
+import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.bridge.Bridge
 import com.github.kr328.clash.design.MainDesign
+import com.github.kr328.clash.design.ProfilesDesign
+import com.github.kr328.clash.design.ProxyDesign
+import com.github.kr328.clash.design.SettingsDesign
+import com.github.kr328.clash.design.ShellDesign
+import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.design.view.HorizontalScrollableHost
+import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
-import com.github.kr328.clash.core.bridge.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import com.github.kr328.clash.design.R as DesignR
 
-class MainActivity : BaseActivity<MainDesign>() {
+/**
+ * Single-activity shell: dashboard / proxy / profiles / tools are swipeable
+ * tab pages (FlClash style) instead of separate activities. The standalone
+ * ProxyActivity / ProfilesActivity / SettingsActivity remain for external
+ * entry points. Each page only refreshes while it is the selected tab.
+ */
+class MainActivity : BaseActivity<ShellDesign>() {
+    private var shell: ShellDesign? = null
+
     override suspend fun main() {
-        val design = MainDesign(this)
+        val dashboard = MainDesign(this)
+        val profiles = ProfilesDesign(this).apply { setTabTitle() }
+        val settings = SettingsDesign(this).apply { setTabTitle() }
+        val shell = ShellDesign(this).also { this.shell = it }
 
-        setContentDesign(design)
+        shell.setPageView(ShellDesign.TAB_DASHBOARD, dashboard.root)
+        shell.setPageView(ShellDesign.TAB_PROFILES, profiles.root)
+        shell.setPageView(ShellDesign.TAB_TOOLS, settings.root)
 
-        design.fetch()
+        setContentDesign(shell)
 
-        val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
+        // ---- Proxy page (recreated when the group list changes) ----
+        val proxyRequests = Channel<ProxyDesign.Request>(Channel.UNLIMITED)
+        val reloadLock = Semaphore(10)
+        var proxyDesign: ProxyDesign? = null
+        var proxyNames: List<String> = emptyList()
+        var proxyStates: List<ProxyState> = emptyList()
+        var proxyForwarder: Job? = null
+
+        suspend fun ensureProxyPage(reload: Boolean) {
+            val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
+            val names = withClash {
+                queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
+            }
+
+            if (proxyDesign == null || names != proxyNames) {
+                proxyNames = names
+                proxyStates = List(names.size) { ProxyState("?") }
+
+                val design = ProxyDesign(this, mode, names, uiStore)
+                    .apply { setTabTitle() }
+                proxyDesign = design
+
+                val host = HorizontalScrollableHost(this).apply {
+                    canConsumeSwipe = { x, y, dx ->
+                        design.canConsumeHorizontalSwipe(x, y, dx)
+                    }
+                    addView(
+                        design.root,
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+                shell.setPageView(ShellDesign.TAB_PROXY, host)
+
+                proxyForwarder?.cancel()
+                proxyForwarder = launch {
+                    for (request in design.requests) {
+                        proxyRequests.send(request)
+                    }
+                }
+            }
+
+            if (reload) {
+                proxyDesign?.requests?.trySend(ProxyDesign.Request.ReloadAll)
+            }
+        }
+
+        suspend fun onTabSelected(tab: Int) {
+            when (tab) {
+                ShellDesign.TAB_DASHBOARD -> dashboard.fetch()
+                ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
+                ShellDesign.TAB_PROFILES -> profiles.fetch()
+                else -> Unit
+            }
+        }
+
+        dashboard.fetch()
+        ensureProxyPage(reload = false)
+        profiles.fetch()
+
+        val dashboardTicker = ticker(TimeUnit.SECONDS.toMillis(1))
+        val profilesTicker = ticker(TimeUnit.MINUTES.toMillis(1))
 
         while (isActive) {
             select<Unit> {
@@ -47,27 +136,31 @@ class MainActivity : BaseActivity<MainDesign>() {
                         Event.ActivityStart,
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
-                        Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
+                        Event.ProfileLoaded, Event.ProfileChanged -> {
+                            dashboard.fetch()
+                            if (shell.currentTab == ShellDesign.TAB_PROXY) {
+                                ensureProxyPage(reload = true)
+                            }
+                            if (shell.currentTab == ShellDesign.TAB_PROFILES) {
+                                profiles.fetch()
+                            }
+                        }
                         else -> Unit
                     }
                 }
-                design.requests.onReceive {
+                shell.tabChanges.onReceive {
+                    onTabSelected(it)
+                }
+                dashboard.requests.onReceive {
                     when (it) {
                         MainDesign.Request.ToggleStatus -> {
                             if (clashRunning)
                                 stopClashService()
                             else
-                                design.startClash()
+                                dashboard.startClash(shell)
                         }
-                        MainDesign.Request.OpenProxy -> {
-                            if (clashRunning)
-                                startActivity(ProxyActivity::class.intent)
-                            else
-                                design.showToast(
-                                    DesignR.string.dash_requires_running,
-                                    ToastDuration.Long
-                                )
-                        }
+                        MainDesign.Request.OpenProxy ->
+                            shell.selectTab(ShellDesign.TAB_PROXY)
                         MainDesign.Request.PatchModeRule,
                         MainDesign.Request.PatchModeGlobal,
                         MainDesign.Request.PatchModeDirect -> {
@@ -89,16 +182,16 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     patchOverride(Clash.OverrideSlot.Session, o)
                                 }
 
-                                design.setMode(mode)
+                                dashboard.setMode(mode)
                             } else {
-                                design.showToast(
+                                dashboard.showToast(
                                     DesignR.string.dash_requires_running,
                                     ToastDuration.Long
                                 )
                             }
                         }
                         MainDesign.Request.OpenProfiles ->
-                            startActivity(ProfilesActivity::class.intent)
+                            shell.selectTab(ShellDesign.TAB_PROFILES)
                         MainDesign.Request.OpenProviders ->
                             startActivity(ProvidersActivity::class.intent)
                         MainDesign.Request.OpenLogs -> {
@@ -109,16 +202,179 @@ class MainActivity : BaseActivity<MainDesign>() {
                             }
                         }
                         MainDesign.Request.OpenSettings ->
-                            startActivity(SettingsActivity::class.intent)
+                            shell.selectTab(ShellDesign.TAB_TOOLS)
                         MainDesign.Request.OpenHelp ->
                             startActivity(HelpActivity::class.intent)
                         MainDesign.Request.OpenAbout ->
-                            design.showAbout(queryAppVersionName())
+                            dashboard.showAbout(queryAppVersionName())
                     }
                 }
-                if (clashRunning) {
-                    ticker.onReceive {
-                        design.fetchTraffic()
+                proxyRequests.onReceive { request ->
+                    val design = proxyDesign ?: return@onReceive
+                    val names = proxyNames
+                    val states = proxyStates
+                    val unorderedStates =
+                        names.indices.map { idx -> names[idx] to states[idx] }.toMap()
+
+                    when (request) {
+                        ProxyDesign.Request.ReLaunch -> {
+                            proxyDesign = null
+                            ensureProxyPage(reload = true)
+                        }
+                        ProxyDesign.Request.ReloadAll -> {
+                            names.indices.forEach { idx ->
+                                design.requests.trySend(ProxyDesign.Request.Reload(idx))
+                            }
+                        }
+                        is ProxyDesign.Request.Reload -> {
+                            if (request.index in names.indices) {
+                                launch {
+                                    val group = reloadLock.withPermit {
+                                        withClash {
+                                            queryProxyGroup(
+                                                names[request.index],
+                                                uiStore.proxySort
+                                            )
+                                        }
+                                    }
+                                    val state = states[request.index]
+
+                                    state.now = group.now
+
+                                    design.updateGroup(
+                                        request.index,
+                                        group.proxies,
+                                        group.type == "Selector",
+                                        state,
+                                        unorderedStates
+                                    )
+                                }
+                            }
+                        }
+                        is ProxyDesign.Request.Select -> {
+                            if (request.index in names.indices) {
+                                withClash {
+                                    patchSelector(names[request.index], request.name)
+
+                                    states[request.index].now = request.name
+                                }
+
+                                design.requestRedrawVisible()
+                            }
+                        }
+                        is ProxyDesign.Request.UrlTest -> {
+                            if (request.index in names.indices) {
+                                launch {
+                                    withClash {
+                                        healthCheck(names[request.index])
+                                    }
+
+                                    design.requests.send(
+                                        ProxyDesign.Request.Reload(request.index)
+                                    )
+                                }
+                            }
+                        }
+                        is ProxyDesign.Request.UrlTestNode -> {
+                            design.markNodeTesting(request.index, request.name)
+                            design.requestRedrawVisible()
+
+                            launch {
+                                withClash {
+                                    healthCheck(request.name)
+                                }
+
+                                design.requests.send(
+                                    ProxyDesign.Request.Reload(request.index)
+                                )
+                            }
+                        }
+                        is ProxyDesign.Request.PatchMode -> {
+                            design.showModeSwitchTips()
+
+                            withClash {
+                                val o = queryOverride(Clash.OverrideSlot.Session)
+
+                                o.mode = request.mode
+
+                                patchOverride(Clash.OverrideSlot.Session, o)
+                            }
+
+                            request.mode?.let { dashboard.setMode(it) }
+                        }
+                    }
+                }
+                profiles.requests.onReceive {
+                    when (it) {
+                        ProfilesDesign.Request.Create ->
+                            startActivity(NewProfileActivity::class.intent)
+                        ProfilesDesign.Request.UpdateAll ->
+                            withProfile {
+                                try {
+                                    queryAll().forEach { p ->
+                                        if (p.imported && p.type != Profile.Type.File)
+                                            update(p.uuid)
+                                    }
+                                } finally {
+                                    withContext(Dispatchers.Main) {
+                                        profiles.finishUpdateAll()
+                                    }
+                                }
+                            }
+                        is ProfilesDesign.Request.Update ->
+                            withProfile { update(it.profile.uuid) }
+                        is ProfilesDesign.Request.Delete ->
+                            withProfile { delete(it.profile.uuid) }
+                        is ProfilesDesign.Request.Edit ->
+                            startActivity(
+                                PropertiesActivity::class.intent.setUUID(it.profile.uuid)
+                            )
+                        is ProfilesDesign.Request.Active -> {
+                            withProfile {
+                                if (it.profile.imported)
+                                    setActive(it.profile)
+                                else
+                                    profiles.requestSave(it.profile)
+                            }
+                        }
+                        is ProfilesDesign.Request.Duplicate -> {
+                            val uuid = withProfile { clone(it.profile.uuid) }
+
+                            startActivity(
+                                PropertiesActivity::class.intent.setUUID(uuid)
+                            )
+                        }
+                        is ProfilesDesign.Request.ShareQrCode ->
+                            profiles.showProfileQrCode(it.profile)
+                    }
+                }
+                settings.requests.onReceive {
+                    when (it) {
+                        SettingsDesign.Request.StartApp ->
+                            startActivity(AppSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartNetwork ->
+                            startActivity(NetworkSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartOverride ->
+                            startActivity(OverrideSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartMetaFeature ->
+                            startActivity(MetaFeatureSettingsActivity::class.intent)
+                    }
+                }
+                // Traffic ticker only while the dashboard tab is visible.
+                if (clashRunning &&
+                    activityStarted &&
+                    shell.currentTab == ShellDesign.TAB_DASHBOARD
+                ) {
+                    dashboardTicker.onReceive {
+                        dashboard.fetchTraffic()
+                    }
+                }
+                // Elapsed-time ticker only while the profiles tab is visible.
+                if (activityStarted &&
+                    shell.currentTab == ShellDesign.TAB_PROFILES
+                ) {
+                    profilesTicker.onReceive {
+                        profiles.updateElapsed()
                     }
                 }
             }
@@ -156,13 +412,19 @@ class MainActivity : BaseActivity<MainDesign>() {
         setTraffic(now, total)
     }
 
-    private suspend fun MainDesign.startClash() {
+    private suspend fun ProfilesDesign.fetch() {
+        withProfile {
+            patchProfiles(queryAll())
+        }
+    }
+
+    private suspend fun MainDesign.startClash(shell: ShellDesign) {
         val active = withProfile { queryActive() }
 
         if (active == null || !active.imported) {
             showToast(DesignR.string.no_profile_selected, ToastDuration.Long) {
                 setAction(DesignR.string.profiles) {
-                    startActivity(ProfilesActivity::class.intent)
+                    shell.selectTab(ShellDesign.TAB_PROFILES)
                 }
             }
 
@@ -188,7 +450,52 @@ class MainActivity : BaseActivity<MainDesign>() {
 
     private suspend fun queryAppVersionName(): String {
         return withContext(Dispatchers.IO) {
-            packageManager.getPackageInfo(packageName, 0).versionName + "\n" + Bridge.nativeCoreVersion().replace("_", "-")
+            packageManager.getPackageInfo(packageName, 0).versionName + "\n" +
+                    Bridge.nativeCoreVersion().replace("_", "-")
+        }
+    }
+
+    override fun onProfileUpdateCompleted(uuid: UUID?) {
+        if (uuid == null)
+            return
+        launch {
+            var name: String? = null
+            withProfile {
+                name = queryByUUID(uuid)?.name
+            }
+            design?.showToast(
+                getString(DesignR.string.toast_profile_updated_complete, name),
+                ToastDuration.Long
+            )
+        }
+    }
+
+    override fun onProfileUpdateFailed(uuid: UUID?, reason: String?) {
+        if (uuid == null)
+            return
+        launch {
+            var name: String? = null
+            withProfile {
+                name = queryByUUID(uuid)?.name
+            }
+            design?.showToast(
+                getString(DesignR.string.toast_profile_updated_failed, name, reason),
+                ToastDuration.Long
+            ) {
+                setAction(DesignR.string.edit) {
+                    startActivity(PropertiesActivity::class.intent.setUUID(uuid))
+                }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val shell = this.shell
+        if (shell != null && shell.currentTab != ShellDesign.TAB_DASHBOARD) {
+            shell.selectTab(ShellDesign.TAB_DASHBOARD)
+        } else {
+            super.onBackPressed()
         }
     }
 
