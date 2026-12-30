@@ -67,12 +67,16 @@
 
     <!--  Proxy Design -->
     <dimen name="proxy_layout_padding">5dp</dimen>
-    <dimen name="proxy_content_padding">14dp</dimen>
+    <dimen name="proxy_content_padding">12dp</dimen>
     <dimen name="proxy_content_padding_grid3">12dp</dimen>
     <dimen name="proxy_text_margin">10dp</dimen>
     <dimen name="proxy_text_margin_grid3">5dp</dimen>
-    <dimen name="proxy_text_size">13sp</dimen>
-    <dimen name="proxy_text_size_grid3">11sp</dimen>
+    <dimen name="proxy_text_size">15sp</dimen>
+    <dimen name="proxy_subtitle_text_size">12sp</dimen>
+    <dimen name="proxy_delay_text_size">11sp</dimen>
+    <dimen name="proxy_text_size_grid3">13sp</dimen>
+    <dimen name="proxy_subtitle_text_size_grid3">11sp</dimen>
+    <dimen name="proxy_delay_text_size_grid3">10sp</dimen>
     <dimen name="proxy_card_radius">18dp</dimen>
     <dimen name="proxy_card_offset">0dp</dimen>
 

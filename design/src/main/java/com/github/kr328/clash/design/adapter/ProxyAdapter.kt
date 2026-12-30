@@ -10,6 +10,7 @@ import com.github.kr328.clash.design.component.ProxyViewState
 class ProxyAdapter(
     private val config: ProxyViewConfig,
     private val clicked: (String) -> Unit,
+    private val delayClicked: (String) -> Unit = {},
 ) : RecyclerView.Adapter<ProxyAdapter.Holder>() {
     class Holder(val view: ProxyView) : RecyclerView.ViewHolder(view)
 
@@ -31,6 +32,10 @@ class ProxyAdapter(
 
             setOnClickListener {
                 clicked(current.proxy.name)
+            }
+
+            onDelayClick = {
+                delayClicked(current.proxy.name)
             }
 
             val isSelector = selectable
@@ -57,6 +62,10 @@ class ProxyAdapter(
                 holder.view.translationY = 0f
             }
         }
+    }
+
+    fun markNodeTesting(name: String) {
+        states.firstOrNull { it.proxy.name == name }?.testing = true
     }
 
     override fun getItemCount(): Int {

@@ -75,6 +75,11 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         }
     }
 
+    /** Embedded as a shell tab page: fixed title, no back arrow. */
+    fun setTabTitle() {
+        binding.activityBarLayout.applyTabTitle(context, R.string.profiles)
+    }
+
     fun updateElapsed() {
         adapter.updateElapsed()
     }

@@ -105,7 +105,7 @@
                         android:clickable="true"
                         android:contentDescription="@string/settings"
                         android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
+                        android:foreground="@drawable/bg_dash_ripple_rounded"
                         android:onClick="@{() -> self.request(Request.OpenSettings)}">
 
                         <View
@@ -222,11 +222,9 @@
                             android:stateListAnimator="@animator/dash_press_scale"
                             android:clickable="true"
                             android:contentDescription="@{clashRunning ? @string/dash_tap_to_stop : @string/tap_to_start}"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:focusable="false"
+                            android:foreground="@drawable/bg_dash_ripple_circle"
                             android:onClick="@{() -> self.request(Request.ToggleStatus)}">
-
-                            <requestFocus />
 
                             <View
                                 android:layout_width="match_parent"
@@ -472,7 +470,7 @@
                             android:background="@{modeRule ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_card_inner}"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:foreground="@drawable/bg_dash_ripple_rounded"
                             android:gravity="center"
                             android:id="@+id/segment_rule"
                             android:onClick="@{() -> self.requestMode(Mode.Rule)}"
@@ -503,7 +501,7 @@
                             android:background="@{modeGlobal ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_card_inner}"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:foreground="@drawable/bg_dash_ripple_rounded"
                             android:gravity="center"
                             android:id="@+id/segment_global"
                             android:onClick="@{() -> self.requestMode(Mode.Global)}"
@@ -533,7 +531,7 @@
                             android:background="@{modeDirect ? @drawable/bg_dash_segment_selected : @drawable/bg_dash_card_inner}"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:foreground="@drawable/bg_dash_ripple_rounded"
                             android:gravity="center"
                             android:id="@+id/segment_direct"
                             android:onClick="@{() -> self.requestMode(Mode.Direct)}"
@@ -567,7 +565,7 @@
                     android:background="@drawable/bg_dash_card"
                     android:clickable="true"
                     android:focusable="true"
-                    android:foreground="?attr/selectableItemBackground"
+                    android:foreground="@drawable/bg_dash_ripple_card"
                     android:gravity="center_vertical"
                     android:onClick="@{() -> self.request(Request.OpenProfiles)}"
                     android:orientation="horizontal"
@@ -641,7 +639,7 @@
                             android:layout_height="52dp"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
+                            android:foreground="@drawable/bg_dash_ripple_card"
                             android:gravity="center_vertical"
                             android:onClick="@{() -> self.request(Request.OpenProviders)}"
                             android:orientation="horizontal"
@@ -682,7 +680,7 @@
                         android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
+                        android:foreground="@drawable/bg_dash_ripple_card"
                         android:gravity="center_vertical"
                         android:onClick="@{() -> self.request(Request.OpenLogs)}"
                         android:orientation="horizontal"
@@ -722,7 +720,7 @@
                         android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
+                        android:foreground="@drawable/bg_dash_ripple_card"
                         android:gravity="center_vertical"
                         android:onClick="@{() -> self.request(Request.OpenSettings)}"
                         android:orientation="horizontal"
@@ -762,7 +760,7 @@
                         android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
+                        android:foreground="@drawable/bg_dash_ripple_card"
                         android:gravity="center_vertical"
                         android:onClick="@{() -> self.request(Request.OpenHelp)}"
                         android:orientation="horizontal"
@@ -802,7 +800,7 @@
                         android:layout_height="52dp"
                         android:clickable="true"
                         android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
+                        android:foreground="@drawable/bg_dash_ripple_card"
                         android:gravity="center_vertical"
                         android:onClick="@{() -> self.request(Request.OpenAbout)}"
                         android:orientation="horizontal"
@@ -832,140 +830,12 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Clearance for the floating bottom navigation -->
+                <!-- Bottom clearance -->
                 <View
                     android:layout_width="match_parent"
-                    android:layout_height="136dp" />
+                    android:layout_height="20dp" />
             </LinearLayout>
         </ScrollView>
 
-        <!-- Floating bottom navigation -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:paddingBottom="@{self.surface.insets.bottom}">
-
-            <LinearLayout
-                android:id="@+id/bottom_nav"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_dash_nav"
-                android:orientation="horizontal"
-                android:padding="6dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_dash_nav_selected"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <View
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_dashboard" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/dashboard"
-                        android:textColor="?attr/dashAccent"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackgroundBorderless"
-                    android:gravity="center_horizontal"
-                    android:stateListAnimator="@animator/dash_press_scale"
-                    android:onClick="@{() -> self.request(Request.OpenProxy)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <View
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_proxy" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/proxy"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackgroundBorderless"
-                    android:gravity="center_horizontal"
-                    android:stateListAnimator="@animator/dash_press_scale"
-                    android:onClick="@{() -> self.request(Request.OpenProfiles)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <View
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_profile" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/profile"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackgroundBorderless"
-                    android:gravity="center_horizontal"
-                    android:stateListAnimator="@animator/dash_press_scale"
-                    android:onClick="@{() -> self.request(Request.OpenSettings)}"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <View
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/ic_dash_nav_tools" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/dash_tools"
-                        android:textColor="?attr/dashTextSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-            </LinearLayout>
-        </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

@@ -3,6 +3,14 @@
 
     <style name="ThemeOverlay" />
 
+    <!-- Proxy group chips: centred 14sp semibold label -->
+    <style name="DashTabText" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center</item>
+        <item name="textAllCaps">false</item>
+    </style>
+
     <style name="ThemeOverlay.ControlColorError">
         <item name="colorControlNormal">@color/color_error</item>
         <item name="android:textColor">@color/color_error</item>

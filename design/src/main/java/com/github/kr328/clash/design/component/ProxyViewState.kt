@@ -25,8 +25,11 @@ class ProxyViewState(
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 
-    var delay: Int = 0
+    var delay: Int = -1
         private set
+
+    /** Single-node delay test in flight; pill shows an ellipsis. */
+    var testing: Boolean = false
     var selected: Boolean = false
         private set
     private var parentNow: String = ""
@@ -60,7 +63,11 @@ class ProxyViewState(
 
         if (delay != proxy.delay) {
             delay = proxy.delay
-            delayText = if (proxy.delay in 0..Short.MAX_VALUE) proxy.delay.toString() else ""
+        }
+        delayText = when {
+            testing -> "\u2026"
+            delay in 1..Short.MAX_VALUE -> delay.toString()
+            else -> "\u2014"
         }
 
         if (parentNow !== parent.now) {
