@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
@@ -53,6 +54,64 @@ class DashboardControlsTest {
     }
 
     private fun View.child(id: Int) = checkNotNull(findViewById<View>(id))
+
+    @Test fun exitActionsShareOneCenterAcrossResults() {
+        for (dark in listOf(false, true)) for ((width, scale) in listOf(
+            320 to 2f, 360 to 1f, 412 to 1.3f, 720 to 1f
+        )) {
+            val ctx = themed(dark, scale)
+            val card = LayoutInflater.from(ctx).inflate(R.layout.dashboard_status, null) as ViewGroup
+            val refresh = card.child(R.id.exit_probe_refresh)
+            val info = card.child(R.id.exit_probe_info)
+            val row = card.child(R.id.exit_probe_row)
+            var taps = 0
+            var details = 0
+            val status = DashboardStatus(card, {}, { taps++ }, { details++ })
+            fun rect(view: View) = Rect().also {
+                view.getDrawingRect(it)
+                card.offsetDescendantRectToMyCoords(view, it)
+            }
+            fun verify(checking: Boolean = false) {
+                card.place(width - 32)
+                val icon = rect(refresh)
+                val button = rect(info)
+                assertEquals(icon.centerY(), button.centerY())
+                assertFalse(Rect.intersects(icon, button))
+                assertTrue(rect(row).contains(icon))
+                assertTrue(icon.height() >= 48 && icon.width() >= 48)
+                assertTrue(button.height() >= 48 && button.width() >= 48)
+                assertTrue(row.isFocusable && row.isClickable && info.isClickable)
+                assertFalse(row.contentDescription.isNullOrBlank())
+                assertFalse(info.contentDescription.isNullOrBlank())
+                val before = taps
+                row.performClick()
+                assertEquals(before + if (checking) 0 else 1, taps)
+                val previous = details
+                info.performClick()
+                assertEquals(previous + 1, details)
+            }
+            for (running in listOf(false, true)) {
+                status.setRunning(running)
+                status.setExit(ctx.getString(if (running) R.string.exit_probe_title
+                    else R.string.exit_probe_system), false, null, null, null, null)
+                verify()
+                status.setExit(ctx.getString(R.string.exit_probe_checking), true, null, null, null, null)
+                verify(checking = true)
+                status.setExit("🇨🇦 2001:0db8:aaaa:bbbb:cccc:dddd:eeee:1234", false,
+                    ctx.getString(R.string.exit_probe_residential), ctx.getString(R.string.exit_probe_quality_good),
+                    "Example Network ".repeat(10), 95)
+                verify()
+                val before = taps
+                card.child(R.id.exit_probe_badges).performClick()
+                assertEquals(before + 1, taps)
+                status.setExit("192.0.2.2", false, ctx.getString(R.string.exit_probe_unknown),
+                    ctx.getString(R.string.exit_probe_quality_unknown), null, null)
+                verify()
+                status.setExit(ctx.getString(R.string.exit_probe_failed), false, null, null, null, null)
+                verify()
+            }
+        }
+    }
 
     @Test fun compactPowerAndExit() {
         for (dark in listOf(false, true)) for ((width, scale) in listOf(

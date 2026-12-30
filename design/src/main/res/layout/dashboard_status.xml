@@ -108,89 +108,28 @@
             android:focusable="true"
             android:gravity="center_vertical"
             android:minHeight="48dp"
-            android:orientation="vertical">
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/exit_probe_title"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_weight="1"
+                android:ellipsize="middle"
+                android:maxLines="1"
+                android:text="@string/exit_probe_title"
+                android:textColor="?attr/dashTextPrimary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/exit_probe_title"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="middle"
-                    android:maxLines="1"
-                    android:text="@string/exit_probe_title"
-                    android:textColor="?attr/dashTextPrimary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="4dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_baseline_update"
-                    android:tint="?attr/dashAccent" />
-            </LinearLayout>
-
-            <com.github.kr328.clash.design.view.ExitBadgeLayout
-                android:id="@+id/exit_probe_badges"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:id="@+id/exit_probe_tags"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/exit_probe_type"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_dash_chip_unselected"
-                        android:gravity="center"
-                        android:paddingStart="7dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="7dp"
-                        android:paddingBottom="2dp"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/exit_probe_quality"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_dash_chip_unselected"
-                        android:gravity="center"
-                        android:paddingStart="7dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="7dp"
-                        android:paddingBottom="2dp"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/exit_probe_org"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="?attr/dashTextSecondary"
-                    android:textSize="12sp" />
-            </com.github.kr328.clash.design.view.ExitBadgeLayout>
+            <ImageView
+                android:id="@+id/exit_probe_refresh"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:padding="14dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_baseline_update"
+                android:tint="?attr/dashAccent" />
         </LinearLayout>
 
         <ImageButton
@@ -204,4 +143,59 @@
             android:src="@drawable/ic_outline_info"
             android:tint="?attr/dashTextSecondary" />
     </LinearLayout>
+
+    <com.github.kr328.clash.design.view.ExitBadgeLayout
+        android:id="@+id/exit_probe_badges"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="noHideDescendants"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/exit_probe_tags"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/exit_probe_type"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_dash_chip_unselected"
+                android:gravity="center"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:textColor="?attr/dashTextPrimary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/exit_probe_quality"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_dash_chip_unselected"
+                android:gravity="center"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:textColor="?attr/dashTextPrimary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/exit_probe_org"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/dashTextSecondary"
+            android:textSize="12sp" />
+    </com.github.kr328.clash.design.view.ExitBadgeLayout>
 </LinearLayout>
