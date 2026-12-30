@@ -6,14 +6,12 @@ import android.view.View
 import com.github.kr328.clash.design.databinding.DesignSettingsCommonBinding
 import com.github.kr328.clash.design.preference.*
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.bindAppBarElevation
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
 import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
-import kotlinx.coroutines.launch
 
 class NetworkSettingsDesign(
     context: Context,
@@ -39,27 +37,26 @@ class NetworkSettingsDesign(
         binding.scrollRoot.bindAppBarElevation(binding.activityBarLayout)
 
         val screen = preferenceScreen(context) {
+            if (running) tips(R.string.options_unavailable)
+
             val vpnDependencies: MutableList<Preference> = mutableListOf()
 
-            val vpn = switch(
+            switch(
                 value = uiStore::enableVpn,
                 icon = R.drawable.ic_baseline_vpn_lock,
                 title = R.string.route_system_traffic,
-                summary = R.string.routing_via_vpn_service
+                onChecked = { checked ->
+                    vpnDependencies.forEach { it.enabled = checked && !running }
+                },
             ) {
-                listener = OnChangedListener {
-                    vpnDependencies.forEach {
-                        it.enabled = uiStore.enableVpn
-                    }
-                }
+                enabled = !running
             }
 
-            category(R.string.vpn_service_options)
+            category(R.string.widget_vpn)
 
             switch(
                 value = srvStore::bypassPrivateNetwork,
                 title = R.string.bypass_private_network,
-                summary = R.string.bypass_private_network_summary,
                 configure = vpnDependencies::add,
             )
 
@@ -79,8 +76,7 @@ class NetworkSettingsDesign(
 
             switch(
                 value = srvStore::allowIpv6,
-                title = R.string.allow_ipv6,
-                summary = R.string.allow_ipv6_summary,
+                title = R.string.ipv6,
                 configure = vpnDependencies::add,
             )
 
@@ -111,6 +107,8 @@ class NetworkSettingsDesign(
                 configure = vpnDependencies::add,
             )
 
+            category(R.string.tools_access)
+
             selectableList(
                 value = srvStore::accessControlMode,
                 values = AccessControlMode.values(),
@@ -132,23 +130,10 @@ class NetworkSettingsDesign(
                 }
             }
 
-            if (running) {
-                vpn.enabled = false
-
-                vpnDependencies.forEach {
-                    it.enabled = false
-                }
-            } else {
-                vpn.listener?.onChanged()
-            }
+            // No editing until the first persisted master switch value arrives.
+            vpnDependencies.forEach { it.enabled = false }
         }
 
         binding.content.addView(screen.root)
-
-        if (running) {
-            launch {
-                showToast(R.string.options_unavailable, ToastDuration.Indefinite)
-            }
-        }
     }
 }

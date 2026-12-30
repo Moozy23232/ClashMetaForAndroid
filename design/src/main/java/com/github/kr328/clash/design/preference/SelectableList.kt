@@ -31,7 +31,7 @@ fun <T> PreferenceScreen.selectableList(
             set(value) {
                 field = value
 
-                this.summary = context.getText(valuesText[value])
+                this.summary = context.getText(valuesText.getOrNull(value) ?: R.string.unavailable)
             }
         override var listener: OnChangedListener? = null
     }
@@ -80,6 +80,7 @@ private fun <T> PreferenceScreen.popupSelectMenu(
 
         setOnItemClickListener { _, _, position, _ ->
             dismiss()
+            if (!impl.enabled) return@setOnItemClickListener
 
             launch(Dispatchers.Main) {
                 withContext(Dispatchers.IO) {

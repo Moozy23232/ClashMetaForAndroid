@@ -49,8 +49,9 @@ fun PreferenceScreen.clickable(
 
         override fun clicked(clicked: () -> Unit) {
             binding.root.setOnClickListener {
-                clicked()
+                if (enabled) clicked()
             }
+            binding.root.isClickable = enabled
         }
     }
 

@@ -2,6 +2,7 @@ package com.github.kr328.clash.design.preference
 
 import android.graphics.drawable.Drawable
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.github.kr328.clash.common.compat.getDrawableCompat
@@ -9,6 +10,8 @@ import com.github.kr328.clash.design.databinding.PreferenceSwitchBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.reflect.KMutableProperty0
 
@@ -24,6 +27,7 @@ fun PreferenceScreen.switch(
     @DrawableRes icon: Int? = null,
     @StringRes title: Int? = null,
     @StringRes summary: Int? = null,
+    onChecked: (Boolean) -> Unit = {},
     configure: SwitchPreference.() -> Unit = {},
 ): SwitchPreference {
     val binding = PreferenceSwitchBinding
@@ -50,15 +54,6 @@ fun PreferenceScreen.switch(
                 binding.summaryView.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
         override var listener: OnChangedListener? = null
-        override var enabled: Boolean
-            get() = binding.root.isEnabled
-            set(value) {
-                binding.root.isEnabled = value
-                binding.root.isFocusable = value
-                binding.root.isClickable = value
-                binding.root.alpha = if (value) 1.0f else 0.33f
-            }
-
     }
 
     impl.icon = icon?.let { context.getDrawableCompat(it) }
@@ -73,26 +68,41 @@ fun PreferenceScreen.switch(
 
     addElement(impl)
 
-    launch(Dispatchers.Main) {
-        val initialValue = withContext(Dispatchers.IO) {
-            value.get()
+    // Expose one action with the row's text and checked state, including on a keyboard.
+    binding.root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    binding.switchView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    binding.titleView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    binding.summaryView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    binding.root.setAccessibilityDelegate(object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = android.widget.Switch::class.java.name
+            info.text = listOfNotNull(impl.title, impl.summary).joinToString("\n")
+            info.isCheckable = true
+            info.isChecked = binding.switchView.isChecked
         }
+    })
 
-        binding.switchView.apply {
-            isChecked = initialValue
+    launch(Dispatchers.Main) {
+        val initial = withContext(Dispatchers.IO) { value.get() }
+        binding.switchView.isChecked = initial
+        onChecked(initial)
 
-            binding.root.setOnClickListener {
-                isChecked = !isChecked
-
-                this@switch.launch(Dispatchers.Main) {
-                    withContext(Dispatchers.IO) {
-                        value.set(isChecked)
-                    }
-
+        // Capture on the UI thread and persist in tap order, even across slow IPC writes.
+        val writes = Mutex()
+        binding.root.setOnClickListener {
+            if (!impl.enabled) return@setOnClickListener
+            val next = !binding.switchView.isChecked
+            binding.switchView.isChecked = next
+            onChecked(next)
+            this@switch.launch(Dispatchers.Main.immediate) {
+                writes.withLock {
+                    withContext(Dispatchers.IO) { value.set(next) }
                     impl.listener?.onChanged()
                 }
             }
         }
+        binding.root.isClickable = impl.enabled
     }
 
     return impl
