@@ -324,4 +324,6 @@
     <string name="update_install_permission_title">需要安装权限</string>
     <string name="update_install_permission_message">请允许本应用安装未知应用，然后重新检查更新。</string>
     <string name="update_open_settings">打开设置</string>
+    <string name="dash_tools_diagnostics">诊断工具</string>
+    <string name="dash_tools_support">帮助与更新</string>
 </resources>

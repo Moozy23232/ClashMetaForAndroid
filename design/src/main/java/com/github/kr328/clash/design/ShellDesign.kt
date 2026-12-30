@@ -171,6 +171,13 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         }
         updateNavSelection(0)
         setupGlassNav()
+        bindSnackbars(this)
+    }
+
+    // Every embedded page uses the fixed shell and the entire nav overlay
+    // as the snackbar host/anchor, including after the proxy page is rebuilt.
+    fun bindSnackbars(vararg pages: Design<*>) {
+        pages.forEach { it.setToastHost(binding.root, binding.bottomNavOverlay) }
     }
 
     // ---- Liquid-glass bottom nav -------------------------------------
@@ -190,7 +197,8 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         binding.bottomNav.apply {
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, 32f * density)
+                    val radius = minOf(view.width, view.height) / 2f
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
             }
             clipToOutline = true

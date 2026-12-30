@@ -72,6 +72,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
             setBuildInfo(AppUpdater.buildInfoText(this@MainActivity))
         }
         val shell = ShellDesign(this).also { this.shell = it }
+        shell.bindSnackbars(dashboard, profiles, settings)
 
         shell.setPageView(ShellDesign.TAB_DASHBOARD, dashboard.root)
         shell.setPageView(ShellDesign.TAB_PROFILES, profiles.root)
@@ -153,6 +154,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         surface.bottomOverlay = bottomOverlay
                     }
                 proxyDesign = design
+                shell.bindSnackbars(design)
 
                 val host = HorizontalScrollableHost(this).apply {
                     canConsumeSwipe = { x, y, dx ->

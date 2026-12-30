@@ -415,4 +415,6 @@
     <string name="update_install_permission_title">Install Permission Needed</string>
     <string name="update_install_permission_message">Allow this app to install unknown apps, then check for updates again.</string>
     <string name="update_open_settings">Open Settings</string>
+    <string name="dash_tools_diagnostics">Diagnostics</string>
+    <string name="dash_tools_support">Help &amp; updates</string>
 </resources>

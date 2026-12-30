@@ -38,7 +38,7 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
 
     /** Embedded as a shell tab page: fixed title, no back arrow. */
     fun setTabTitle() {
-        binding.activityBarLayout.applyTabTitle(context, R.string.settings)
+        binding.activityBarLayout.applyTabTitle(context, R.string.dash_tools)
     }
 
     /** Subtitle of the check-update row: current build date + commit. */
