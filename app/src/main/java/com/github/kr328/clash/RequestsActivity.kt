@@ -82,6 +82,9 @@ internal class RequestFeed(
     private var session = ""
     private var cursor = 0L
     private val history = ArrayDeque<ObservedConnection>()
+    // The reader is serialized. Published lists are immutable snapshots, including while a
+    // previous diff is still running. Rebuild only on a cursor change or session reset.
+    private var orderedHistory: List<ObservedConnection>? = null
 
     private fun app(uid: Int, process: String): App {
         if (uid <= 0 && process.isEmpty()) return App("", "", null)
@@ -144,6 +147,7 @@ internal class RequestFeed(
         session = next
         cursor = 0
         history.clear()
+        orderedHistory = null
         apps.evictAll()
     }
 
@@ -168,7 +172,9 @@ internal class RequestFeed(
                 require(page.getString("session") == session)
                 val rows = page.getStringArrayList("ended").orEmpty().map(::parse)
                 val next = page.getLong("cursor")
-                if (next - rows.size != cursor) history.clear()
+                val gap = next - rows.size != cursor
+                if (gap || rows.isNotEmpty()) orderedHistory = null
+                if (gap) history.clear()
                 rows.forEach { history.addLast(it) }
                 while (history.size > 1024) history.removeFirst()
                 cursor = next
@@ -176,8 +182,9 @@ internal class RequestFeed(
                 require(++chunks <= 48)
                 page = requireNotNull(query("more"))
             }
+            val ended = orderedHistory ?: history.sortedByDescending { it.start }.also { orderedHistory = it }
             return RequestScreen(
-                session, live, history.sortedByDescending { it.start }, first.getInt("total"),
+                session, live, ended, first.getInt("total"),
                 (first.getLong("until") - first.getLong("elapsed")).coerceAtLeast(0),
                 first.getBoolean("frozen"), first.getBoolean("partial"),
                 when {

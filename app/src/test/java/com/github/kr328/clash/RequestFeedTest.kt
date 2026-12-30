@@ -56,6 +56,30 @@ class RequestFeedTest {
         assertEquals(R.string.requests_offline, feed.read("read").error)
     }
 
+    @Test fun closedHistoryIsReusedOnlyForTheSameContinuousSnapshot() {
+        var pageNumber = 0
+        val feed = RequestFeed(RuntimeEnvironment.getApplication()) { _, _ ->
+            when (++pageNumber) {
+                1 -> page("a", 2, row(1, "direct"), row(2, "proxy"))
+                2 -> page("a", 2)
+                3 -> page("a", 3, row(3, "direct").replace("7000", "9000"))
+                4 -> page("a", 60, row(4, "proxy"))
+                5 -> page("b", 60, row(5, "direct"))
+                6 -> page("b", 0)
+                else -> null
+            }
+        }
+        val initial = feed.read("read").ended
+        assertSame(initial, feed.read("read").ended)
+        val next = feed.read("read").ended
+        assertEquals(listOf("3", "1", "2"), next.map { it.id })
+        assertEquals(listOf("1", "2"), initial.map { it.id })
+        assertEquals("4", feed.read("read").ended.single().id)
+        assertEquals("5", feed.read("read").ended.single().id)
+        assertTrue(feed.read("clear").ended.isEmpty())
+        assertEquals(6, pageNumber)
+    }
+
     @Test fun deniedMalformedAndInterruptedResponsesNeverPresentAnOldResult() {
         var n = 0
         val feed = RequestFeed(RuntimeEnvironment.getApplication()) { _, _ ->
