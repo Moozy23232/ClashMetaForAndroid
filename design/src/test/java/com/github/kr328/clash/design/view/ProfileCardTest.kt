@@ -153,6 +153,99 @@ class ProfileCardTest {
         }
     }
 
+    @Test fun selectionPayloadUpdatesActionsButMixedChangesStillBindAllFields() {
+        val ctx = context(1f, false)
+        val chosen = mutableListOf<Profile>()
+        val menu = mutableListOf<Profile>()
+        val adapter = ProfileAdapter({ chosen += it }, { menu += it })
+        val list = RecyclerView(ctx).apply {
+            layoutManager = GridLayoutManager(ctx, 1)
+            itemAnimator = null
+            this.adapter = adapter
+        }
+        val payloads = mutableListOf<Any?>()
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                repeat(itemCount) { payloads.add(payload) }
+            }
+        })
+        fun submit(items: List<Profile>) {
+            var committed = false
+            adapter.submitList(items) { committed = true }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!committed && System.nanoTime() < deadline) {
+                Thread.sleep(2)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertTrue(committed)
+            flush()
+        }
+        submit(data)
+        show(list, 390)
+        fun row(i: Int) = list.findViewHolderForAdapterPosition(i)!!.itemView as ProfileCard
+        val first = row(0)
+        val second = row(1)
+        val switched = data.mapIndexed { i, p -> p.copy(active = i == 1) }
+        submit(switched)
+        assertEquals(2, payloads.size)
+        assertTrue(payloads.all { it != null })
+        assertSame(first, row(0))
+        assertSame(second, row(1))
+        assertFalse(first.isSelected)
+        assertTrue(second.isSelected)
+        first.performClick()
+        second.performLongClick()
+        children(first).filterIsInstance<ImageButton>().single().performClick()
+        assertEquals(listOf(switched[0]), chosen)
+        assertEquals(listOf(switched[1], switched[0]), menu)
+
+        payloads.clear()
+        val edited = switched.toMutableList()
+        edited[1] = edited[1].copy(active = false, name = "Changed", download = 16L shl 30)
+        submit(edited)
+        assertEquals(listOf<Any?>(null), payloads)
+        assertFalse(row(1).isSelected)
+        assertTrue(children(row(1)).filterIsInstance<TextView>().any { it.text == "Changed" })
+        assertEquals(80, children(row(1)).filterIsInstance<UsageBarView>().single().usageProgress)
+        row(1).performClick()
+        assertEquals(edited[1], chosen.last())
+    }
+
+    @Test fun elapsedOnlyTouchesAttachedCardsAndRechecksBoundariesOnReturn() {
+        val ctx = context(1f, false)
+        val adapter = ProfileAdapter({}, {})
+        val list = RecyclerView(ctx).apply {
+            layoutManager = GridLayoutManager(ctx, 1)
+            this.adapter = adapter
+        }
+        var changes = 0
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                changes += itemCount
+            }
+        })
+        val item = data[0].copy(updatedAt = now - TimeUnit.HOURS.toMillis(49),
+            expire = now + TimeUnit.MINUTES.toMillis(10))
+        adapter.submitList(listOf(item))
+        show(list, 620)
+        val holder = list.findViewHolderForAdapterPosition(0) as ProfileAdapter.Holder
+        fun age(days: Int) = ctx.resources.getQuantityString(R.plurals.profiles_age_days, days, days)
+        val fields = children(holder.card).filterIsInstance<TextView>()
+        val elapsed = fields.single { it.text == age(2) }
+        val expiry = fields.single { it.background is android.graphics.drawable.GradientDrawable }
+        val current = expiry.currentTextColor
+        adapter.updateElapsed(list, now + TimeUnit.HOURS.toMillis(1))
+        assertEquals(age(2), elapsed.text.toString())
+        assertNotEquals(current, expiry.currentTextColor)
+        adapter.updateElapsed(list, now + TimeUnit.DAYS.toMillis(1))
+        assertEquals(age(3), elapsed.text.toString())
+        // Simulate a cached holder coming back with no full bind and the original wall clock.
+        adapter.onViewAttachedToWindow(holder)
+        assertEquals(age(2), elapsed.text.toString())
+        assertEquals(current, expiry.currentTextColor)
+        assertEquals(0, changes)
+    }
+
     @Test fun proportionalTrackHasNoGapWaveOrTrailingDot() {
         for (dark in listOf(true, false)) for (rtl in listOf(true, false)) {
             val ctx = context(1f, dark)
