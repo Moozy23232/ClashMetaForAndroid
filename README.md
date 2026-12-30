@@ -1,5 +1,15 @@
 ## Clash Meta for Android
 
+> **Fork note (Moozy23232):** This fork keeps the upstream core and VPN
+> service untouched (for battery life) and redesigns the UI in a
+> FlClash-inspired style (dashboard, proxy and profiles pages, sliding
+> bottom-nav tabs), implemented in native Android Views. Builds are
+> signed with a fixed fork key so APKs install over previous versions;
+> grab the arm64 APK from the Prerelease-alpha release. UI work lives on
+> the `feat/flclash-ui` branch; `main`
+> tracks upstream plus the merged UI. Licensed under GPL-3.0, same as
+> upstream.
+
 A Graphical user interface of [Clash.Meta](https://github.com/MetaCubeX/Clash.Meta) for Android
 
 ### Feature
