@@ -47,7 +47,38 @@
         <variable
             name="colorDashTextSecondary"
             type="int" />
+        <variable
+            name="profileUpdated"
+            type="String" />
+        <variable
+            name="profileExpire"
+            type="String" />
+        <variable
+            name="profileUsedPercent"
+            type="String" />
+        <variable
+            name="profileUsage"
+            type="String" />
+        <variable
+            name="profileProgress"
+            type="int" />
+        <variable
+            name="hasProfileMeta"
+            type="boolean" />
+        <variable
+            name="hasProfileUsage"
+            type="boolean" />
+        <variable
+            name="canRefreshProfile"
+            type="boolean" />
+        <variable
+            name="hasProxyGroups"
+            type="boolean" />
+        <variable
+            name="proxyGroupCount"
+            type="String" />
 
+        <import type="android.view.View" />
         <import type="com.github.kr328.clash.core.model.TunnelState.Mode" />
         <import type="com.github.kr328.clash.design.MainDesign.Request" />
     </data>
@@ -75,27 +106,9 @@
                 android:orientation="vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
+                android:paddingTop="72dp"
                 android:paddingBottom="@{(float) self.surface.insets.bottom + 16}">
 
-                <!-- Title -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="14dp">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/dashboard"
-                        android:textColor="?attr/dashTextPrimary"
-                        android:textSize="26sp"
-                        android:textStyle="bold" />
-
-                </LinearLayout>
 
                 <!-- Status card -->
                 <LinearLayout
@@ -546,12 +559,276 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Profile card (FlClash style, real subscription data) -->
+                <LinearLayout
+                    android:id="@+id/profile_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_dash_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/bg_dash_ripple_card"
+                    android:onClick="@{() -> self.request(Request.OpenProfiles)}"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:stateListAnimator="@animator/dash_press_scale">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:background="@drawable/ic_dash_profile_doc" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/dash_profile_card"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="@string/dash_refresh_profile"
+                            android:focusable="true"
+                            android:onClick="@{() -> self.request(Request.RefreshProfile)}"
+                            android:padding="9dp"
+                            android:src="@drawable/ic_baseline_sync"
+                            android:tint="?attr/dashTextSecondary"
+                            android:visibility="@{canRefreshProfile ? View.VISIBLE : View.GONE}" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_dash_chevron_right"
+                            android:tint="?attr/dashTextSecondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@{profileName != null ? profileName : @string/not_selected}"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/ic_dash_swap_horiz" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal"
+                        android:visibility="@{hasProfileMeta ? View.VISIBLE : View.GONE}">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@{profileUpdated}"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="13sp"
+                            android:visibility="@{profileUpdated != null ? View.VISIBLE : View.GONE}" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@{profileExpire}"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="13sp"
+                            android:visibility="@{profileExpire != null ? View.VISIBLE : View.GONE}" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:baselineAligned="true"
+                        android:orientation="horizontal"
+                        android:visibility="@{hasProfileUsage ? View.VISIBLE : View.GONE}">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@{profileUsedPercent}"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@{profileUsage}"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="@{hasProfileUsage ? View.VISIBLE : View.GONE}">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_dash_check"
+                            android:tint="?attr/dashAccent" />
+
+                        <ProgressBar
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="0dp"
+                            android:layout_height="6dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:max="1000"
+                            android:progress="@{profileProgress}"
+                            android:progressDrawable="@drawable/bg_dash_progress" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Strategy groups card -->
+                <LinearLayout
+                    android:id="@+id/groups_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_dash_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/bg_dash_ripple_card"
+                    android:onClick="@{() -> self.request(Request.OpenProxy)}"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:stateListAnimator="@animator/dash_press_scale"
+                    android:visibility="@{hasProxyGroups ? View.VISIBLE : View.GONE}">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:background="@drawable/ic_dash_groups" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/dash_proxy_groups"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_dash_chevron_right"
+                            android:tint="?attr/dashTextSecondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@{proxyGroupCount}"
+                            android:textColor="?attr/dashTextPrimary"
+                            android:textSize="34sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/dash_format_group_count_unit"
+                            android:textColor="?attr/dashTextSecondary"
+                            android:textSize="15sp" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <LinearLayout
+                            android:id="@+id/group_chips"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </LinearLayout>
+                </LinearLayout>
+
                 <!-- Bottom clearance -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="20dp" />
             </LinearLayout>
         </ScrollView>
+
+        <!-- Fixed transparent title bar (FlClash style): cards scroll
+             underneath; scrim gradient applied in MainDesign. -->
+        <LinearLayout
+            android:id="@+id/dash_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="@{(float) self.surface.insets.top + 14}"
+            android:paddingBottom="18dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dashboard"
+                android:textColor="?attr/dashTextPrimary"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

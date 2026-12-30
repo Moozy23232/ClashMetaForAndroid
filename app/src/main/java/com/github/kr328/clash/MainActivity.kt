@@ -175,9 +175,25 @@ class MainActivity : BaseActivity<ShellDesign>() {
             }
         }
 
+        // Real group names for the dashboard strategy-group card:
+        // live groups while running, offline-parsed groups while stopped.
+        suspend fun refreshDashboardGroups() {
+            val names = if (clashRunning) {
+                withClash {
+                    queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
+                }
+            } else {
+                loadOffline().map { it.name }
+            }
+            dashboard.setProxyGroups(names)
+        }
+
         suspend fun onTabSelected(tab: Int) {
             when (tab) {
-                ShellDesign.TAB_DASHBOARD -> dashboard.fetch(settings)
+                ShellDesign.TAB_DASHBOARD -> {
+                    dashboard.fetch(settings)
+                    refreshDashboardGroups()
+                }
                 ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
                 ShellDesign.TAB_PROFILES -> profiles.fetch()
                 ShellDesign.TAB_TOOLS -> dashboard.fetch(settings)
@@ -186,6 +202,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         dashboard.fetch(settings)
+        refreshDashboardGroups()
         ensureProxyPage(reload = false)
         profiles.fetch()
 
@@ -201,6 +218,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
                             dashboard.fetch(settings)
+                            refreshDashboardGroups()
                             if (shell.currentTab == ShellDesign.TAB_PROXY) {
                                 ensureProxyPage(reload = true)
                             }
@@ -221,6 +239,18 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 stopClashService()
                             else
                                 dashboard.startClash(shell)
+                        }
+                        MainDesign.Request.OpenProfiles ->
+                            shell.selectTab(ShellDesign.TAB_PROFILES)
+                        MainDesign.Request.OpenProxy ->
+                            shell.selectTab(ShellDesign.TAB_PROXY)
+                        MainDesign.Request.RefreshProfile -> {
+                            val active = withProfile { queryActive() }
+                            if (active != null && active.imported &&
+                                active.type != Profile.Type.File
+                            ) {
+                                withProfile { update(active.uuid) }
+                            }
                         }
                         MainDesign.Request.PatchModeRule,
                         MainDesign.Request.PatchModeGlobal,
@@ -471,7 +501,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
             setTraffic(0, 0)
 
         withProfile {
-            setProfileName(queryActive()?.name)
+            setActiveProfile(queryActive())
         }
     }
 

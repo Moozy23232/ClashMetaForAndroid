@@ -389,4 +389,13 @@
     <string name="dash_requires_running">Start Clash first</string>
     <string name="proxy_offline_preview">Not running · Offline preview</string>
     <string name="proxy_offline_provider_nodes">Provider nodes load after starting</string>
+    <string name="dash_profile_card">Profile</string>
+    <string name="dash_proxy_groups">Proxy Groups</string>
+    <string name="dash_format_updated">Updated %s</string>
+    <string name="dash_format_expire_days">%d days left</string>
+    <string name="dash_expired">Expired</string>
+    <string name="dash_format_used_percent">%d%% used</string>
+    <string name="dash_format_group_count">%d</string>
+    <string name="dash_format_group_count_unit">groups</string>
+    <string name="dash_refresh_profile">Refresh profile</string>
 </resources>
