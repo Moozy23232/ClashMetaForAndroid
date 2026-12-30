@@ -19,7 +19,8 @@ import kotlin.coroutines.resume
 
 class OverrideSettingsDesign(
     context: Context,
-    configuration: ConfigurationOverride
+    configuration: ConfigurationOverride,
+    focusDns: Boolean = false,
 ) : Design<OverrideSettingsDesign.Request>(context) {
     enum class Request {
         ResetOverride
@@ -225,7 +226,7 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
             )
 
-            category(R.string.dns)
+            category(R.string.dns, focusIn = binding.scrollRoot.takeIf { focusDns })
 
             val dnsDependencies: MutableList<Preference> = mutableListOf()
 

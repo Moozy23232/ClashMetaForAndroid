@@ -16,7 +16,6 @@ import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.Clash
-import com.github.kr328.clash.core.bridge.Bridge
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ProfilesDesign
 import com.github.kr328.clash.design.ProxyDesign
@@ -93,6 +92,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
             setBuildInfo(AppUpdater.buildInfoText(this@MainActivity))
         }
         val shell = ShellDesign(this).also { this.shell = it }
+        val tools = ToolsController(this, settings, uiStore, { clashRunning }) {
+            activityStarted && shell.currentTab == ShellDesign.TAB_TOOLS
+        }
         shell.bindSnackbars(dashboard, profiles, settings)
 
         shell.setPageView(ShellDesign.TAB_DASHBOARD, dashboard.root)
@@ -276,22 +278,24 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         suspend fun onTabSelected(tab: Int) {
+            if (tab != ShellDesign.TAB_TOOLS) tools.leave()
             if (tab != ShellDesign.TAB_PROXY) proxyDesign?.closeSearch()
             if (tab != ShellDesign.TAB_DASHBOARD) panels.close()
             when (tab) {
                 ShellDesign.TAB_DASHBOARD -> {
-                    dashboard.fetch(settings)
+                    dashboard.fetch()
                     refreshDashboardGroups()
                     dashboard.loadLocalWidgets()
                 }
                 ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
                 ShellDesign.TAB_PROFILES -> profiles.fetch()
-                ShellDesign.TAB_TOOLS -> dashboard.fetch(settings)
+                ShellDesign.TAB_TOOLS -> tools.refresh()
                 else -> Unit
             }
         }
 
-        dashboard.fetch(settings)
+        dashboard.fetch()
+        tools.refresh()
         exit.refresh.suspendDisplay()
         refreshRunningDuration()
         refreshDashboardGroups()
@@ -313,6 +317,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         while (isActive) {
             select<Unit> {
                 events.onReceive {
+                    if (it == Event.ActivityStop) tools.leave()
                     if (it == Event.ActivityStart && activityStarted) {
                         launch { AppUpdater.autoCheck(this@MainActivity) }
                     }
@@ -342,7 +347,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             refreshRunningDuration()
                             offlineCacheKey = null
                             offlineCache = emptyList()
-                            dashboard.fetch(settings)
+                            tools.refresh()
+                            dashboard.fetch()
                             refreshDashboardGroups()
                             if (shell.currentTab == ShellDesign.TAB_PROXY) {
                                 ensureProxyPage(reload = true)
@@ -362,7 +368,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                     when (it) {
                         MainDesign.Request.DashboardChanged -> {
                             refreshRunningDuration()
-                            dashboard.fetch(settings)
+                            dashboard.fetch()
                             refreshDashboardGroups()
                             if (activityStarted) dashboard.loadLocalWidgets()
                         }
@@ -585,33 +591,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             profiles.showProfileQrCode(it.profile)
                     }
                 }
-                settings.requests.onReceive {
-                    when (it) {
-                        SettingsDesign.Request.StartApp ->
-                            startActivity(AppSettingsActivity::class.intent)
-                        SettingsDesign.Request.StartNetwork ->
-                            startActivity(NetworkSettingsActivity::class.intent)
-                        SettingsDesign.Request.StartOverride ->
-                            startActivity(OverrideSettingsActivity::class.intent)
-                        SettingsDesign.Request.StartMetaFeature ->
-                            startActivity(MetaFeatureSettingsActivity::class.intent)
-                        SettingsDesign.Request.OpenProviders ->
-                            startActivity(ProvidersActivity::class.intent)
-                        SettingsDesign.Request.OpenLogs -> {
-                            if (LogcatService.running) {
-                                startActivity(LogcatActivity::class.intent)
-                            } else {
-                                startActivity(LogsActivity::class.intent)
-                            }
-                        }
-                        SettingsDesign.Request.OpenHelp ->
-                            startActivity(HelpActivity::class.intent)
-                        SettingsDesign.Request.OpenAbout ->
-                            settings.showAbout(queryAppVersionName())
-                        SettingsDesign.Request.CheckUpdate ->
-                            launch { AppUpdater.manualCheck(this@MainActivity) }
-                    }
-                }
+                settings.requests.onReceive { tools.handle(it) }
                 // Traffic ticker only while the dashboard tab is visible.
                 if (clashRunning &&
                     activityStarted &&
@@ -636,15 +616,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
     }
 
-    private suspend fun MainDesign.fetch(settings: SettingsDesign) {
+    private suspend fun MainDesign.fetch() {
         setClashRunning(clashRunning)
 
         if (shows(DashboardWidget.Outbound)) setMode(withClash { queryTunnelState().mode })
-        val providers = withClash {
-            queryProviders()
-        }
-
-        settings.setProvidersState(clashRunning, providers.isNotEmpty())
 
         if (clashRunning)
             fetchTraffic()
@@ -700,13 +675,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
         } catch (_: Exception) {
             design?.showToast(DesignR.string.unable_to_start_vpn, ToastDuration.Long)
             false
-        }
-    }
-
-    private suspend fun queryAppVersionName(): String {
-        return withContext(Dispatchers.IO) {
-            packageManager.getPackageInfo(packageName, 0).versionName + "\n" +
-                    Bridge.nativeCoreVersion().replace("_", "-")
         }
     }
 

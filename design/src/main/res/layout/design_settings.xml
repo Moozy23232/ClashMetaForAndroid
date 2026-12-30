@@ -76,6 +76,14 @@
                         app:request="@{Request.OpenLogs}"
                         app:title="@{@string/logs}"
                         app:icon="@{@drawable/ic_baseline_assignment}" />
+
+                    <include
+                        android:id="@+id/tool_traffic"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenTraffic}"
+                        app:title="@{@string/tools_traffic}"
+                        app:icon="@{@drawable/ic_tools_traffic}" />
                 </com.github.kr328.clash.design.view.SettingsSection>
 
                 <TextView
@@ -101,6 +109,22 @@
                         app:request="@{Request.StartNetwork}"
                         app:title="@{@string/network}"
                         app:icon="@{@drawable/ic_baseline_dns}" />
+
+                    <include
+                        android:id="@+id/tool_dns"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartDns}"
+                        app:title="@{@string/dns}"
+                        app:icon="@{@drawable/ic_tools_dns}" />
+
+                    <include
+                        android:id="@+id/tool_access"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.StartAccess}"
+                        app:title="@{@string/tools_access}"
+                        app:icon="@{@drawable/ic_baseline_apps}" />
 
                     <include
                         android:id="@+id/tool_start_override"
@@ -134,6 +158,34 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/section_inset"
                     android:layout_marginEnd="@dimen/section_inset">
+
+                    <include
+                        android:id="@+id/tool_language"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenLanguage}"
+                        app:title="@{@string/tools_language}"
+                        app:icon="@{@drawable/ic_tools_language}" />
+
+                    <include
+                        android:id="@+id/tool_theme"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.ChooseTheme}"
+                        app:title="@{@string/tools_theme}"
+                        app:icon="@{@drawable/ic_baseline_brightness_4}" />
+
+                    <include
+                        android:id="@+id/tool_notifications"
+                        layout="@layout/item_tools_row"
+                        app:self="@{self}"
+                        app:request="@{Request.OpenNotifications}"
+                        app:title="@{@string/service_notification_settings}"
+                        app:icon="@{@drawable/ic_tools_bell}" />
+
+                    <include
+                        android:id="@+id/tool_speed"
+                        layout="@layout/preference_switch" />
 
                     <include
                         android:id="@+id/tool_start_app"
