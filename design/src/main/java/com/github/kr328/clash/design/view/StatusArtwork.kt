@@ -2,6 +2,7 @@ package com.github.kr328.clash.design.view
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -9,10 +10,15 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
-import androidx.core.graphics.PaintCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.resolveThemedColor
 import kotlin.math.PI
@@ -30,6 +36,23 @@ class StatusField(context: Context, attrs: AttributeSet?) : TextView(context, at
             invalidate()
         }
 
+    private val preferred = textSize
+    private val minimum = maxOf(14f * resources.displayMetrics.density,
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics))
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (id == R.id.exit_probe_title && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val available = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight - 2
+            val value = text.toString()
+            val fit = if (available > 0 && value.isNotEmpty() && value.all { it == '.' || it in '0'..'9' }) {
+                val needed = paint.measureText(value).coerceAtLeast(1f)
+                (textSize * available / needed).coerceIn(minOf(minimum, preferred), preferred)
+            } else preferred
+            if (kotlin.math.abs(fit - textSize) > 0.1f) setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!loading) return super.onDraw(canvas)
         val radius = height * 0.3f
@@ -37,16 +60,16 @@ class StatusField(context: Context, attrs: AttributeSet?) : TextView(context, at
     }
 }
 
-/** Use the platform flag glyph when supported and a two-letter code on older fonts. */
+/** Native circular artwork, independent of regional-indicator fonts and emoji padding. */
 class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val ink = context.resolveThemedColor(R.attr.dashTextPrimary)
     private val base = context.resolveThemedColor(R.attr.dashCardInner)
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bounds = RectF()
-    private val mask = Path()
     private var symbol: String? = null
-    private var isFlag = false
+    private var artwork: Bitmap? = null
+    private var load: Job? = null
     private var checking = false
     private val progress = ValueAnimator.ofFloat(0f, 360f).apply {
         duration = 960L
@@ -57,12 +80,25 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     fun setCountry(code: String?, loading: Boolean) {
         val iso = code?.takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } }
-        val flag = iso?.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }?.joinToString("")
-        isFlag = flag != null && PaintCompat.hasGlyph(paint, flag)
-        symbol = if (isFlag) flag else iso
+        load?.cancel()
+        symbol = iso
+        artwork = iso?.let(CountryFlag::cached)
         checking = loading
+        if (isAttachedToWindow) loadFlag()
         syncProgress()
         invalidate()
+    }
+
+    private fun loadFlag() {
+        val code = symbol ?: return
+        if (checking || artwork != null) return
+        load = CoroutineScope(Dispatchers.Main.immediate).launch {
+            val tile = withContext(Dispatchers.IO) { CountryFlag.read(context, code) }
+            if (code == symbol && isAttachedToWindow) {
+                artwork = tile
+                invalidate()
+            }
+        }
     }
 
     private fun syncProgress() {
@@ -74,10 +110,13 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        loadFlag()
         syncProgress()
     }
 
     override fun onDetachedFromWindow() {
+        load?.cancel()
+        load = null
         progress.cancel()
         super.onDetachedFromWindow()
     }
@@ -92,12 +131,6 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         if (checking) syncProgress()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val r = minOf(w, h) * 0.43f
-        mask.rewind()
-        mask.addCircle(w / 2f, h / 2f, r, Path.Direction.CW)
-    }
-
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
@@ -108,11 +141,16 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         canvas.drawCircle(cx, cy, r * 0.86f, paint)
         paint.color = ink
         if (mark != null && !checking) {
-            canvas.save()
-            canvas.clipPath(mask)
-            paint.textSize = if (isFlag) r * 2.15f else r * 0.67f
-            canvas.drawText(mark, cx, cy - (paint.ascent() + paint.descent()) / 2f, paint)
-            canvas.restore()
+            val bitmap = artwork
+            if (bitmap != null) {
+                val edge = r * 0.86f
+                bounds.set(cx - edge, cy - edge, cx + edge, cy + edge)
+                paint.isFilterBitmap = true
+                canvas.drawBitmap(bitmap, null, bounds, paint)
+            } else {
+                paint.textSize = r * 0.67f
+                canvas.drawText(mark, cx, cy - (paint.ascent() + paint.descent()) / 2f, paint)
+            }
         } else {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = r * 0.076f

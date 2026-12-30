@@ -29,9 +29,11 @@ internal object ExitIpProbe {
     fun routeAllowed(
         running: Boolean, serviceRunning: Boolean, vpnReady: Boolean,
         vpnTransport: Boolean, ownerMatches: Boolean,
+        confirmedDirect: Boolean = false,
     ): Boolean {
         if (running != serviceRunning) return false
-        return if (running) vpnReady && vpnTransport && ownerMatches else !vpnReady
+        return if (running) vpnReady && vpnTransport && ownerMatches
+        else !vpnReady && !vpnTransport && confirmedDirect
     }
 
     fun classify(mobile: Boolean?, datacenter: Boolean?): Type = when {
@@ -80,9 +82,12 @@ internal object ExitIpProbe {
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
-    suspend fun query(network: Network): Result = withContext(Dispatchers.IO) {
+    suspend fun query(vpn: Network?): Result = withContext(Dispatchers.IO) {
         ensureActive()
-        val connection = network.openConnection(URL("https://api.ipquery.io/?format=json")) as HttpsURLConnection
+        val url = URL("https://api.ipquery.io/?format=json")
+        // Only pin a confirmed VPN. Stopped probes use Android's current default,
+        // so a VPN established during the handover can never be bypassed.
+        val connection = (vpn?.openConnection(url) ?: url.openConnection()) as HttpsURLConnection
         suspendCancellableCoroutine { continuation ->
             // Cancellation can arrive on the UI thread during a blocking TLS/read call.
             continuation.invokeOnCancellation {

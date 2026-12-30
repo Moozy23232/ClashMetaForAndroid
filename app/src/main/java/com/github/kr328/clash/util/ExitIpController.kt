@@ -50,10 +50,14 @@ internal class ExitIpController(
         val status = withContext(Dispatchers.IO) { statusClient.runtimeStatus() } ?: return null
         val network = connections?.activeNetwork ?: return null
         val caps = connections.getNetworkCapabilities(network) ?: return null
+        if (dashboard.pendingPowerTarget != null) return null
+        val direct = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            connections.defaultProxy == null && connections.boundNetworkForProcess == null
         val ownerMatches = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || caps.ownerUid == Process.myUid()
         if (!ExitIpProbe.routeAllowed(
                 running(), status.running, status.vpnReady,
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN), ownerMatches
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN), ownerMatches, direct
             )
         ) return null
         return Route(status.running, network, status.startedAt)
@@ -62,7 +66,7 @@ internal class ExitIpController(
     private suspend fun lookup(): Observation? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         val before = route() ?: return null
-        val result = ExitIpProbe.query(before.network)
+        val result = ExitIpProbe.query(before.network.takeIf { before.running })
         if (before != route()) return null
         return Observation(before.running, result)
     }
@@ -121,13 +125,12 @@ internal class ExitIpController(
                     info.score >= 50 -> R.string.exit_probe_quality_normal
                     else -> R.string.exit_probe_quality_risky
                 })
-                val flag = info.country?.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }?.joinToString("")
-                val address = listOfNotNull(flag, info.ip).joinToString(" ")
+                val address = listOfNotNull(info.country, info.ip).joinToString(" ")
                 val org = info.organization ?: getString(R.string.exit_probe_org_unknown)
                 val scope = getString(if (viaVpn) R.string.exit_probe_scope_vpn else R.string.exit_probe_scope_system)
                 details = listOf(scope, address, "$type · $quality", org).joinToString("\n")
                 dashboard.setExitProbe(
-                    if (viaVpn) info.ip else getString(R.string.exit_probe_system_ip, info.ip),
+                    info.ip,
                     country = info.country,
                     type = type, quality = quality, organization = org, score = info.score,
                 )

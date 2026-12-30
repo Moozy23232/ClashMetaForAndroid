@@ -112,7 +112,9 @@ internal class DashboardStatus(
         row.contentDescription = if (checking) address else listOfNotNull(
             country, context.getString(R.string.exit_probe_refresh)
         ).joinToString(", ")
-        info.contentDescription = listOfNotNull(address, networkType, rating,
+        val scope = if (networkType == null) null else context.getString(
+            if (running) R.string.exit_probe_scope_vpn else R.string.exit_probe_scope_system)
+        info.contentDescription = listOfNotNull(scope, address, networkType, rating,
             organization, context.getString(R.string.exit_probe_settings)).joinToString(", ")
         flag.setCountry(country, checking)
         title.loading = checking
