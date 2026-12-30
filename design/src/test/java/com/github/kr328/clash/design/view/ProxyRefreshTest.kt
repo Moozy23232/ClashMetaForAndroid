@@ -2,6 +2,8 @@ package com.github.kr328.clash.design.view
 
 import android.app.Activity
 import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
@@ -110,6 +112,30 @@ class ProxyRefreshTest {
         grid.toggle(0)
         assertEquals(172, grid.headerPosition(1))
         assertEquals("n173", grid.source(0).states.first().proxy.name)
+    }
+
+    @Test fun changingColumnsRelaysOutTheSameLoadedPage() {
+        val owner = ProxyState("n1")
+        val rows = ProxyAdapter(config, {})
+        val pager = ProxyPageAdapter(Surface(), config, listOf(rows)) {}
+        val activity = controller.get()
+        val holder = pager.onCreateViewHolder(FrameLayout(activity), 0)
+        pager.onBindViewHolder(holder, 0)
+        val grid = holder.recyclerView
+        grid.itemAnimator = null
+        activity.setContentView(holder.root)
+        val width = View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY)
+        val height = View.MeasureSpec.makeMeasureSpec(840, View.MeasureSpec.EXACTLY)
+        for (columns in listOf(2, 1, 3, 2)) {
+            config.proxyLine = columns
+            runOnMain { assertTrue(pager.updateAdapter(0, data, true, owner, emptyMap())) }
+            shadowOf(Looper.getMainLooper()).idleFor(48, TimeUnit.MILLISECONDS)
+            holder.root.measure(width, height)
+            holder.root.layout(0, 0, 390, 840)
+            val top = grid.getChildAt(0).top
+            assertEquals(columns, (0 until grid.childCount).count { grid.getChildAt(it).top == top })
+            runOnMain { assertFalse(pager.updateAdapter(0, data, true, owner, emptyMap())) }
+        }
     }
 
     @Test fun anOlderWorkerCannotPublishAStaleGroupOrDeclareItReady() = runOnMain {

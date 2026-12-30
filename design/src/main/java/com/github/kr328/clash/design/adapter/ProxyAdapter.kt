@@ -23,6 +23,7 @@ class ProxyAdapter(
     private var version = 0L
     private var selection: String? = null
     private var owner: ProxyState? = null
+    private var columns = 0
 
     // Shared by the standalone page grid and each section in the vertical list. The worker
     // only compares immutable node fields and owner identities, never animated view state.
@@ -36,7 +37,6 @@ class ProxyAdapter(
         val oldName = selection
         val name = parent.now
         val common = minOf(previous.size, proxies.size)
-        val all = selectable != canSelect || owner !== parent
         var first = common
         var end = 0
         val next = withContext(Dispatchers.Default) {
@@ -60,6 +60,8 @@ class ProxyAdapter(
             result ?: previous
         }
         if (ticket != version) return@withContext false
+        // The menu changes the column count in place before requesting equal rows again.
+        val all = selectable != canSelect || owner !== parent || columns != config.proxyLine
         val selected = owner !== parent || oldName != parent.now
         if (all || name != parent.now) {
             first = 0
@@ -69,6 +71,7 @@ class ProxyAdapter(
         beforeCommit()
         states = next
         owner = parent
+        columns = config.proxyLine
         selection = parent.now
         selectable = canSelect
         publish(previous.size, first, (end - first).coerceAtLeast(0), selected)
