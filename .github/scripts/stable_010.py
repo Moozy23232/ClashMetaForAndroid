@@ -58,6 +58,17 @@ def sdk_tools():
     return max(versions, key=lambda p: tuple(map(int, p.name.split("."))))
 
 
+def check_signature(report, name):
+    # apksigner 37 labels the certificate by scheme. Versions 35/36 use an index.
+    lines = report.splitlines()
+    certificates = [line for line in lines if "certificate SHA-256 digest:" in line]
+    require("Number of signers: 1" in lines and
+            "Verified using v2 scheme (APK Signature Scheme v2): true" in lines and
+            certificates in ([f"Signer #1 certificate SHA-256 digest: {CERT}"],
+                             [f"V2 Signer: certificate SHA-256 digest: {CERT}"]),
+            f"Unexpected APK signature: {name}")
+
+
 def inspect_apk(path, abi):
     tools = sdk_tools()
     out = run(tools / "aapt2", "dump", "badging", path)
@@ -65,9 +76,7 @@ def inspect_apk(path, abi):
     require(out.startswith(expected) and "application-label:'Clash Meta Sigma'" in out,
             f"Unexpected packaged identity: {path.name}")
     signatures = run(tools / "apksigner", "verify", "--verbose", "--print-certs", path)
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", signatures, re.M)
-    require(signers == [CERT] and "Verified using v2 scheme (APK Signature Scheme v2): true" in signatures,
-            f"Unexpected APK signature: {path.name}")
+    check_signature(signatures, path.name)
     with zipfile.ZipFile(path) as apk:
         packaged = {n.split("/")[1] for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")}
         require(packaged == (ABIS if abi == "universal" else {abi}), "Wrong native ABI set")

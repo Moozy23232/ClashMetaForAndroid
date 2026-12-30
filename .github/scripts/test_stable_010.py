@@ -40,12 +40,24 @@ class SignedOutputs(unittest.TestCase):
         def android(tool, *_):
             if tool.name == "aapt2":
                 return self.identity
-            return ("Verified using v2 scheme (APK Signature Scheme v2): true\n"
+            return ("Number of signers: 1\n"
+                    "Verified using v2 scheme (APK Signature Scheme v2): true\n"
                     f"Signer #1 certificate SHA-256 digest: {self.cert}\n")
 
         with patch.object(s, "sdk_tools", return_value=Path("sdk")), patch.object(s, "run", android), \
                 contextlib.redirect_stdout(io.StringIO()):
             return s.verify(self.directory)
+
+    def test_same_v2_signer_on_build_tools_35_36_and_37(self):
+        for prefix in ("Signer #1", "V2 Signer:"):
+            cert = f"{prefix} certificate SHA-256 digest: {s.CERT}\n"
+            report = ("Number of signers: 1\n"
+                      "Verified using v2 scheme (APK Signature Scheme v2): true\n" + cert)
+            s.check_signature(report, "fixture.apk")
+            for bad in (report.replace("signers: 1", "signers: 2"), report + cert,
+                        report.replace(s.CERT, "0" * 64), report.replace("true", "false"),
+                        report.replace(prefix, "V3 Signer:"), report.replace(cert, "")):
+                self.assertRaises(ValueError, s.check_signature, bad, "fixture.apk")
 
     def test_all_five(self):
         self.assertEqual(len(self.verify()), 5)
