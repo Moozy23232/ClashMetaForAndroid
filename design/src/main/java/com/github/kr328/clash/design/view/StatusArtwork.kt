@@ -31,6 +31,7 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.resolveThemedColor
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** A static skeleton occupies the exact line box used by the result. */
@@ -253,6 +254,7 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
     private val buttonCurve = PathInterpolator(0.3f, 1.25f, 0.5f, 1f)
     private val strength = if (ColorUtils.calculateLuminance(card) < 0.5) 1.4f else 1f
     private fun tint(alpha: Float) = ColorUtils.setAlphaComponent(accent, (alpha * strength * 255).toInt())
+    private val stoppedGlow = RadialGradient(0f, 0f, 1f, tint(0.16f), tint(0.11f), Shader.TileMode.CLAMP)
     private val glow = RadialGradient(0f, 0f, 1f, tint(0.16f), tint(0.03f), Shader.TileMode.CLAMP)
     private val shade = RadialGradient(0f, 0f, 1f, intArrayOf(0x29000000, 0x21000000, 0),
         floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
@@ -392,10 +394,20 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
         canvas.scale(extent, extent)
         contour(6, open, 0.063f)
         paint.style = Paint.Style.FILL
-        paint.shader = glow
-        paint.alpha = 255
-        canvas.drawPath(shape, paint)
+        // Crossfade only during the existing start/stop morph. At rest there is just
+        // one draw, and the wide running glow keeps its original, much softer edge.
+        if (open < 1f) {
+            paint.shader = stoppedGlow
+            paint.alpha = ((1f - open) * 255).roundToInt()
+            canvas.drawPath(shape, paint)
+        }
+        if (open > 0f) {
+            paint.shader = glow
+            paint.alpha = (open * 255).roundToInt()
+            canvas.drawPath(shape, paint)
+        }
         paint.shader = null
+        paint.alpha = 255
         canvas.restoreToCount(save)
     }
 
