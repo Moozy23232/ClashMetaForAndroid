@@ -15,6 +15,12 @@ class ProxyViewState(
     private val parent: ProxyState,
     private val link: ProxyState?
 ) {
+    // A same-name group can be recreated after a profile change. Keep the actual live
+    // selection objects, not equal values from an old group or a search result.
+    private val wasGroup = proxy.isGroup
+    internal fun matches(value: Proxy, owner: ProxyState, linked: ProxyState?) =
+        parent === owner && link === linked && wasGroup == value.isGroup && proxy == value
+
     val title: String = if (proxy.isGroup) proxy.name else proxy.title
     var subtitle: String = if (proxy.isGroup) proxy.type else proxy.subtitle
         private set

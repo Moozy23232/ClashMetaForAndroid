@@ -135,6 +135,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         val reloadLock = Semaphore(10)
         var proxyNames: List<String> = emptyList()
         var proxyStates: List<ProxyState> = emptyList()
+        var proxyLinks: Map<String, ProxyState> = emptyMap()
         var proxyForwarder: Job? = null
         var proxyOffline = false
         var offlineGroups: List<OfflineGroup> = emptyList()
@@ -200,6 +201,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 proxyStates = List(names.size) {
                     ProxyState(if (offlineMode) "" else "?")
                 }
+
+                // Group membership is stable for this page. Values point to the live selectors.
+                proxyLinks = if (offlineMode) emptyMap()
+                    else names.indices.associateBy({ names[it] }, { proxyStates[it] })
 
                 val design = ProxyDesign(this, mode, names, uiStore, offlineMode)
                     .apply {
@@ -460,8 +465,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                     if (proxyDesign !== design) return@onReceive
                     val names = proxyNames
                     val states = proxyStates
-                    val unorderedStates =
-                        names.indices.map { idx -> names[idx] to states[idx] }.toMap()
+                    val links = proxyLinks
 
                     when (request) {
                         ProxyDesign.Request.ReLaunch -> {
@@ -507,7 +511,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                         group.proxies,
                                         group.type == "Selector",
                                         state,
-                                        unorderedStates
+                                        links
                                     )
                                 }
                             }
@@ -530,7 +534,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             if (proxyOffline || !clashRunning || request.index !in names.indices) return@onReceive
                             launch {
                                 design.performDelayTest(request, names[request.index], states[request.index],
-                                    unorderedStates, uiStore) { proxyDesign === design && clashRunning }
+                                    links, uiStore) { proxyDesign === design && clashRunning }
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {

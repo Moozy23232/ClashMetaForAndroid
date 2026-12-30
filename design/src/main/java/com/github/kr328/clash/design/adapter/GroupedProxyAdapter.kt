@@ -11,10 +11,8 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.component.ProxyGroupDecoration
 import com.github.kr328.clash.design.component.ProxyGroupHeader
 import com.github.kr328.clash.design.component.ProxyViewConfig
-import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.github.kr328.clash.design.util.invalidateChildren
 
 /** One virtualized grid across all groups; no nested lists or per-node blur. */
 class GroupedProxyAdapter(
@@ -243,26 +241,25 @@ class GroupedProxyAdapter(
     suspend fun updateGroup(
         group: Int, proxies: List<Proxy>, selectable: Boolean,
         parent: ProxyState, links: Map<String, ProxyState>
-    ) {
-        val newStates = withContext(Dispatchers.Default) {
-            proxies.map { ProxyViewState(config, it, parent, if (it.isGroup) links[it.name] else null) }
-        }
-        withContext(Dispatchers.Main) {
-            if (unfold?.group == group) settle()
-            val adapter = adapters[group]
-            val oldCount = adapter.itemCount
+    ): Boolean {
+        val adapter = adapters[group]
+        return adapter.replace(proxies, selectable, parent, links,
+            beforeCommit = { if (unfold?.group == group) settle() }
+        ) { oldCount, first, count, selected ->
             parents[group] = parent
-            adapter.selectable = selectable
-            adapter.states = newStates
-            rebuildStarts()
+            val size = adapter.itemCount
+            if (size != oldCount) rebuildStarts()
             val start = starts[group]
-            notifyItemChanged(start)
+            if (selected || (size == 0) != (oldCount == 0)) notifyItemChanged(start)
             if (!collapsed[group]) {
-                val common = minOf(oldCount, newStates.size)
-                notifyItemRangeChanged(start + 1, common)
-                if (oldCount > common) notifyItemRangeRemoved(start + 1 + common, oldCount - common)
-                if (newStates.size > common) notifyItemRangeInserted(start + 1 + common, newStates.size - common)
+                if (count > 0) notifyItemRangeChanged(start + 1 + first, count)
+                if (oldCount > size) notifyItemRangeRemoved(start + 1 + size, oldCount - size)
+                if (size > oldCount) notifyItemRangeInserted(start + 1 + oldCount, size - oldCount)
+                // The shared surface gives only the final grid row a bottom inset.
+                if (size != oldCount) list?.invalidateItemDecorations()
             }
+            // Other visible groups may contain a link to this selector.
+            if (selected) list?.invalidateChildren()
         }
     }
 }
