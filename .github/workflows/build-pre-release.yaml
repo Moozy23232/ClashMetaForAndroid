@@ -5,6 +5,11 @@ on:
     branches:
       - main
 
+# Keep run_number ordering and never cancel a job halfway through swapping assets.
+concurrency:
+  group: publish-prerelease-alpha
+  cancel-in-progress: false
+
 jobs:
   BuildPreRelease:
     runs-on: ubuntu-latest
@@ -73,31 +78,10 @@ jobs:
           ./gradlew --no-daemon app:assembleAlphaRelease
           python3 .github/scripts/alpha_manifest.py
 
-      # Delete old Prerelease-alpha
-      - uses: dev-drprasad/delete-tag-and-release@v1.1
-        with:
-          tag_name: Prerelease-alpha
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          delete_release: true
+      - name: Check Alpha publication and recovery
+        run: python3 -m unittest discover -s .github/scripts -p test_publish_alpha.py
 
-      - name: Tag Repo
-        uses: richardsimko/update-tag@v3
-        with:
-          tag_name: Prerelease-alpha
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Alpha
-        uses: softprops/action-gh-release@v3
-        if: ${{  success() }}
-        with:
-          tag_name: Prerelease-alpha
-          files: app/build/outputs/apk/alpha/release/*
-          prerelease: true
-          generate_release_notes: true
-
-      # Publish the index last, only after the complete APK upload succeeded.
-      - name: Upload Alpha update manifest
+      - name: Publish verified Alpha assets in place
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload Prerelease-alpha "$RUNNER_TEMP/alpha-update.json" --repo "$GITHUB_REPOSITORY"
+        run: python3 .github/scripts/publish_alpha.py
