@@ -36,7 +36,7 @@ import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.ProxyGroupReads
 import com.github.kr328.clash.util.ShellPageReads
-import com.github.kr328.clash.util.loadOfflineGroups
+import com.github.kr328.clash.util.OfflinePreviewCache
 import com.github.kr328.clash.util.performDelayTest
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
@@ -144,16 +144,13 @@ class MainActivity : BaseActivity<ShellDesign>() {
         var proxyForwarder: Job? = null
         var proxyOffline = false
         var offlineGroups: List<OfflineGroup> = emptyList()
-        data class OfflineCacheKey(val uuid: UUID, val updatedAt: Long, val modified: Long, val size: Long)
-        var offlineCacheKey: OfflineCacheKey? = null
-        var offlineCache: List<OfflineGroup> = emptyList()
+        val offlineCache = OfflinePreviewCache()
 
         // While the core is stopped, preview the active profile's groups
         // parsed from its config.yaml (read-only, no fake delay/selection).
         suspend fun preview(active: Profile?): List<OfflineGroup> {
             if (active == null || !active.imported) {
-                offlineCacheKey = null
-                offlineCache = emptyList()
+                offlineCache.invalidate()
                 return emptyList()
             }
 
@@ -161,20 +158,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 .resolve(active.uuid.toString())
                 .resolve("config.yaml")
 
-            return withContext(Dispatchers.IO) {
-                val key = OfflineCacheKey(active.uuid, active.updatedAt, file.lastModified(), file.length())
-                if (offlineCacheKey == key) return@withContext offlineCache
-                val parsed = loadOfflineGroups(file, getString(DesignR.string.proxy_offline_provider_nodes))
-                // Avoid caching a read that raced with a profile rewrite.
-                if (file.lastModified() == key.modified && file.length() == key.size) {
-                    offlineCacheKey = key
-                    offlineCache = parsed
-                } else {
-                    offlineCacheKey = null
-                    offlineCache = emptyList()
-                }
-                parsed
-            }
+            return offlineCache.get(active.uuid, active.updatedAt, file,
+                getString(DesignR.string.proxy_offline_provider_nodes))
         }
 
         suspend fun loadOffline() = preview(withProfile { queryActive() })
@@ -255,8 +240,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
             }
 
             if (!running) {
-                // Refresh cached members even when group names are unchanged
-                // (e.g. the active profile was edited while stopped).
+                // Only a cache hit on the very same page can skip delivery. A changed
+                // file can retain all group names, and a new layout needs every group.
+                if (!created && proxyOffline && offlineGroups === offline) return
                 offlineGroups = offline
             }
 
@@ -389,8 +375,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 else -> Unit
                             }
                             reads.invalidate(profileChanged = it == Event.ProfileChanged)
-                            offlineCacheKey = null
-                            offlineCache = emptyList()
+                            offlineCache.invalidate()
                             dashboard.setClashRunning(clashRunning)
                             if (!clashRunning) {
                                 runningSince = null

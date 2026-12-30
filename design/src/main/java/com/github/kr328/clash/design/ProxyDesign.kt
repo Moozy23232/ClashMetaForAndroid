@@ -54,6 +54,25 @@ class ProxyDesign(
     private val binding = DesignProxyBinding
         .inflate(context.layoutInflater, context.root, false)
 
+    private val extraHeaderHeight = if (offline && groupNames.isNotEmpty()) {
+        val notice = binding.offlineView
+        notice.visibility = View.VISIBLE
+        notice.maxLines = 1
+        notice.ellipsize = android.text.TextUtils.TruncateAt.END
+        // Use the actual font metrics, including fallback fonts and Android's font scaling.
+        val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        notice.measure(spec, spec)
+        val noticeHeight = maxOf(notice.layoutParams.height, notice.measuredHeight)
+        notice.layoutParams.height = noticeHeight
+
+        // The offline page lives in the shell. Before Android 14, linear font scaling
+        // can also grow its single-line title past the toolbar's minimum height.
+        val title = checkNotNull(binding.activityBarLayout.findViewById<TextView>(R.id.activity_bar_title_view))
+        title.setText(R.string.proxy)
+        title.measure(spec, spec)
+        noticeHeight + (title.measuredHeight - context.getPixels(R.dimen.toolbar_height)).coerceAtLeast(0)
+    } else 0
+
     private val config = ProxyViewConfig(context, uiStore.proxyLine, nested = uiStore.proxyGrouped)
     private val grouped = uiStore.proxyGrouped
     private val initialGroup = groupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
@@ -160,10 +179,6 @@ class ProxyDesign(
             menu.show()
         }
 
-        if (offline && groupNames.isNotEmpty()) {
-            binding.offlineView.visibility = View.VISIBLE
-        }
-
         if (groupNames.isEmpty()) {
             binding.emptyView.visibility = View.VISIBLE
 
@@ -212,9 +227,7 @@ class ProxyDesign(
                             }
                         )
                     },
-                    extraTopPx = if (offline)
-                        context.getPixels(R.dimen.proxy_offline_notice_height)
-                    else 0
+                    extraTopPx = extraHeaderHeight
                 ) {
                     if (it == currentItem)
                         updateUrlTestButtonStatus()
@@ -302,8 +315,7 @@ class ProxyDesign(
         list.adapter = a
         list.itemAnimator = null
         list.bindInsets(surface,
-            context.getPixels(R.dimen.toolbar_height) +
-                (if (offline) context.getPixels(R.dimen.proxy_offline_notice_height) else 0),
+            context.getPixels(R.dimen.toolbar_height) + extraHeaderHeight,
             context.getPixels(R.dimen.dash_fab_clearance),
             context.getPixels(R.dimen.dash_page_padding))
         list.visibility = View.VISIBLE
