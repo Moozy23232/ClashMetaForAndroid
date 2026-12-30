@@ -3,6 +3,7 @@ package com.github.kr328.clash.design
 import android.content.Context
 import android.content.res.ColorStateList
 import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.core.model.Proxy
@@ -115,16 +116,17 @@ class ProxyDesign(
             binding.urlTestFloatView.backgroundTintList = ColorStateList.valueOf(
                 context.resolveThemedColor(R.attr.dashAccent)
             )
-            binding.tabLayoutView.setTabTextColors(
-                ColorStateList(
-                    arrayOf(
-                        intArrayOf(android.R.attr.state_selected),
-                        intArrayOf()
-                    ),
-                    intArrayOf(
-                        context.resolveThemedColor(R.attr.dashOnAccentColor),
-                        context.resolveThemedColor(R.attr.dashTextSecondary)
-                    )
+            // Group chips use a custom centered TextView (item_dash_tab)
+            // instead of TabLayout's built-in tab text, whose alignment
+            // inside the pill background was off-center.
+            val chipTextColors = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_selected),
+                    intArrayOf()
+                ),
+                intArrayOf(
+                    context.resolveThemedColor(R.attr.dashOnAccentColor),
+                    context.resolveThemedColor(R.attr.dashTextSecondary)
                 )
             )
 
@@ -163,6 +165,12 @@ class ProxyDesign(
 
             TabLayoutMediator(binding.tabLayoutView, binding.pagesView) { tab, index ->
                 tab.text = groupNames[index]
+                tab.customView = (context.layoutInflater.inflate(
+                    R.layout.item_dash_tab, binding.tabLayoutView, false
+                ) as TextView).apply {
+                    text = groupNames[index]
+                    setTextColor(chipTextColors)
+                }
             }.attach()
 
             val initialPosition = groupNames.indexOf(uiStore.proxyLastGroup)

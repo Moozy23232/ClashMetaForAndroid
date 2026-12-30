@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proxy group chip: a single centered TextView so the label is always
+     horizontally and vertically centered inside the pill, selected or not. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="36dp"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:background="@drawable/bg_dash_chip_selector"
+    android:gravity="center"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:textSize="14sp"
+    android:textStyle="bold" />
