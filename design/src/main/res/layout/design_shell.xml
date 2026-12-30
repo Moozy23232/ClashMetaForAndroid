@@ -31,10 +31,17 @@
             android:layout_gravity="bottom"
             android:paddingBottom="@{self.surface.insets.bottom}">
 
+            <!-- Fixed height is load-bearing: nav_blur/nav_tint are
+                 match_parent children, and a plain View measures to
+                 the full AT_MOST height inside a wrap_content parent,
+                 which stretched the pill (and the blurred snapshot)
+                 over the whole screen and pushed the nav row to the
+                 top. 72dp = 6dp padding x2 + 8dp item padding x2 +
+                 24dp icon + 4dp gap + ~16dp label. -->
             <FrameLayout
                 android:id="@+id/bottom_nav"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="72dp"
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="16dp"
                 android:layout_marginTop="4dp"
@@ -59,7 +66,8 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="6dp">
 
