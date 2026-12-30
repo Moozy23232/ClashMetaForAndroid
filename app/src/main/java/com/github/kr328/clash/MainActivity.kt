@@ -34,6 +34,7 @@ import com.github.kr328.clash.util.DashboardShortcuts
 import com.github.kr328.clash.util.DashboardTrafficReads
 import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
+import com.github.kr328.clash.util.ProxyGroupReads
 import com.github.kr328.clash.util.ShellPageReads
 import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.performDelayTest
@@ -51,8 +52,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import com.github.kr328.clash.design.R as DesignR
 
@@ -67,12 +66,14 @@ class MainActivity : BaseActivity<ShellDesign>() {
     private var proxyDesign: ProxyDesign? = null
     private var shell: ShellDesign? = null
 
+    private val groupReads = ProxyGroupReads(this)
     private val trafficReads = DashboardTrafficReads(SystemClock::elapsedRealtime)
     private var exitIp: ExitIpController? = null
     private var shortcuts: DashboardShortcuts? = null
 
     override fun onStop() {
         // Do not wait for the event loop, which may be busy with a binder call.
+        groupReads.stop()
         trafficReads.reset()
         exitIp?.setForeground(false)
         shortcuts?.close()
@@ -137,7 +138,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         // ---- Proxy page (recreated when the group list changes) ----
         val proxyRequests = Channel<Pair<ProxyDesign, ProxyDesign.Request>>(Channel.UNLIMITED)
-        val reloadLock = Semaphore(10)
         var proxyNames: List<String> = emptyList()
         var proxyStates: List<ProxyState> = emptyList()
         var proxyLinks: Map<String, ProxyState> = emptyMap()
@@ -197,6 +197,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         suspend fun ensureProxyPage(preloaded: Groups? = null) {
             val reload = preloaded == null
+            if (reload) groupReads.stop()
             val (running, names, offline) = preloaded ?: if (clashRunning) {
                 readGroups(true, null)
             } else {
@@ -326,7 +327,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         suspend fun onTabSelected(tab: Int) {
             if (tab != ShellDesign.TAB_TOOLS) tools.leave()
-            if (tab != ShellDesign.TAB_PROXY) proxyDesign?.closeSearch()
+            if (tab != ShellDesign.TAB_PROXY) {
+                groupReads.stop()
+                proxyDesign?.closeSearch()
+            }
             if (tab != ShellDesign.TAB_DASHBOARD) {
                 trafficReads.reset()
                 panels.close()
@@ -507,45 +511,22 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             ensureProxyPage()
                         }
                         ProxyDesign.Request.ReloadAll -> {
-                            names.indices.forEach { idx ->
-                                design.requests.trySend(ProxyDesign.Request.Reload(idx))
-                            }
-                        }
-                        is ProxyDesign.Request.Reload -> {
                             if (proxyOffline) {
-                                val group = offlineGroups.getOrNull(request.index)
-                                if (group != null) {
-                                    design.updateGroup(
-                                        request.index,
-                                        group.members,
-                                        true,
-                                        states[request.index],
-                                        emptyMap()
-                                    )
+                                // The offline preview already owns the profile's members.
+                                for ((index, group) in offlineGroups.withIndex()) {
+                                    if (!activityStarted || shell.currentTab != ShellDesign.TAB_PROXY) break
+                                    design.updateGroup(index, group.members, true, states[index], emptyMap())
                                 }
-                            } else if (request.index in names.indices) {
-                                val state = states[request.index]
-                                val before = state.now
-                                launch {
-                                    val group = reloadLock.withPermit {
-                                        withClash {
-                                            queryProxyGroup(
-                                                names[request.index],
-                                                uiStore.proxySort
-                                            )
-                                        }
-                                    }
-                                    // An earlier reload must not undo a newer tap.
-                                    if (state.now != before || proxyDesign !== design) return@launch
-                                    state.now = group.now
-
-                                    design.updateGroup(
-                                        request.index,
-                                        group.proxies,
-                                        group.type == "Selector",
-                                        state,
-                                        links
-                                    )
+                            } else {
+                                val sort = uiStore.proxySort
+                                groupReads.refresh(states, visible = {
+                                    proxyDesign === design && activityStarted && clashRunning &&
+                                        shell.currentTab == ShellDesign.TAB_PROXY
+                                }, query = { index ->
+                                    withClash { queryProxyGroup(names[index], sort) }
+                                }) { index, group ->
+                                    design.updateGroup(index, group.proxies, group.type == "Selector",
+                                        states[index], links)
                                 }
                             }
                         }
@@ -559,7 +540,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                     patchSelector(names[request.index], request.name)
                                 }
                                 exit.refresh.selected(previous, request.name, accepted)
-                                if (accepted) state.now = request.name
+                                if (accepted) {
+                                    groupReads.selected(request.index)
+                                    state.now = request.name
+                                }
                                 design.requestRedrawVisible()
                             }
                         }
