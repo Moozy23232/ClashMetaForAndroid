@@ -193,7 +193,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         if (selectedTab == selected) return
         selectedTab = selected
         dashboardList?.pageSelected = selected == TAB_DASHBOARD
-        val accent = context.resolveThemedColor(R.attr.dashAccent)
+        val accent = context.resolveThemedColor(R.attr.dashAccentInk)
         val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
 
         navItems.forEachIndexed { index, item ->

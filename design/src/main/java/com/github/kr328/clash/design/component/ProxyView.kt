@@ -232,16 +232,8 @@ class ProxyView(
         textPaint.getFontMetrics(textMetrics)
         val subtitleBaseline =
             rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2
-        textPaint.color = if (state.selected) {
-            Color.argb(
-                0xCC,
-                Color.red(state.controls),
-                Color.green(state.controls),
-                Color.blue(state.controls)
-            )
-        } else {
-            config.unselectedSubtitle
-        }
+        val tinted = state.selected || state.background != config.unselectedBackground
+        textPaint.color = if (tinted) state.controls else config.unselectedSubtitle
         canvas.drawText(subtitle, start, subtitleBaseline, textPaint)
 
         // Selected check badge, top-end, centred on the title row.
@@ -252,7 +244,7 @@ class ProxyView(
             paint.isAntiAlias = true
             paint.color = Color.argb(0x33, 0xFF, 0xFF, 0xFF)
             canvas.drawCircle(cx, cy, badgeSize / 2, paint)
-            paint.color = config.selectedControl
+            paint.color = state.controls
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * density
             paint.strokeCap = Paint.Cap.ROUND
@@ -268,7 +260,7 @@ class ProxyView(
         }
 
         val delayColor = when {
-            state.selected -> config.selectedControl
+            tinted -> state.controls
             state.testing || state.delay == 0 -> config.unselectedSubtitle
             unknown -> config.delayBad
             state.delay < 600 -> config.delayGood

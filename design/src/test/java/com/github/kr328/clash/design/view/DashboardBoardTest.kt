@@ -15,6 +15,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.component.ProxyViewConfig
+import com.github.kr328.clash.design.component.ProxyViewState
+import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.util.resolveThemedColor
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -366,6 +370,139 @@ class DashboardBoardTest {
                 bitmap.recycle()
                 tap(R.id.widget_cancel)
                 assertEquals(0, this.power)
+            }
+        }
+    }
+
+    @Test fun glowLeavesTheButtonButStaysInsideTheCardThenStops() {
+        for (dark in listOf(true, false)) for (rtl in listOf(false, true)) {
+            setup(390, 1f, rtl, dark)
+            val card = child(R.id.status_card)
+            val button = child(R.id.power_button) as StatusPowerButton
+            val baseline = card.height
+            val next = list.getChildAt(1).top
+            fun shot(): Bitmap {
+                val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+                card.draw(Canvas(bitmap))
+                return bitmap
+            }
+            val cx = button.left + button.width / 2
+            val cy = button.top + button.height / 2
+            val edge = cy - button.height / 2 - 10
+            status.setRunning(false, true)
+            repeat(32) { idle(16) }
+            val before = shot()
+            val plain = before.getPixel(cx, edge)
+            val accent = card.context.resolveThemedColor(R.attr.dashAccent)
+            button.performClick()
+            assertEquals(true, status.pendingTarget)
+            assertFalse(button.transitioning)
+            assertEquals(plain, shot().getPixel(cx, edge))
+            status.setRunning(false, finished = true)
+            assertNull(status.pendingTarget)
+            assertFalse(button.transitioning)
+            assertEquals(plain, shot().getPixel(cx, edge))
+            button.performClick()
+            status.setRunning(true)
+            assertTrue(button.transitioning)
+            val surround = Bitmap.createBitmap(card.width + 16, card.height + 16, Bitmap.Config.ARGB_8888)
+            val outer = Canvas(surround).apply { translate(8f, 8f) }
+            for (i in 0..46) {
+                idle(16)
+                val frame = shot()
+                surround.eraseColor(0)
+                card.draw(outer)
+                for (x in 0 until card.width step 7) {
+                    assertEquals(0, surround.getPixel(x + 8, 7))
+                    assertEquals(0, surround.getPixel(x + 8, card.height + 8))
+                }
+                for (y in 0 until card.height step 7) {
+                    assertEquals(0, surround.getPixel(7, y + 8))
+                    assertEquals(0, surround.getPixel(card.width + 8, y + 8))
+                }
+                assertEquals(baseline, card.height)
+                assertEquals(next, list.getChildAt(1).top)
+                assertEquals(0, frame.getPixel(0, 0))
+                assertEquals(0, frame.getPixel(frame.width - 1, 0))
+                assertEquals(0, frame.getPixel(frame.width - 1, frame.height - 1))
+                frame.recycle()
+            }
+            assertFalse(button.transitioning)
+            surround.recycle()
+            val after = shot()
+            assertNotEquals(plain, after.getPixel(cx, edge))
+            var spill = 0
+            for (y in 0 until card.height) for (x in 0 until card.width) {
+                if ((x < button.left || x >= button.right || y < button.top || y >= button.bottom) &&
+                    after.getPixel(x, y) == accent) spill++
+            }
+            assertTrue("ring confined to button for $dark $rtl", spill > 8)
+            status.setRunning(false, true)
+            for (closing in 0..30) {
+                idle(16)
+                assertEquals(baseline, card.height)
+                assertEquals(next, list.getChildAt(1).top)
+                if (closing == 24) assertTrue(button.transitioning)
+            }
+            val stopped = shot()
+            assertEquals(plain, stopped.getPixel(cx, edge))
+            assertFalse(button.transitioning)
+            status.setRunning(true)
+            idle(32)
+            (list as DashboardList).pageSelected = false
+            assertFalse(button.transitioning)
+            status.setRunning(false)
+            assertFalse(button.transitioning)
+            assertEquals(plain, shot().getPixel(cx, edge))
+            (list as DashboardList).pageSelected = true
+            val resolver = card.context.contentResolver
+            val scale = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+            val old = android.provider.Settings.Global.getFloat(resolver, scale, 1f)
+            try {
+                android.provider.Settings.Global.putFloat(resolver, scale, 0f)
+                status.setRunning(true)
+                assertFalse(button.transitioning)
+                assertNotEquals(plain, shot().getPixel(cx, edge))
+            } finally {
+                android.provider.Settings.Global.putFloat(resolver, scale, old)
+            }
+            before.recycle()
+            after.recycle()
+            stopped.recycle()
+        }
+    }
+
+    @Test fun smallLabelsMeetContrastInEachTheme() {
+        for (dark in listOf(true, false)) {
+            setup(dark = dark)
+            val ctx = screen.context
+            fun pair(ink: Int, fill: Int) {
+                val fg = ctx.resolveThemedColor(ink)
+                val bg = androidx.core.graphics.ColorUtils.compositeColors(ctx.resolveThemedColor(fill),
+                    ctx.resolveThemedColor(R.attr.dashCard))
+                val ratio = androidx.core.graphics.ColorUtils.calculateContrast(fg, bg)
+                assertTrue("contrast $dark $ink $fill $ratio", ratio >= 4.5)
+            }
+            val selection = ProxyState("")
+            val node = ProxyViewState(ProxyViewConfig(ctx, 2),
+                Proxy("Test", "Test", "TLS", "VLESS", 50, false), selection, null)
+            node.update(true)
+            for (target in listOf("Test", "")) {
+                selection.now = target
+                repeat(22) {
+                    idle(16)
+                    node.update(false)
+                    val ratio = androidx.core.graphics.ColorUtils.calculateContrast(node.controls, node.background)
+                    assertTrue("node ink $dark $target $it $ratio", ratio >= 4.5)
+                }
+                assertEquals(target.isNotEmpty(), node.selected)
+            }
+            pair(R.attr.dashOnAccentColor, R.attr.dashAccent)
+            pair(R.attr.dashOnSuccessFill, R.attr.dashSuccessFill)
+            pair(R.attr.dashAccentInk, R.attr.dashNavSelected)
+            for (surface in listOf(R.attr.dashCard, R.attr.dashCardInner, R.attr.dashNodeSurface)) {
+                for (ink in listOf(R.attr.dashTextPrimary, R.attr.dashTextSecondary, R.attr.dashDelayGood,
+                    R.attr.dashDelayWarn, R.attr.dashDelayBad)) pair(ink, surface)
             }
         }
     }

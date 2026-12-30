@@ -8,6 +8,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.provider.Settings
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import androidx.core.graphics.ColorUtils
 import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -170,7 +176,7 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     }
 }
 
-/** The filled stopped disc opens into a nine-lobed ring on confirmed service start. */
+/** One finite timeline for the six-lobed card glow and nine-lobed power ring. */
 class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(context, attrs) {
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
     private val card = context.resolveThemedColor(R.attr.dashCard)
@@ -178,76 +184,160 @@ class StatusPowerButton(context: Context, attrs: AttributeSet?) : ImageButton(co
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
     private val bounds = RectF()
+    private val glowCurve = PathInterpolator(0.2f, 0.9f, 0.3f, 1f)
+    private val buttonCurve = PathInterpolator(0.3f, 1.25f, 0.5f, 1f)
+    private val strength = if (ColorUtils.calculateLuminance(card) < 0.5) 1.4f else 1f
+    private fun tint(alpha: Float) = ColorUtils.setAlphaComponent(accent, (alpha * strength * 255).toInt())
+    private val glow = RadialGradient(0f, 0f, 1f, tint(0.16f), tint(0.03f), Shader.TileMode.CLAMP)
+    private val shade = RadialGradient(0f, 0f, 1f, intArrayOf(0x29000000, 0x21000000, 0),
+        floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+    private var dashboard: DashboardList? = null
     private var running = false
-    private var fraction = 0f
+    private var phase = 0f
+    private var buttonPhase = 0f
+    private var startGlow = 0f
+    private var startButton = 0f
     private val change = ValueAnimator().apply {
+        interpolator = LinearInterpolator()
         addUpdateListener {
-            fraction = it.animatedValue as Float
-            invalidate()
+            val elapsed = it.animatedValue as Float
+            phase = if (running) (startGlow + elapsed / 700f).coerceAtMost(1f)
+                else (startGlow - elapsed / 420f).coerceAtLeast(0f)
+            buttonPhase = if (running) (startButton + elapsed / 540f).coerceAtMost(1f)
+                else (startButton - elapsed / 420f).coerceAtLeast(0f)
+            repaint()
         }
+    }
+
+    private fun repaint() {
+        invalidate()
+        (parent as? StatusCardLayout)?.invalidate()
+    }
+
+    internal val transitioning get() = change.isStarted
+
+    internal fun settle() {
+        change.cancel()
+        phase = if (running) 1f else 0f
+        buttonPhase = phase
+        repaint()
     }
 
     fun setRunning(value: Boolean) {
         if (running == value) return
         running = value
+        if (!isShown || !isLaidOut || windowVisibility != VISIBLE || dashboard?.pageSelected == false ||
+            (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) ||
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
+        ) return settle()
         change.cancel()
-        val target = if (value) 1f else 0f
-        if (!isShown || !isLaidOut || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) {
-            fraction = target
-            invalidate()
-        } else {
-            change.setFloatValues(fraction, target)
-            change.duration = if (value) 500L else 420L
-            change.start()
-        }
+        startGlow = phase
+        startButton = buttonPhase
+        val span = if (value) maxOf((1f - phase) * 700f, (1f - buttonPhase) * 540f)
+            else maxOf(phase, buttonPhase) * 420f
+        change.duration = kotlin.math.ceil(span).toLong()
+        change.setFloatValues(0f, change.duration.toFloat())
+        change.start()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        var ancestor = parent
+        while (ancestor != null && ancestor !is DashboardList) ancestor = ancestor.parent
+        dashboard = ancestor as? DashboardList
     }
 
     override fun onDetachedFromWindow() {
-        change.cancel()
-        fraction = if (running) 1f else 0f
+        settle()
+        dashboard = null
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE && isAttachedToWindow) settle()
+    }
+
+    // A contour is sampled once, then morphed in local coordinates. No bitmap,
+    // software blur, per-frame path allocation or background clock.
+    private fun contour(lobes: Int, amount: Float, depth: Float) {
+        shape.rewind()
+        for (i in 0 until STEPS) {
+            val r = 1f - depth * amount * (1f - cosine[(lobes * i) % STEPS])
+            val x = cosine[i] * r
+            val y = sine[i] * r
+            if (i == 0) shape.moveTo(x, y) else shape.lineTo(x, y)
+        }
+        shape.close()
+    }
+
+    internal fun drawBackdrop(canvas: Canvas, cardHeight: Int) {
+        if (visibility != VISIBLE || width <= 0) return
+        val open = glowCurve.getInterpolation(phase)
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val radius = width * 0.46f + context.dp(8)
+        val extent = radius + (cardHeight * 0.7f - radius) * open
+        val save = canvas.save()
+        canvas.translate(left + width / 2f, top + height / 2f)
+        if (rtl) canvas.scale(-1f, 1f)
+        canvas.translate(-0.064f * cardHeight * open, 0f)
+        canvas.rotate(-88f + 60f * open)
+        canvas.scale(extent, extent)
+        contour(6, open, 0.063f)
+        paint.style = Paint.Style.FILL
+        paint.shader = glow
+        paint.alpha = 255
+        canvas.drawPath(shape, paint)
+        paint.shader = null
+        canvas.restoreToCount(save)
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy)
+        val ring = buttonCurve.getInterpolation((buttonPhase * 540f / 500f).coerceIn(0f, 1f))
+        val disc = buttonCurve.getInterpolation(((buttonPhase * 540f - 40f) / 500f).coerceIn(0f, 1f))
+        val outer = r * (0.92f + 0.18f * ring)
+        val save = canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(40f * ring)
+        canvas.scale(outer, outer)
+        contour(9, ring, 0.041f)
         paint.style = Paint.Style.FILL
-        paint.color = (accent and 0x00FFFFFF) or 0x26000000
-        canvas.drawCircle(cx, cy, r, paint)
-        paint.color = accent
-        if (fraction <= 0f) {
-            canvas.drawCircle(cx, cy, r * 0.935f, paint)
-        } else {
-            shape.rewind()
-            for (step in 0 until 144) {
-                val angle = 2 * PI * step / 144
-                val radius = r * (0.935 + 0.055 * fraction * cos(9 * angle))
-                val x = cx + (cos(angle) * radius).toFloat()
-                val y = cy + (sin(angle) * radius).toFloat()
-                if (step == 0) shape.moveTo(x, y) else shape.lineTo(x, y)
-            }
-            shape.close()
-            canvas.drawPath(shape, paint)
+        paint.color = if (isPressed) ColorUtils.blendARGB(accent, Color.WHITE, 0.14f) else accent
+        canvas.drawPath(shape, paint)
+        canvas.restoreToCount(save)
+        if (disc > 0f) {
+            val radius = r * 0.66f * disc
+            val shadow = canvas.save()
+            canvas.translate(cx, cy + context.dp(2) * disc)
+            canvas.scale(radius * 1.2f, radius * 1.2f)
+            paint.shader = shade
+            canvas.drawCircle(0f, 0f, 1f, paint)
+            paint.shader = null
+            canvas.restoreToCount(shadow)
             paint.color = card
-            canvas.drawCircle(cx, cy, r * 0.66f * fraction, paint)
-        }
-        if (isPressed) {
-            paint.color = 0x28FFFFFF
-            canvas.drawCircle(cx, cy, r, paint)
+            canvas.drawCircle(cx, cy, radius, paint)
         }
         paint.style = Paint.Style.STROKE
         if (isFocused && !isInTouchMode) {
             paint.color = ink
             paint.strokeWidth = r * 0.036f
-            canvas.drawCircle(cx, cy, r * 0.975f, paint)
+            canvas.drawCircle(cx, cy, outer + r * 0.04f, paint)
         }
-        paint.color = if (fraction >= 0.60f) accent else Color.WHITE
+        paint.color = ColorUtils.blendARGB(Color.WHITE, accent, (disc / 0.6f).coerceIn(0f, 1f))
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = r * 0.085f
         val half = r * 0.248f
         bounds.set(cx - half, cy - half * 0.93f, cx + half, cy + half * 1.07f)
         canvas.drawArc(bounds, -50f, 280f, false, paint)
         canvas.drawLine(cx, cy - half * 1.13f, cx, cy - half * 0.02f, paint)
+    }
+
+    private companion object {
+        const val STEPS = 180
+        val cosine = FloatArray(STEPS) { cos(it * 2.0 * PI / STEPS).toFloat() }
+        val sine = FloatArray(STEPS) { sin(it * 2.0 * PI / STEPS).toFloat() }
     }
 }
