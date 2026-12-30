@@ -181,7 +181,7 @@ class ExitRefreshTest {
         }, ExitRefresh.Memory(), states::add)
         refresh.start()
         advanceUntilIdle()
-        assertEquals(ExitRefresh.State.Unavailable, states.last())
+        assertEquals(ExitRefresh.State.Unavailable(ExitBlock.DEFAULT), states.last())
         assertEquals(0, calls)
         key = vpn
         for (problem in listOf(NetworkProblem.DNS, NetworkProblem.TIMEOUT)) {
@@ -209,6 +209,6 @@ class ExitRefreshTest {
         refresh.start()
         advanceUntilIdle()
         assertNull(memory.last)
-        assertEquals(ExitRefresh.State.Unavailable, states.last())
+        assertEquals(ExitRefresh.State.Unavailable(ExitBlock.CHANGED), states.last())
     }
 }

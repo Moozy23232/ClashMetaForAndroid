@@ -1,0 +1,11 @@
+<resources>
+    <string name="path_unconfirmed">待确认</string>
+    <string name="path_service">应用和服务的状态尚未同步，或当前配置仍在加载。</string>
+    <string name="path_default">Android 尚未给此应用分配默认网络，请检查移动数据或 Wi-Fi。</string>
+    <string name="path_capabilities">系统尚未确认互联网连接，或无法确认当前 VPN 属于本应用。</string>
+    <string name="path_releasing">系统仍在使用或断开 VPN，暂时无法确认直连出口。</string>
+    <string name="path_vpn">当前默认 VPN 属于其他应用，检测不会绕过它。</string>
+    <string name="path_proxy">已设置系统代理，无法确认直连出口。</string>
+    <string name="path_bound">当前进程已绑定指定网络，无法确认系统默认出口。</string>
+    <string name="path_changed">检测期间网络路径发生变化，本次结果已丢弃。</string>
+</resources>
