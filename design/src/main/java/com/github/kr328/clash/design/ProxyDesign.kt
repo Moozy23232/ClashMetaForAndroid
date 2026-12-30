@@ -4,6 +4,13 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.TextView
+import android.widget.FrameLayout
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.design.adapter.GroupedProxyAdapter
+import com.github.kr328.clash.design.component.ProxyGroupHeader
+import com.github.kr328.clash.design.util.bindInsets
+import com.github.kr328.clash.design.util.invalidateChildren
 import android.widget.Toast
 import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.core.model.Proxy
@@ -47,11 +54,24 @@ class ProxyDesign(
     private val binding = DesignProxyBinding
         .inflate(context.layoutInflater, context.root, false)
 
-    private var config = ProxyViewConfig(context, uiStore.proxyLine)
+    private val config = ProxyViewConfig(context, uiStore.proxyLine)
+    private val grouped = uiStore.proxyGrouped
+    private val initialGroup = groupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
+    private var groupedAdapter: GroupedProxyAdapter? = null
+    private var stickyHeader: ProxyGroupHeader? = null
+    private var pinnedGroup = -1
+
+    private fun activeGroup(): Int {
+        val a = groupedAdapter ?: return binding.pagesView.currentItem
+        val manager = binding.groupedView.layoutManager as GridLayoutManager
+        return a.groupAt(manager.findFirstVisibleItemPosition()).takeIf { it >= 0 } ?: initialGroup
+    }
+
 
     private val menu: ProxyMenu by lazy {
         ProxyMenu(context, binding.menuView, overrideMode, uiStore, requests) {
             config.proxyLine = uiStore.proxyLine
+            binding.groupedView.layoutManager?.requestLayout()
         }
     }
 
@@ -60,11 +80,12 @@ class ProxyDesign(
 
     private var horizontalScrolling = false
     private val verticalBottomScrolled: Boolean
-        get() = adapter.states[binding.pagesView.currentItem].bottom
+        get() = if (grouped) false else adapter.states[binding.pagesView.currentItem].bottom
     private var urlTesting: Boolean
-        get() = adapter.states[binding.pagesView.currentItem].urlTesting
+        get() = groupedAdapter?.isTesting(activeGroup()) ?: adapter.states[binding.pagesView.currentItem].urlTesting
         set(value) {
-            adapter.states[binding.pagesView.currentItem].urlTesting = value
+            groupedAdapter?.setTesting(activeGroup(), value)
+                ?: run { adapter.states[binding.pagesView.currentItem].urlTesting = value }
         }
 
     override val root: View = binding.root
@@ -76,17 +97,40 @@ class ProxyDesign(
         parent: ProxyState,
         links: Map<String, ProxyState>
     ) {
-        adapter.updateAdapter(position, proxies, selectable, parent, links)
-
-        adapter.states[position].urlTesting = false
+        val groupedList = groupedAdapter
+        if (groupedList != null) {
+            groupedList.updateGroup(position, proxies, selectable, parent, links)
+            binding.groupedView.post { refreshSticky(true) }
+        } else {
+            adapter.updateAdapter(position, proxies, selectable, parent, links)
+            adapter.states[position].urlTesting = false
+        }
 
         updateUrlTestButtonStatus()
     }
 
     suspend fun requestRedrawVisible() {
         withContext(Dispatchers.Main) {
-            adapter.requestRedrawVisible()
+            redrawNodes()
         }
+    }
+
+    private fun redrawNodes() {
+        val groupedList = groupedAdapter
+        if (groupedList == null) {
+            if (binding.pagesView.adapter != null) adapter.requestRedrawVisible()
+            return
+        }
+        val list = binding.groupedView
+        for (i in 0 until list.childCount) {
+            val child = list.getChildAt(i)
+            val position = list.getChildAdapterPosition(child)
+            val group = groupedList.groupAt(position)
+            if (child is ProxyGroupHeader && group >= 0)
+                groupedList.bindHeader(child, group)
+        }
+        list.invalidateChildren()
+        refreshSticky(true)
     }
 
     suspend fun showModeSwitchTips() {
@@ -99,11 +143,9 @@ class ProxyDesign(
         binding.self = this
 
         binding.activityBarLayout.applyFrom(context)
-        // Keep the group chips and offline notice legible while node cards
-        // scroll behind them. A fading header let card text show through.
-        binding.headerLayout.setBackgroundColor(
-            context.resolveThemedColor(R.attr.dashBackground)
-        )
+        binding.activityBarLayout.background = null
+        binding.headerGlass.bind(binding.proxyContent, context.resolveThemedColor(R.attr.dashBackground))
+        binding.headerGlass.setHeaderFade(14f)
 
         binding.menuView.setOnClickListener {
             menu.show()
@@ -121,6 +163,8 @@ class ProxyDesign(
             binding.elevationView.visibility = View.GONE
             binding.pagesView.visibility = View.GONE
             binding.urlTestFloatView.visibility = View.GONE
+        } else if (grouped) {
+            setupGrouped(groupNames, uiStore)
         } else {
             binding.urlTestFloatView.supportImageTintList = ColorStateList.valueOf(
                 context.resolveThemedColor(R.attr.dashOnAccentColor)
@@ -198,9 +242,102 @@ class ProxyDesign(
         }
     }
 
+    private fun setupGrouped(groupNames: List<String>, uiStore: UiStore) {
+        binding.pagesView.visibility = View.GONE
+        binding.tabLayoutView.visibility = View.GONE
+        binding.urlTestFloatView.visibility = View.GONE
+        val list = binding.groupedView
+        val manager = GridLayoutManager(context, 6)
+        val a = GroupedProxyAdapter(
+            config, groupNames, initialGroup,
+            { group, name ->
+                if (offline) showRequiresRunning() else requests.trySend(Request.Select(group, name))
+            },
+            { group, name ->
+                if (offline) showRequiresRunning() else requests.trySend(Request.UrlTestNode(group, name))
+            },
+            { group -> requestGroupTesting(group) },
+            { group ->
+                groupedAdapter?.selectedPosition(group)?.let { position ->
+                    val offset = stickyHeader?.height ?: 0
+                    manager.scrollToPositionWithOffset(position, offset)
+                }
+            },
+            { list.post { refreshSticky(true) } }
+        )
+        groupedAdapter = a
+        manager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (a.isHeader(position)) 6 else 6 / config.proxyLine.coerceIn(1, 3)
+        }
+        list.layoutManager = manager
+        list.adapter = a
+        list.itemAnimator = null
+        list.bindInsets(surface,
+            context.getPixels(R.dimen.toolbar_height) +
+                (if (offline) context.getPixels(R.dimen.proxy_offline_notice_height) else 0),
+            context.getPixels(R.dimen.dash_fab_clearance),
+            context.getPixels(R.dimen.dash_page_padding))
+        list.visibility = View.VISIBLE
+        stickyHeader = ProxyGroupHeader(context).also { header ->
+            binding.stickyGroup.addView(header, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                val pad = context.getPixels(R.dimen.dash_page_padding)
+                marginStart = pad
+                marginEnd = pad
+            })
+        }
+        binding.stickyGroup.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            refreshSticky()
+        }
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                refreshSticky()
+            }
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    uiStore.proxyLastGroup = groupNames[activeGroup()]
+                    updateUrlTestButtonStatus()
+                }
+            }
+        })
+        list.post {
+            manager.scrollToPositionWithOffset(a.headerPosition(initialGroup), 0)
+        }
+    }
+
+    private fun refreshSticky(force: Boolean = false) {
+        val a = groupedAdapter ?: return
+        val header = stickyHeader ?: return
+        val list = binding.groupedView
+        val manager = list.layoutManager as GridLayoutManager
+        val group = a.groupAt(manager.findFirstVisibleItemPosition())
+        if (group < 0) {
+            binding.stickyGroup.visibility = View.GONE
+            return
+        }
+        val firstHeader = manager.findViewByPosition(a.headerPosition(group))
+        val top = list.paddingTop
+        if (firstHeader != null && firstHeader.top >= top) {
+            binding.stickyGroup.visibility = View.GONE
+            pinnedGroup = -1
+            return
+        }
+        if (force || pinnedGroup != group) {
+            a.bindHeader(header, group)
+            pinnedGroup = group
+        }
+        val next = manager.findViewByPosition(a.headerPosition(group + 1))
+        val push = if (next == null) 0 else minOf(0, next.top - top - header.height)
+        binding.stickyGroup.translationY = (top + push).toFloat()
+        binding.stickyGroup.visibility = View.VISIBLE
+    }
+
     /** Embedded as a shell tab page: fixed title, no back arrow. */
     fun setTabTitle() {
         binding.activityBarLayout.applyTabTitle(context, R.string.proxy)
+        binding.activityBarLayout.background = null
     }
 
     /**
@@ -212,7 +349,8 @@ class ProxyDesign(
         if (binding.pagesView.visibility != View.VISIBLE) return false
 
         val tab = binding.tabLayoutView
-        if (y >= tab.top && y <= tab.bottom) {
+        val tabTop = binding.headerFrame.top + binding.headerLayout.top + tab.top
+        if (y >= tabTop && y <= tabTop + tab.height) {
             return tab.canScrollHorizontally(if (dx > 0) -1 else 1)
         }
 
@@ -227,8 +365,8 @@ class ProxyDesign(
     /** Show the testing state on one node's delay pill. */
     suspend fun markNodeTesting(index: Int, name: String) {
         withContext(Dispatchers.Main) {
-            adapter.markNodeTesting(index, name)
-            adapter.requestRedrawVisible()
+            groupedAdapter?.markNodeTesting(index, name) ?: adapter.markNodeTesting(index, name)
+            redrawNodes()
         }
     }
 
@@ -243,15 +381,33 @@ class ProxyDesign(
             return
         }
 
-        urlTesting = true
+        requestGroupTesting(activeGroup())
+    }
 
-        requests.trySend(Request.UrlTest(binding.pagesView.currentItem))
+    private fun requestGroupTesting(index: Int) {
+        if (offline) {
+            showRequiresRunning()
+            return
+        }
+        val a = groupedAdapter
+        if (a != null) {
+            if (a.isTesting(index)) return
+            a.setTesting(index, true)
+            refreshSticky(true)
+        } else {
+            if (urlTesting) return
+            urlTesting = true
+        }
+
+        requests.trySend(Request.UrlTest(index))
 
         updateUrlTestButtonStatus()
     }
 
     private fun updateUrlTestButtonStatus() {
-        if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
+        if (grouped) {
+            binding.urlTestFloatView.visibility = View.GONE
+        } else if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
             binding.urlTestFloatView.hide()
         } else {
             binding.urlTestFloatView.show()

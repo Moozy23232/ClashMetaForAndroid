@@ -417,4 +417,10 @@
     <string name="update_open_settings">Open Settings</string>
     <string name="dash_tools_diagnostics">Diagnostics</string>
     <string name="dash_tools_support">Help &amp; updates</string>
+    <string name="proxy_group_layout">Group layout</string>
+    <string name="proxy_layout_tabs">Horizontal tabs</string>
+    <string name="proxy_layout_groups">Vertical groups</string>
+    <string name="proxy_group_expand">Expand group</string>
+    <string name="proxy_group_collapse">Collapse group</string>
+    <string name="proxy_locate_selected">Locate selected node</string>
 </resources>

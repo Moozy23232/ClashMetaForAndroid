@@ -46,6 +46,11 @@ class UiStore(context: Context) {
         defaultValue = false,
     )
 
+    var proxyGrouped: Boolean by store.boolean(
+        key = "proxy_grouped",
+        defaultValue = false
+    )
+
     var proxyLine: Int by store.int(
         key = "proxy_line",
         defaultValue = 2

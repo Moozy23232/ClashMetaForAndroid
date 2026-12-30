@@ -68,8 +68,8 @@ class ProxyView(
         textPaint.getFontMetrics(textMetrics)
         val subtitleHeight = textMetrics.descent - textMetrics.ascent
         val pillHeight = 22f * density
-        val rowGap = 6f * density
-        val verticalPadding = 10f * density
+        val rowGap = (if (config.proxyLine == 1) 2f else 6f) * density
+        val verticalPadding = (if (config.proxyLine == 1) 6f else 10f) * density
 
         val exceptHeight = (config.layoutPadding * 2 +
                 verticalPadding * 2 +
@@ -145,9 +145,7 @@ class ProxyView(
         // on every scrolling node. Keep the clipping local to this view.
         val save = canvas.save()
         canvas.apply {
-            if (state.config.proxyLine == 1) {
-                drawRect(0f, 0f, width, height, paint)
-            } else {
+            run {
                 val path = cardPath
 
                 path.reset()
@@ -194,7 +192,7 @@ class ProxyView(
         val content = config.contentPadding
         val left = pad + content
         val right = width - pad - content
-        val verticalPadding = 10f * density
+        val verticalPadding = (if (config.proxyLine == 1) 6f else 10f) * density
         val top = pad + verticalPadding
         val bottom = height - pad - verticalPadding
 

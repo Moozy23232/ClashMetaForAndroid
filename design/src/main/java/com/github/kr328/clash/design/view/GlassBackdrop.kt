@@ -2,6 +2,11 @@ package com.github.kr328.clash.design.view
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -82,6 +87,35 @@ class GlassBackdropView @JvmOverloads constructor(
         HardwareBlur(14f * resources.displayMetrics.density)
     } else null
 
+    private var fadeBottom = 0f
+    private val tintPaint = Paint()
+    private val fallbackPaint = Paint()
+    private val maskPaint = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+
+    /** Header-only soft bottom transition. Bottom navigation uses the original pill rendering. */
+    fun setHeaderFade(dp: Float) {
+        fadeBottom = dp * resources.displayMetrics.density
+        rebuildFade()
+        invalidate()
+    }
+
+    private fun rebuildFade() {
+        if (fadeBottom <= 0 || height <= 0) return
+        val start = (height - fadeBottom).coerceAtLeast(0f)
+        fallbackPaint.shader = LinearGradient(0f, start, 0f, height.toFloat(),
+            (clearColor and 0x00FFFFFF) or 0xFA000000.toInt(),
+            clearColor and 0x00FFFFFF, Shader.TileMode.CLAMP)
+        maskPaint.shader = LinearGradient(0f, start, 0f, height.toFloat(),
+            Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rebuildFade()
+    }
+
     private var source: GlassBackdropSource? = null
     private var clearColor: Int = 0
     private val sourceLocation = IntArray(2)
@@ -98,6 +132,7 @@ class GlassBackdropView @JvmOverloads constructor(
         this.source?.onContentAvailable = null
         this.source = source
         clearColor = backgroundColor
+        rebuildFade()
         if (isAttachedToWindow) observePosition()
         invalidate()
     }
@@ -140,17 +175,34 @@ class GlassBackdropView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !canvas.isHardwareAccelerated || width <= 0 || height <= 0
-        ) return
-        val content = source?.hardware?.node ?: return
-        // The source is drawn before this sibling. If it has not yet produced
-        // its display list, the first-recording callback requests another draw.
-        if (!content.hasDisplayList()) return
-        updatePosition()
-        if (offsetX == Int.MIN_VALUE || offsetY == Int.MIN_VALUE) return
+        if (width <= 0 || height <= 0) return
+        if (fadeBottom > 0) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated) {
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fallbackPaint)
+                return
+            }
+            // The only intermediate layer is the short header rectangle.
+            // Both the blur and tint fade together, including pre-31 fallback.
+            val save = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+            val blurred = drawBackdrop(canvas)
+            tintPaint.color = (clearColor and 0x00FFFFFF) or
+                (if (blurred) 0xD0000000.toInt() else 0xFA000000.toInt())
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), tintPaint)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
+            canvas.restoreToCount(save)
+        } else {
+            drawBackdrop(canvas)
+        }
+    }
 
+    private fun drawBackdrop(canvas: Canvas): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated) return false
+        val content = source?.hardware?.node ?: return false
+        if (!content.hasDisplayList()) return false
+        updatePosition()
+        if (offsetX == Int.MIN_VALUE || offsetY == Int.MIN_VALUE) return false
         renderer?.draw(canvas, content, width, height, offsetX, offsetY, clearColor)
+        return true
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

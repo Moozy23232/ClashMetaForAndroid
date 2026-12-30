@@ -26,6 +26,14 @@
             </group>
         </menu>
     </item>
+    <item android:title="@string/proxy_group_layout">
+        <menu>
+            <group android:checkableBehavior="single">
+                <item android:id="@+id/proxy_layout_tabs" android:title="@string/proxy_layout_tabs" />
+                <item android:id="@+id/proxy_layout_groups" android:title="@string/proxy_layout_groups" />
+            </group>
+        </menu>
+    </item>
     <item android:title="@string/layout">
         <menu>
             <group android:checkableBehavior="single">
