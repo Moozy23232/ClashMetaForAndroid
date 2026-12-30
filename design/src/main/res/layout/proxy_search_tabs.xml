@@ -13,6 +13,6 @@
     app:tabMode="scrollable"
     app:tabPaddingTop="6dp"
     app:tabPaddingBottom="6dp"
-    app:tabPaddingStart="0dp"
-    app:tabPaddingEnd="0dp"
+    app:tabPaddingStart="4dp"
+    app:tabPaddingEnd="4dp"
     app:tabRippleColor="@android:color/transparent" />

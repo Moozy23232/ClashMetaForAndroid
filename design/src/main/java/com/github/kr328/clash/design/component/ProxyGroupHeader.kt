@@ -16,13 +16,14 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.resolveThemedColor
 
 /** Reusable group control: one physical header in the list and one pinned copy. */
-class ProxyGroupHeader(context: Context) : FrameLayout(context) {
+class ProxyGroupHeader(context: Context, pinned: Boolean = false) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
     private val fg = context.resolveThemedColor(R.attr.dashTextPrimary)
     private val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
-    private val inner = context.resolveThemedColor(R.attr.dashCardInner)
-    private val card = context.resolveThemedColor(R.attr.dashCard)
+    private val inner = context.resolveThemedColor(R.attr.dashNodeSurface)
+    private val card = context.resolveThemedColor(R.attr.dashGroupSurface)
+    private val surface = GradientDrawable().apply { setColor(card) }
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
@@ -40,7 +41,7 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
     private val title = TextView(context).apply {
         setTextColor(fg)
         textSize = 16f
-        setTypeface(null, Typeface.BOLD)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -58,9 +59,7 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(62)
         setPaddingRelative(dp(14), dp(9), dp(9), dp(9))
-        background = RippleDrawable(ColorStateList.valueOf(0x1AE8503F), shape(card, 23).apply {
-            setStroke(dp(1), context.resolveThemedColor(R.attr.dashCardStroke))
-        }, null)
+        background = RippleDrawable(ColorStateList.valueOf(0x1AE8503F), surface, null)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(title)
@@ -73,6 +72,7 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
         isFocusable = true
     }
     init {
+        if (pinned) setBackgroundColor(context.resolveThemedColor(R.attr.dashBackground))
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(5), dp(5), dp(5), dp(5))
@@ -85,7 +85,17 @@ class ProxyGroupHeader(context: Context) : FrameLayout(context) {
     }
 
     fun bind(name: String, selected: String, collapsed: Boolean, testing: Boolean,
-             toggle: () -> Unit, locateSelected: () -> Unit, testGroup: () -> Unit) {
+             toggle: () -> Unit, locateSelected: () -> Unit, testGroup: () -> Unit,
+             hasRows: Boolean = !collapsed) {
+        val radius = dp(23).toFloat()
+        val end = if (hasRows) 0f else radius
+        surface.cornerRadii = floatArrayOf(radius, radius, radius, radius, end, end, end, end)
+        val params = row.layoutParams as LayoutParams
+        val margin = if (hasRows) 0 else dp(5)
+        if (params.bottomMargin != margin) {
+            params.bottomMargin = margin
+            row.layoutParams = params
+        }
         title.text = name
         subtitle.text = selected.ifEmpty { "—" }
         expand.rotation = if (collapsed) 0f else 90f

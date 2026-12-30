@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.adapter
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.component.ProxyGroupDecoration
 import com.github.kr328.clash.design.component.ProxyGroupHeader
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
@@ -23,6 +24,17 @@ class GroupedProxyAdapter(
     private val filtered: Boolean = false,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private class Header(val view: ProxyGroupHeader) : RecyclerView.ViewHolder(view)
+    private val surface = ProxyGroupDecoration(config, this)
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        recyclerView.addItemDecoration(surface)
+        recyclerView.addOnLayoutChangeListener(surface)
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        recyclerView.removeOnLayoutChangeListener(surface)
+        recyclerView.removeItemDecoration(surface)
+    }
+
     private val adapters = names.mapIndexed { index, _ ->
         ProxyAdapter(config, { select(index, it) }, { testNode(index, it) })
     }
@@ -79,7 +91,8 @@ class GroupedProxyAdapter(
         view.showActions(locateVisible = !filtered || adapters[group].states.any { it.proxy.name == parents[group]?.now },
             testVisible = !filtered)
         view.bind(names[group], parents[group]?.now.orEmpty(), collapsed[group], testing[group],
-            { toggle(group) }, { locate(group) }, { testGroup(group) })
+            { toggle(group) }, { locate(group) }, { testGroup(group) },
+            hasRows = !collapsed[group] && adapters[group].itemCount > 0)
     }
 
     fun toggle(group: Int) {

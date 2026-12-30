@@ -53,7 +53,7 @@ class ProxyDesign(
     private val binding = DesignProxyBinding
         .inflate(context.layoutInflater, context.root, false)
 
-    private val config = ProxyViewConfig(context, uiStore.proxyLine)
+    private val config = ProxyViewConfig(context, uiStore.proxyLine, nested = uiStore.proxyGrouped)
     private val grouped = uiStore.proxyGrouped
     private val initialGroup = groupNames.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
     private var groupedAdapter: GroupedProxyAdapter? = null
@@ -70,6 +70,7 @@ class ProxyDesign(
     private val menu: ProxyMenu by lazy {
         ProxyMenu(context, binding.menuView, overrideMode, uiStore, requests) {
             config.proxyLine = uiStore.proxyLine
+            binding.groupedView.invalidateItemDecorations()
             binding.groupedView.layoutManager?.requestLayout()
         }
     }
@@ -294,7 +295,7 @@ class ProxyDesign(
             context.getPixels(R.dimen.dash_fab_clearance),
             context.getPixels(R.dimen.dash_page_padding))
         list.visibility = View.VISIBLE
-        stickyHeader = ProxyGroupHeader(context).also { header ->
+        stickyHeader = ProxyGroupHeader(context, pinned = true).also { header ->
             binding.stickyGroup.addView(header, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
             ).apply {
