@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
-    <string name="launch_name_meta">Clash Meta</string>
-    <string name="launch_name_alpha">Clash Meta Alpha</string>
-    <string name="application_name_meta">Clash Meta for Android</string>
-    <string name="application_name_alpha">Clash Meta for Android Alpha</string>
+    <string name="launch_name_meta" translatable="false">@string/application_name_meta</string>
+    <string name="launch_name_alpha" translatable="false">@string/application_name_meta</string>
+    <string name="application_name_meta" translatable="false">Clash Meta Sigma</string>
+    <string name="application_name_alpha" translatable="false">@string/application_name_meta</string>
 
     <string name="stopped">Stopped</string>
     <string name="tap_to_start">Tap to start</string>
@@ -113,7 +113,7 @@
     <string name="cancel">Cancel</string>
     <string name="reset">Reset</string>
 
-    <string name="clash_logcat">Clash Logcat</string>
+    <string name="clash_logcat">Clash Meta Sigma Logcat</string>
     <string name="history">History</string>
     <string name="logcat">Logcat</string>
 
@@ -127,7 +127,7 @@
     <string name="override">Override</string>
 
     <string name="auto_restart">Auto Restart</string>
-    <string name="allow_clash_auto_restart">Allow clash auto restart</string>
+    <string name="allow_clash_auto_restart">Allow Clash Meta Sigma auto restart</string>
 
     <string name="route_system_traffic">Route System Traffic</string>
     <string name="routing_via_vpn_service">Auto routing all system traffic via VpnService</string>
@@ -149,7 +149,7 @@
     <string name="access_control_packages">Access Control Packages</string>
     <string name="access_control_packages_summary">Configure access permission for apps</string>
 
-    <string name="options_unavailable">Options Unavailable until Clash Stopped</string>
+    <string name="options_unavailable">Options Unavailable until Clash Meta Sigma Stopped</string>
 
     <string name="general">General</string>
     <string name="dns">DNS</string>
@@ -241,7 +241,7 @@
     <string name="clash_meta_core_url" translatable="false">https://github.com/MetaCubeX/Clash.Meta</string>
 
     <string name="tips_properties"><![CDATA[Accept Only <strong>Clash Config</strong>(including <strong>Proxy</strong>/<strong>Rules</strong>)]]></string>
-    <string name="tips_help"><![CDATA[Clash Meta for Android is a <strong>freeware</strong> and we do <strong>NOT</strong> provide any service for it]]></string>
+    <string name="tips_help"><![CDATA[Clash Meta Sigma is a <strong>freeware</strong> and we do <strong>NOT</strong> provide any service for it]]></string>
 
     <string name="google_play_url" translatable="false">https://play.google.com/store/apps/details?id=com.github.kr328.clash</string>
 
@@ -357,8 +357,8 @@
     <string name="toast_profile_updated_complete">Update profile %s completed</string>
     <string name="toast_profile_updated_failed">Update profile %1$s failed: %2$s</string>
     <string name="external_control_activity">External Control</string>
-    <string name="external_control_started">Clash.Meta service started</string>
-    <string name="external_control_stopped">Clash.Meta service stopped</string>
+    <string name="external_control_started">Clash Meta Sigma service started</string>
+    <string name="external_control_stopped">Clash Meta Sigma service stopped</string>
 
     <string name="hide_app_icon_title">Hide App Icon</string>
     <string name="hide_app_icon_desc">You can dial *#*#252746382#*#* to open this App</string>
@@ -367,12 +367,12 @@
     <string name="import_from_qr_no_permission">Camera access is restricted. Please enable it in Settings.</string>
     <string name="import_from_qr_exception">An unhandled system exception occurred.</string>
 
-    <string name="shortcut_toggle_short">Toggle Clash</string>
-    <string name="shortcut_toggle_long">Toggle Clash service on/off</string>
-    <string name="shortcut_start_short">Start Clash</string>
-    <string name="shortcut_start_long">Start Clash service</string>
-    <string name="shortcut_stop_short">Stop Clash</string>
-    <string name="shortcut_stop_long">Stop Clash service</string>
+    <string name="shortcut_toggle_short">Toggle service</string>
+    <string name="shortcut_toggle_long">Toggle Clash Meta Sigma service on/off</string>
+    <string name="shortcut_start_short">Start service</string>
+    <string name="shortcut_start_long">Start Clash Meta Sigma service</string>
+    <string name="shortcut_stop_short">Stop service</string>
+    <string name="shortcut_stop_long">Stop Clash Meta Sigma service</string>
 
     <!-- Dashboard (FlClash-style main screen) -->
     <string name="dashboard">Dashboard</string>
@@ -386,7 +386,7 @@
     <string name="dash_mode_direct">Direct</string>
     <string name="dash_tap_to_stop">Tap to stop</string>
     <string name="dash_format_cumulative">Total %s</string>
-    <string name="dash_requires_running">Start Clash first</string>
+    <string name="dash_requires_running">Start Clash Meta Sigma first</string>
     <string name="proxy_offline_preview">Not running · Offline preview</string>
     <string name="proxy_offline_provider_nodes">Provider nodes load after starting</string>
     <string name="dash_profile_card">Profile</string>
@@ -428,7 +428,7 @@
     <string name="proxy_locate_selected">Locate selected node</string>
     <string name="notification_settings_unavailable">Notification settings are unavailable on this device.</string>
     <string name="service_notification_settings">Running notification</string>
-    <string name="service_notification_settings_desc">Android requires a foreground notification. On Android 8 or later, turn off only Clash Status to keep profile update alerts.</string>
+    <string name="service_notification_settings_desc">Android requires a foreground notification. On Android 8 or later, turn off only Clash Meta Sigma Status to keep profile update alerts.</string>
     <string name="dash_start">Start</string>
     <string name="dash_stop">Stop</string>
     <string name="dash_starting">Starting…</string>
