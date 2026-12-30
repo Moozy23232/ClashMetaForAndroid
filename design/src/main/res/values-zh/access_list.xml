@@ -1,9 +1,12 @@
 <resources>
-    <string name="access_apps">应用访问控制</string>
+    <string name="access_apps">访问控制</string>
     <string name="access_find">应用名或包名</string>
     <string name="access_no_matches">没有匹配的应用</string>
     <string name="access_count">已选 %1$d 项</string>
     <string name="access_select_results">选中所有搜索结果</string>
     <string name="access_clear_results">取消选中所有搜索结果</string>
-    <string name="access_all_hint">允许所有应用。仅在「网络」中选择允许或排除指定应用后，列表才生效。</string>
+    <string name="access_all_hint">仅在「网络」设置允许或排除名单后生效。</string>
+    <string name="access_mode_all">允许全部</string>
+    <string name="access_mode_allow">仅限所选</string>
+    <string name="access_mode_deny">排除所选</string>
 </resources>

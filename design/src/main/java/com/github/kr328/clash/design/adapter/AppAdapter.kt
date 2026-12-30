@@ -3,7 +3,6 @@ package com.github.kr328.clash.design.adapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +18,12 @@ internal class AppAdapter(
     var apps: List<AppInfo> = emptyList()
         private set
 
+    private object Selection
+
+    fun refreshSelection() {
+        notifyItemRangeChanged(0, itemCount, Selection)
+    }
+
     fun submit(value: List<AppInfo>) {
         apps = value
         notifyDataSetChanged()
@@ -30,23 +35,20 @@ internal class AppAdapter(
         val name = checkNotNull(root.findViewById<TextView>(R.id.app_package))
         private val mark = checkNotNull(root.findViewById<ImageView>(R.id.switch_view))
 
+        var boundPackage = ""
+
         fun check(checked: Boolean) {
+            if (itemView.isActivated == checked) return
+            itemView.isActivated = checked
             mark.setBackgroundResource(if (checked) R.drawable.bg_dash_check_on else R.drawable.bg_dash_check_off)
             mark.setImageResource(if (checked) R.drawable.ic_dash_check else 0)
         }
 
         init {
-            root.accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = "android.widget.CheckBox"
-                    info.isCheckable = true
-                    info.isChecked = name.text.toString() in selected
-                }
-            }
             root.setOnClickListener {
                 if (!canSelect()) return@setOnClickListener
                 val key = apps.getOrNull(bindingAdapterPosition)?.packageName ?: return@setOnClickListener
+                if (key != boundPackage) return@setOnClickListener
                 if (!selected.add(key)) selected.remove(key)
                 check(key in selected)
                 changed()
@@ -60,10 +62,20 @@ internal class AppAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val app = apps[position]
+        holder.boundPackage = app.packageName
         holder.icon.setImageDrawable(app.icon)
         holder.title.text = app.label
         holder.name.text = app.packageName
         holder.check(app.packageName in selected)
+    }
+
+    override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+        val key = apps[position].packageName
+        if (payloads.isNotEmpty() && payloads.all { it === Selection } && holder.boundPackage == key) {
+            holder.check(key in selected)
+        } else {
+            onBindViewHolder(holder, position)
+        }
     }
 
     override fun getItemCount() = apps.size

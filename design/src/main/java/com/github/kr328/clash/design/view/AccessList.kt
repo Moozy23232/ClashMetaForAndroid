@@ -38,6 +38,7 @@ internal class AccessList(
     private val search = view<ImageButton>(R.id.search_view)
     private val menu = view<ImageButton>(R.id.menu_view)
     private val title = view<TextView>(R.id.activity_bar_title_view)
+    private val hint = view<TextView>(R.id.access_hint)
     private val count = view<TextView>(R.id.access_count)
     private val empty = view<TextView>(R.id.access_empty)
     private val list = view<RecyclerView>(R.id.recycler_list)
@@ -47,6 +48,9 @@ internal class AccessList(
     private var filter: Job? = null
     private var searching = false
     private var ready = false
+    private val usesList = mode != AccessControlMode.AcceptAll
+    private var shownCount = -1
+    private var clearResults: Boolean? = null
     private var saved: Parcelable? = null
     var apps: List<AppInfo> = emptyList()
         private set
@@ -56,10 +60,11 @@ internal class AccessList(
         list.layoutManager = manager
         list.adapter = rows
         view<TextView>(R.id.access_mode).setText(when (mode) {
-            AccessControlMode.AcceptAll -> R.string.access_all_hint
-            AccessControlMode.AcceptSelected -> R.string.allow_selected_apps
-            AccessControlMode.DenySelected -> R.string.deny_selected_apps
+            AccessControlMode.AcceptAll -> R.string.access_mode_all
+            AccessControlMode.AcceptSelected -> R.string.access_mode_allow
+            AccessControlMode.DenySelected -> R.string.access_mode_deny
         })
+        hint.visibility = if (usesList) View.GONE else View.VISIBLE
         search.setOnClickListener {
             saved = manager.onSaveInstanceState()
             showSearch(true)
@@ -93,16 +98,21 @@ internal class AccessList(
     }
 
     fun refreshSelection() {
-        rows.notifyItemRangeChanged(0, rows.itemCount)
+        rows.refreshSelection()
         updateStatus()
     }
 
     private fun updateStatus() {
-        count.text = context.getString(R.string.access_count, selected.size)
+        if (shownCount != selected.size) {
+            shownCount = selected.size
+            count.text = context.getString(R.string.access_count, shownCount)
+        }
         toggle.isEnabled = ready && rows.itemCount > 0
         toggle.alpha = if (toggle.isEnabled) 1f else 0.45f
         if (!searching) return
         val all = toggle.isEnabled && rows.apps.all { it.packageName in selected }
+        if (clearResults == all) return
+        clearResults = all
         toggle.contentDescription = context.getString(
             if (all) R.string.access_clear_results else R.string.access_select_results
         )
@@ -112,6 +122,8 @@ internal class AccessList(
     private fun showSearch(show: Boolean) {
         searching = show
         val normal = if (show) View.GONE else View.VISIBLE
+        // Keep the mode and count in sight when the keyboard takes most of the window.
+        if (!usesList) hint.visibility = normal
         menu.visibility = normal
         search.visibility = normal
         title.visibility = normal
