@@ -1,10 +1,15 @@
 package com.github.kr328.clash.design.preference
 
 import android.graphics.drawable.Drawable
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.github.kr328.clash.common.compat.getDrawableCompat
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.databinding.PreferenceClickableBinding
 import com.github.kr328.clash.design.util.layoutInflater
 
@@ -25,6 +30,8 @@ fun PreferenceScreen.clickable(
 ): ClickablePreference {
     val binding = PreferenceClickableBinding
         .inflate(context.layoutInflater, root, false)
+
+    if (editsSnapshot) binding.arrangeField()
 
     val impl = object : ClickablePreference {
         override var icon: Drawable?
@@ -70,4 +77,22 @@ fun PreferenceScreen.clickable(
     addElement(impl)
 
     return impl
+}
+
+/** Short values sit across from the field label. On a narrow or large-type
+ * screen the existing two-line layout gives both labels the full column. */
+private fun PreferenceClickableBinding.arrangeField() {
+    val config = root.resources.configuration
+    summaryView.alpha = 0.76f
+    summaryView.maxLines = 2
+    summaryView.ellipsize = TextUtils.TruncateAt.END
+    if (config.screenWidthDp < 320 * config.fontScale) return
+    val container = titleView.parent as LinearLayout
+    container.orientation = LinearLayout.HORIZONTAL
+    container.gravity = Gravity.CENTER_VERTICAL
+    titleView.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+    summaryView.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+        marginStart = root.resources.getDimensionPixelSize(R.dimen.section_title_gap)
+    }
+    summaryView.textAlignment = View.TEXT_ALIGNMENT_VIEW_END
 }

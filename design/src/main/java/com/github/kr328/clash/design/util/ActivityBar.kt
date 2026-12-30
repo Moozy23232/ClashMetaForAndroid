@@ -10,14 +10,15 @@ import android.widget.TextView
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.view.ActivityBarLayout
 
-/**
- * FlClash-style fixed header: transparent with a soft scrim of the page
- * background (near-opaque at the top, fading to fully transparent at the
- * bottom) so the title stays readable while cards scroll underneath.
- * Pure gradient, no blur/shader.
- */
+/** A scrolling label must not show through the title or a toolbar action. */
 fun View.applyDashHeaderScrim() {
     val bg = context.resolveThemedColor(R.attr.dashBackground)
+    elevation = 0f
+    if (this is ActivityBarLayout) {
+        setBackgroundColor(bg)
+        return
+    }
+    // The dashboard has its own taller header and keeps its existing fade.
     background = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
         intArrayOf(
@@ -27,7 +28,6 @@ fun View.applyDashHeaderScrim() {
             Color.argb(0, Color.red(bg), Color.green(bg), Color.blue(bg))
         )
     )
-    elevation = 0f
 }
 
 fun ActivityBarLayout.applyFrom(context: Context) {

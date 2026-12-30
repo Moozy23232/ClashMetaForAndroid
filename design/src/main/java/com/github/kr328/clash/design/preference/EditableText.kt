@@ -6,7 +6,6 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.dialog.requestModelTextInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.reflect.KMutableProperty0
 
 interface EditableTextPreference : ClickablePreference {
@@ -22,6 +21,7 @@ fun <T> PreferenceScreen.editableText(
     @DrawableRes icon: Int? = null,
     @StringRes placeholder: Int? = null,
     @StringRes empty: Int? = null,
+    sensitive: Boolean = false,
     configure: EditableTextPreference.() -> Unit = {},
 ): EditableTextPreference {
     val impl = object : EditableTextPreference, ClickablePreference by clickable(title, icon) {
@@ -37,6 +37,9 @@ fun <T> PreferenceScreen.editableText(
                     }
                     value.isEmpty() -> {
                         this.summary = this.empty
+                    }
+                    sensitive -> {
+                        this.summary = context.getText(R.string.override_secret_set)
                     }
                     else -> {
                         this.summary = value
@@ -55,11 +58,8 @@ fun <T> PreferenceScreen.editableText(
 
     impl.configure()
 
-    launch(Dispatchers.Main) {
-        impl.text = withContext(Dispatchers.IO) {
-            adapter.from(value.get())
-        }
-
+    bindValue(value) { initial ->
+        impl.text = adapter.from(initial)
         impl.clicked {
             this@editableText.launch(Dispatchers.Main) {
                 val text = context.requestModelTextInput(
@@ -69,9 +69,8 @@ fun <T> PreferenceScreen.editableText(
                     hint = impl.title,
                 )
 
-                val newValue = withContext(Dispatchers.IO) {
-                    adapter.to(text).apply(value::set)
-                }
+                val newValue = adapter.to(text)
+                saveValue(value, newValue)
 
                 impl.text = adapter.from(newValue)
             }

@@ -120,7 +120,7 @@
     <string name="http_port">HTTP 端口</string>
     <string name="socks_port">Socks 端口</string>
     <string name="mixed_port">複合端口</string>
-    <string name="allow_lan">允許來自局域網的連接</string>
+    <string name="allow_lan">允許局域網連接</string>
     <string name="bind_address">監聽地址</string>
     <string name="log_level">日誌級別</string>
     <string name="ipv6">IPv6</string>
@@ -134,12 +134,12 @@
     <string name="format_elements">%d 個條目</string>
     <string name="strategy">策略</string>
     <string name="enhanced_mode">增強模式</string>
-    <string name="name_server">Name Server</string>
-    <string name="fallback">Fallback Name Server</string>
-    <string name="default_name_server">Default Name Server</string>
-    <string name="fakeip_filter">FakeIP 過濾器</string>
-    <string name="geoip_fallback">GeoIP Fallback</string>
-    <string name="ipcidr_fallback">IPCIDR Fallback</string>
+    <string name="name_server">名稱伺服器</string>
+    <string name="fallback">備用伺服器</string>
+    <string name="default_name_server">預設伺服器</string>
+    <string name="fakeip_filter">篩選清單</string>
+    <string name="geoip_fallback">GeoIP 篩選</string>
+    <string name="ipcidr_fallback">IP 網段篩選</string>
     <string name="use_built_in">使用內置</string>
     <string name="mapping">Real-IP 至 域名映射</string>
     <string name="fakeip">Fake-IP 至 域名映射</string>
@@ -176,7 +176,7 @@
     <string name="reset">重置</string>
     <string name="use_hosts">使用 Hosts</string>
     <string name="authentication">認證</string>
-    <string name="domain_fallback">域名 Fallback</string>
+    <string name="domain_fallback">網域篩選</string>
     <string name="empty">置空</string>
     <string name="import_from_clipboard">從剪切板導入</string>
     <string name="export_to_clipboard">導出至剪切板</string>
@@ -220,7 +220,7 @@
     <string name="import_">導入</string>
     <string name="sources">源代碼</string>
     <string name="clash_meta_core">Clash Meta 核心</string>
-    <string name="name_server_policy">Name Server 策略</string>
+    <string name="name_server_policy">網域解析策略</string>
     <string name="block_loopback">阻止本地迴環</string>
     <string name="block_loopback_summary">阻止本地迴環連接</string>
     <string name="clash_meta_for_android">Clash Meta for Android</string>
@@ -268,4 +268,18 @@
     <string name="tun_stack_gvisor">gVisor</string>
     <string name="tun_stack_mixed">混合</string>
     <string name="tun_stack_mips">Mips</string>
+    <string name="override_ports">連入連接埠</string>
+    <string name="override_inbound">區域網路與驗證</string>
+    <string name="override_controller">外部控制器</string>
+    <string name="override_dns_servers">DNS 伺服器</string>
+    <string name="override_fakeip">Fake-IP</string>
+    <string name="override_dns_fallback">備援篩選</string>
+    <string name="override_secret_set">已設定</string>
+    <string name="external_controller">控制器位址</string>
+    <string name="external_controller_tls">TLS 監聽位址</string>
+    <string name="allow_origins">允許的來源</string>
+    <string name="allow_private_network">允許存取私人網路</string>
+    <string name="secret">存取密鑰</string>
+    <string name="fakeip_filter_mode">篩選模式</string>
+    <string name="geoip_fallback_code">GeoIP 地區代碼</string>
 </resources>
