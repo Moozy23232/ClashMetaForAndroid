@@ -98,10 +98,12 @@ class ProxyDesign(
     ) {
         val groupedList = groupedAdapter
         if (groupedList != null) {
-            groupedList.updateGroup(position, proxies, selectable, parent, links)
+            if (!groupedList.updateGroup(position, proxies, selectable, parent, links)) return
             binding.groupedView.post { refreshSticky(true) }
         } else {
-            adapter.updateAdapter(position, proxies, selectable, parent, links)
+            if (!adapter.updateAdapter(position, proxies, selectable, parent, links)) return
+            // The first snapshot (even an empty group) is always committed. A superseded
+            // worker must not release a pending jump before that first commit.
             binding.groupHost.groupLoaded(position)
         }
 

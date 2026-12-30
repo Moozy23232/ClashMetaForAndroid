@@ -8,13 +8,10 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.component.ProxyPageFactory
 import com.github.kr328.clash.design.component.ProxyViewConfig
-import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyPageState
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.util.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class ProxyPageAdapter(
     private val surface: Surface,
@@ -36,22 +33,16 @@ class ProxyPageAdapter(
         selectable: Boolean,
         parent: ProxyState,
         links: Map<String, ProxyState>
-    ) {
-        val states = withContext(Dispatchers.Default) {
-            proxies.map {
-                val link = if (it.isGroup) links[it.name] else null
-
-                ProxyViewState(config, it, parent, link)
-            }
-        }
-
-        withContext(Dispatchers.Main) {
-            adapters[position].apply {
-                this.selectable = selectable
-                this.swapDataSet(this::states, states, false)
-            }
-
-            requestRedrawVisible()
+    ): Boolean {
+        val rows = adapters[position]
+        return rows.replace(proxies, selectable, parent, links) { oldSize, first, count, selected ->
+            // Keep shared positions in place. Removing the whole grid first makes the
+            // item animator hide every new holder until the removal animation finishes.
+            val size = rows.itemCount
+            if (count > 0) rows.notifyItemRangeChanged(first, count)
+            if (oldSize > size) rows.notifyItemRangeRemoved(size, oldSize - size)
+            if (size > oldSize) rows.notifyItemRangeInserted(oldSize, size - oldSize)
+            if (selected) requestRedrawVisible()
         }
     }
 
