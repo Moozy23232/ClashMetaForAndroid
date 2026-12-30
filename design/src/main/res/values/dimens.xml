@@ -18,6 +18,7 @@
 
     <!--  Tab Layout  -->
     <dimen name="tab_layout_height">52dp</dimen>
+    <dimen name="proxy_offline_notice_height">20dp</dimen>
     <dimen name="dash_page_padding">11dp</dimen>
     <dimen name="dash_fab_clearance">88dp</dimen>
     <dimen name="tab_layout_elevation">5dp</dimen>

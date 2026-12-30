@@ -16,6 +16,7 @@ import com.github.kr328.clash.design.databinding.DesignProxyBinding
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.applyFrom
+import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.applyTabTitle
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
@@ -29,6 +30,8 @@ class ProxyDesign(
     overrideMode: TunnelState.Mode?,
     groupNames: List<String>,
     uiStore: UiStore,
+    /** Offline preview while the core is stopped: read-only, no tests. */
+    private val offline: Boolean = false,
 ) : Design<ProxyDesign.Request>(context) {
     sealed class Request {
         object ReloadAll : Request()
@@ -101,6 +104,10 @@ class ProxyDesign(
             menu.show()
         }
 
+        if (offline && groupNames.isNotEmpty()) {
+            binding.offlineView.visibility = View.VISIBLE
+        }
+
         if (groupNames.isEmpty()) {
             binding.emptyView.visibility = View.VISIBLE
 
@@ -138,18 +145,22 @@ class ProxyDesign(
                         ProxyAdapter(
                             config,
                             clicked = { name ->
-                                requests.trySend(Request.Select(index, name))
+                                if (offline) showRequiresRunning()
+                                else requests.trySend(Request.Select(index, name))
                             },
                             delayClicked = { name ->
-                                requests.trySend(Request.UrlTestNode(index, name))
+                                if (offline) showRequiresRunning()
+                                else requests.trySend(Request.UrlTestNode(index, name))
                             }
                         )
-                    }
+                    },
+                    extraTopPx = if (offline)
+                        context.getPixels(R.dimen.proxy_offline_notice_height)
+                    else 0
                 ) {
                     if (it == currentItem)
                         updateUrlTestButtonStatus()
                 }
-
                 registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                     override fun onPageScrollStateChanged(state: Int) {
                         horizontalScrolling = state != ViewPager2.SCROLL_STATE_IDLE
@@ -216,7 +227,17 @@ class ProxyDesign(
         }
     }
 
+    private fun showRequiresRunning() {
+        Toast.makeText(context, R.string.dash_requires_running, Toast.LENGTH_SHORT)
+            .show()
+    }
+
     fun requestUrlTesting() {
+        if (offline) {
+            showRequiresRunning()
+            return
+        }
+
         urlTesting = true
 
         requests.trySend(Request.UrlTest(binding.pagesView.currentItem))

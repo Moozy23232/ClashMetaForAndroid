@@ -18,6 +18,8 @@ class ProxyPageAdapter(
     private val surface: Surface,
     private val config: ProxyViewConfig,
     private val adapters: List<ProxyAdapter>,
+    /** Extra top clearance, e.g. for the offline-preview notice line. */
+    private val extraTopPx: Int = 0,
     private val stateChanged: (Int) -> Unit,
 ) : RecyclerView.Adapter<ProxyPageFactory.Holder>() {
     private val factory = ProxyPageFactory(config)
@@ -67,7 +69,7 @@ class ProxyPageAdapter(
 
         holder.recyclerView.bindInsets(
             surface,
-            toolbarHeight + tabHeight,
+            toolbarHeight + tabHeight + extraTopPx,
             config.context.getPixels(R.dimen.dash_fab_clearance),
             config.context.getPixels(R.dimen.dash_page_padding)
         )
