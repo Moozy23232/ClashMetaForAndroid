@@ -760,10 +760,17 @@ class DashboardBoardTest {
         val previous = list.computeVerticalScrollOffset()
         event(MotionEvent.ACTION_DOWN, 0f)
         assertTrue(group.ticking)
-        for (i in 1..10) event(MotionEvent.ACTION_MOVE, i * -16f)
+        for (i in 1..10) {
+            event(MotionEvent.ACTION_MOVE, i * -16f)
+            if (i >= 3) assertTrue(group.followsScroll)
+        }
+        repeat(55) { idle(16) }
+        assertTrue(group.followsScroll)
+        assertEquals(1f, child(R.id.mode_card).scaleX, 0f)
         event(MotionEvent.ACTION_UP, -160f)
+        assertFalse(group.followsScroll)
         list.stopScroll()
-        repeat(65) { idle(16) }
+        repeat(22) { idle(16) }
         assertTrue(list.computeVerticalScrollOffset() > previous)
         assertFalse(group.ticking)
         assertTrue(rule.isSelected)
@@ -865,8 +872,9 @@ class DashboardBoardTest {
         tap(R.id.widget_cancel)
         hold()
         surfaceTouch(card, MotionEvent.ACTION_MOVE, -24f)
-        assertEquals(1f, card.scaleX, 0f)
+        assertEquals(0.975f, card.scaleX, 0.001f)
         surfaceTouch(card, MotionEvent.ACTION_MOVE, -130f)
+        assertEquals(0.975f, card.scaleX, 0.001f)
         list.stopScroll()
         assertTrue(list.computeVerticalScrollOffset() > 0)
         list.scrollToPosition(0)
@@ -878,6 +886,102 @@ class DashboardBoardTest {
         assertEquals(1f, card.scaleX, 0f)
         assertEquals(1, power)
         assertEquals(1, clicks)
+    }
+
+    @Test fun cornersStayPressedWhileTheListScrollsAndOnlyReboundAfterUp() {
+        for ((id, key) in listOf(R.id.speed_card to DashboardWidget.Speed,
+            R.id.mode_card to DashboardWidget.Outbound, R.id.profile_card to DashboardWidget.Profile)) {
+            val items = DashboardWidget.entries.toMutableList()
+            items.remove(key)
+            items.add(1, key)
+            saved = DashboardLayout(cards = items).encode()
+            setup(320, 2f, rtl = id == R.id.mode_card)
+            val card = child(id)
+            var actions = 0
+            if (id == R.id.profile_card) card.setOnClickListener { actions++ }
+            val rect = android.graphics.Rect()
+            card.getDrawingRect(rect)
+            list.offsetDescendantRectToMyCoords(card, rect)
+            val time = SystemClock.uptimeMillis()
+            val before = list.computeVerticalScrollOffset()
+            fun drag(action: Int, delta: Float) {
+                // The same finger stays on the top margin while the list moves.
+                val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action,
+                    rect.right - 34f, rect.top + 7f + delta, 0)
+                try { list.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            drag(MotionEvent.ACTION_DOWN, 0f)
+            assertTrue("immediate press $id", card.scaleX < 1f)
+            repeat(10) {
+                drag(MotionEvent.ACTION_MOVE, (it + 1) * -10f)
+                idle(16)
+                assertTrue("held $id", card.scaleX < 1f)
+            }
+            repeat(12) { idle(16) }
+            assertEquals(0.975f, card.scaleX, 0.001f)
+            assertTrue(list.computeVerticalScrollOffset() > before)
+            drag(MotionEvent.ACTION_UP, -100f)
+            list.stopScroll()
+            var peak = 1f
+            repeat(22) { idle(16); peak = maxOf(peak, card.scaleX) }
+            assertTrue("bounded overshoot $id", peak > 1.002f && peak < 1.008f)
+            assertEquals(1f, card.scaleX, 0f)
+            assertEquals(0, actions)
+        }
+    }
+
+    @Test fun sameFrameTapShowsCompressionThenReboundAndTheNextTouchOwnsTheOnlyPose() {
+        setup(390)
+        val statusCard = child(R.id.status_card)
+        val speed = child(R.id.speed_card)
+        val next = (speed.parent.parent as View).top
+        surfaceTouch(speed, MotionEvent.ACTION_DOWN)
+        surfaceTouch(speed, MotionEvent.ACTION_UP)
+        assertTrue(speed.scaleX < 1f)
+        var smallest = 1f
+        var largest = 1f
+        repeat(26) {
+            idle(16)
+            smallest = minOf(smallest, speed.scaleX)
+            largest = maxOf(largest, speed.scaleX)
+            assertEquals(next, (speed.parent.parent as View).top)
+        }
+        assertTrue(smallest < 0.976f && largest > 1.002f)
+        assertEquals(1f, speed.scaleX, 0f)
+        surfaceTouch(speed, MotionEvent.ACTION_DOWN)
+        surfaceTouch(speed, MotionEvent.ACTION_UP)
+        idle(48)
+        surfaceTouch(statusCard, MotionEvent.ACTION_DOWN)
+        assertEquals(1f, speed.scaleX, 0f)
+        assertTrue(statusCard.scaleX < 1f)
+        surfaceTouch(statusCard, MotionEvent.ACTION_CANCEL)
+        assertEquals(1f, statusCard.scaleX, 0f)
+        assertEquals(0, power)
+    }
+
+    @Test fun aTouchStoppingInertiaAndASecondContactDoNotLeaveStaleTransforms() {
+        saved = DashboardLayout(cards = DashboardWidget.entries.toList()).encode()
+        setup(390)
+        val card = child(R.id.speed_card)
+        assertTrue(list.fling(0, 1200))
+        assertEquals(RecyclerView.SCROLL_STATE_SETTLING, list.scrollState)
+        surfaceTouch(card, MotionEvent.ACTION_DOWN)
+        repeat(6) { idle(16) }
+        assertTrue(card.scaleX < 0.98f)
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        assertEquals(1f, card.scaleX, 0f)
+        list.stopScroll()
+        val segment = child(R.id.segment_global)
+        val group = child(R.id.outbound_modes) as DashboardModeGroup
+        surfaceTouch(segment, MotionEvent.ACTION_DOWN, title = false)
+        surfaceTouch(segment, MotionEvent.ACTION_UP, title = false)
+        assertTrue(group.ticking)
+        surfaceTouch(card, MotionEvent.ACTION_DOWN)
+        idle(16)
+        assertFalse(group.ticking)
+        assertTrue(card.scaleX < 1f)
+        surfaceTouch(card, MotionEvent.ACTION_CANCEL)
+        assertEquals(1f, card.scaleX, 0f)
     }
 
     @Test fun passiveSurfacesRespectDisabledSystemAnimations() {

@@ -437,7 +437,8 @@
     <string name="exit_probe_system">Check system IP</string>
     <string name="exit_probe_settings">Exit IP details and automatic checks</string>
     <string name="exit_probe_notice">IPQuery sees the public IP used to reach api.ipquery.io over HTTPS. Routing rules can produce different exits for other sites. With the service stopped, this checks the system network.</string>
-    <string name="exit_probe_auto_notice">Automatic checks run once on entering the foreground and after a node, route or service change. Tap the round badge to refresh. Tap the IP for details and settings.</string>
+    <string name="exit_probe_first_notice">Automatic network checks will share your public IP with IPQuery, using the system network when the service is off.</string>
+    <string name="exit_probe_auto_notice">On by default. Checks run on first use and when the node, profile, route or service changes. Returning on the same route reuses your last result. Tap the flag to refresh or the IP to change settings.</string>
     <string name="exit_probe_enable">Enable auto</string>
     <string name="exit_probe_disable">Turn off auto</string>
     <string name="exit_probe_once">Check once</string>

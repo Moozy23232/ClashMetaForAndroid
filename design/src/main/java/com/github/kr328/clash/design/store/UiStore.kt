@@ -10,11 +10,8 @@ import com.github.kr328.clash.design.model.AppInfoSort
 import com.github.kr328.clash.design.model.DarkMode
 
 class UiStore(context: Context) {
-    private val store = Store(
-        context
-            .getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE)
-            .asStoreProvider()
-    )
+    private val preferences = context.getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE)
+    private val store = Store(preferences.asStoreProvider())
 
     var profileOrder: String by store.string(
         key = "profile_order_v1",
@@ -27,7 +24,17 @@ class UiStore(context: Context) {
     )
 
     var automaticExitCheck: Boolean by store.boolean(
-        key = "automatic_exit_check",
+        key = AUTOMATIC_EXIT,
+        defaultValue = true
+    )
+
+    // An explicit choice on any earlier build already followed the disclosure.
+    // Never turn an opted-out user back on or record the default as their choice.
+    val needsExitNotice: Boolean
+        get() = !preferences.contains(AUTOMATIC_EXIT) && !exitNoticeShown
+
+    var exitNoticeShown: Boolean by store.boolean(
+        key = "exit_notice_shown",
         defaultValue = false
     )
 
@@ -100,6 +107,7 @@ class UiStore(context: Context) {
 
     companion object {
         private const val PREFERENCE_NAME = "ui"
+        private const val AUTOMATIC_EXIT = "automatic_exit_check"
 
         val Context.mainActivityAlias: ComponentName
             get() = ComponentName(this, "com.github.kr328.clash.MainActivityAlias")
