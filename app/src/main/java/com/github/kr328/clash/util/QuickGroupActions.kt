@@ -6,7 +6,7 @@ import com.github.kr328.clash.design.view.QuickGroup
 /** A sheet can act only on its last displayed live group. The caller re-reads it after each action. */
 internal class QuickGroupActions(
     private val select: suspend (String, String) -> Boolean,
-    private val test: suspend (String) -> Unit,
+    private val test: suspend (String, String?) -> Unit,
     private val selected: (String, String, Boolean) -> Unit,
 ) {
     suspend fun apply(name: String, shown: QuickGroup?, action: GroupAction): Boolean {
@@ -16,7 +16,7 @@ internal class QuickGroupActions(
                 if (shown == null || shown.name != name) return false
                 val node = action.node
                 if (node != null && shown.nodes.none { it.name == node }) return false
-                test(node ?: name)
+                test(name, node)
                 true
             }
             is GroupAction.Select -> {

@@ -1,0 +1,14 @@
+<resources>
+    <string name="delay_unmeasured">Not yet tested</string>
+    <string name="delay_failed">Test failed. Tap to retry.</string>
+    <string name="probe_dns">Could not resolve the host name.</string>
+    <string name="probe_timeout">The connection timed out.</string>
+    <string name="probe_tls">Could not establish a secure TLS connection.</string>
+    <string name="probe_connect">Could not connect to the destination.</string>
+    <string name="probe_http">The IP service returned an unexpected HTTP status.</string>
+    <string name="probe_limited">The IP service is rate limiting requests. Try again later.</string>
+    <string name="probe_response">The IP service returned an invalid response.</string>
+    <string name="probe_unavailable">The test target is unavailable. Refresh the group and try again.</string>
+    <string name="probe_failed">The check failed. Check connectivity and try again.</string>
+    <string name="probe_last_result">Last result for this network and session. Tap refresh for a new check.</string>
+</resources>

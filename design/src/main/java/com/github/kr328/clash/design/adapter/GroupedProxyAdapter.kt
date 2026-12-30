@@ -254,7 +254,6 @@ class GroupedProxyAdapter(
             parents[group] = parent
             adapter.selectable = selectable
             adapter.states = newStates
-            testing[group] = false
             rebuildStarts()
             val start = starts[group]
             notifyItemChanged(start)
@@ -266,6 +265,4 @@ class GroupedProxyAdapter(
             }
         }
     }
-
-    fun markNodeTesting(group: Int, name: String) = adapters[group].markNodeTesting(name)
 }

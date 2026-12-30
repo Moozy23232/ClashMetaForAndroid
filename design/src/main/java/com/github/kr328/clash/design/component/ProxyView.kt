@@ -91,7 +91,7 @@ class ProxyView(
         val model = state ?: return
         info.isSelected = model.selected
         if (contentDescription.isNullOrEmpty())
-            info.contentDescription = listOf(model.title, model.subtitle, model.delayText).joinToString(", ")
+            info.contentDescription = listOf(model.title, model.subtitle, model.delayDescription).joinToString(", ")
         if (onDelayClick != null)
             info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.url_test_view,
                 context.getString(R.string.delay_test)))
@@ -191,11 +191,12 @@ class ProxyView(
         val bottom = height - pad - verticalPadding
 
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        val unknown = !state.testing && state.delay !in 1..Short.MAX_VALUE
+        val unknown = state.untested
         textPaint.textSize = config.delayTextSize
         textPaint.typeface = medium
         val delayText = state.delayText
-        val delayWidth = if (unknown) 18f * density else textPaint.measureText(delayText)
+        val warning = state.failed && !state.testing
+        val delayWidth = if (unknown || warning) 18f * density else textPaint.measureText(delayText)
         val latencyHeight = maxOf(22f * density, textPaint.descent() - textPaint.ascent())
         val latencyWidth = delayWidth.coerceAtMost((right - left).coerceAtLeast(0f))
         val latencyLeft = if (rtl) left else right - latencyWidth
@@ -261,8 +262,8 @@ class ProxyView(
 
         val delayColor = when {
             tinted -> state.controls
-            state.testing || state.delay == 0 -> config.unselectedSubtitle
-            unknown -> config.delayBad
+            state.testing || unknown -> config.unselectedSubtitle
+            state.failed -> config.delayBad
             state.delay < 600 -> config.delayGood
             else -> config.delayWarn
         }
@@ -278,6 +279,18 @@ class ProxyView(
             bolt.close()
             paint.color = delayColor
             canvas.drawPath(bolt, paint)
+        } else if (warning) {
+            val cx = latencyRect.centerX()
+            paint.reset()
+            paint.isAntiAlias = true
+            paint.color = delayColor
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.65f * density
+            paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawCircle(cx, rowCenterY, 7.5f * density, paint)
+            canvas.drawLine(cx, rowCenterY - 3.7f * density, cx, rowCenterY + density, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx, rowCenterY + 3.8f * density, density, paint)
         } else {
             textPaint.textSize = config.delayTextSize
             textPaint.typeface = medium

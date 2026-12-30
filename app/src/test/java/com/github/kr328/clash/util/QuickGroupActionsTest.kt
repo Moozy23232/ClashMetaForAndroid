@@ -10,13 +10,13 @@ import org.junit.Test
 class QuickGroupActionsTest {
     private val nodes = listOf("A", "B").map { Proxy(it, it, "", "", 0, false) }
     private val group = QuickGroup("Group", "A", true, nodes)
-    private val tests = mutableListOf<String>()
+    private val tests = mutableListOf<Pair<String, String?>>()
     private val patches = mutableListOf<Pair<String, String>>()
     private val changes = mutableListOf<Triple<String, String, Boolean>>()
     private var accept = true
     private val actions = QuickGroupActions(
         select = { name, node -> patches += name to node; accept },
-        test = { tests += it },
+        test = { group, node -> tests += group to node },
         selected = { previous, node, ok -> changes += Triple(previous, node, ok) },
     )
 
@@ -44,7 +44,7 @@ class QuickGroupActionsTest {
     @Test fun onlyExplicitTestsInvokeTheNamedTarget() = runTest {
         assertTrue(actions.apply("Group", group, GroupAction.Test("B")))
         assertTrue(actions.apply("Group", group, GroupAction.Test()))
-        assertEquals(listOf("B", "Group"), tests)
+        assertEquals(listOf("Group" to "B", "Group" to null), tests)
         assertTrue(patches.isEmpty() && changes.isEmpty())
     }
 }
