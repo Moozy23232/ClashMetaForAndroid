@@ -11,6 +11,7 @@ import (
 
 	"cfa/native/app"
 	"cfa/native/platform"
+	"cfa/native/tunnel"
 
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/constant"
@@ -39,7 +40,9 @@ func Init(home, versionName, gitVersion string, platformVersion int) {
 			return "", process.ErrInvalidNetwork
 		}
 
-		uid := app.QuerySocketUid(metadata.RawSrcAddr, metadata.RawDstAddr)
+		owners := tunnel.ActiveOwners()
+		uid := app.QuerySocketUid(src, dst)
+		owners.Remember(metadata, uid)
 		pkg := app.QueryAppByUid(uid)
 
 		log.Debugln("[PKG] %s --> %s by %d[%s]", metadata.SourceAddress(), metadata.RemoteAddress(), uid, pkg)

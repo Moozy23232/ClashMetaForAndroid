@@ -425,8 +425,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     private fun rate(row: ObservedConnection) = if (row.upRate == null || row.downRate == null) "—"
         else "↑ ${bytes(row.upRate)}/s   ↓ ${bytes(row.downRate)}/s"
 
-    private fun owner(row: ObservedConnection) = row.app.ifEmpty { row.process }.ifEmpty {
-        if (row.uid > 0) "UID ${row.uid}" else context.getString(R.string.requests_incomplete)
+    private fun owner(row: ObservedConnection) = row.app.ifEmpty {
+        if (row.uid > 0) "UID ${row.uid}" else row.process.ifEmpty { context.getString(R.string.requests_incomplete) }
     }
 
     private fun destination(r: ObservedConnection) = r.host.ifEmpty { r.ip }.ifEmpty { "—" }
@@ -512,7 +512,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                 })
                 name.text = owner(r) + "  ·  " + r.network
                 icon.clearColorFilter()
-                val drawable = r.icon?.newDrawable(context.resources)
+                // Keep the source package's resources for adaptive/OEM icons.
+                val drawable = runCatching { r.icon?.newDrawable() }.getOrNull()
                 if (drawable == null) {
                     icon.setImageResource(R.drawable.ic_baseline_apps)
                     icon.setColorFilter(secondary)

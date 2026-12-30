@@ -1,14 +1,18 @@
 package com.github.kr328.clash
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Bundle
 import com.github.kr328.clash.design.ObservedConnection.Route
 import com.github.kr328.clash.design.R
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -68,5 +72,55 @@ class RequestFeedTest {
             assertTrue(result.active.isEmpty() && result.ended.isEmpty())
         }
         assertEquals("new", feed.read("read").session)
+    }
+
+    private fun install(pkg: String, uid: Int, label: String, shared: String? = null) {
+        val pm = RuntimeEnvironment.getApplication().packageManager
+        shadowOf(pm).installPackage(PackageInfo().apply {
+            packageName = pkg
+            sharedUserId = shared
+            applicationInfo = ApplicationInfo().apply {
+                packageName = pkg
+                this.uid = uid
+                nonLocalizedLabel = label
+                icon = android.R.drawable.ic_menu_view
+            }
+        })
+    }
+
+    private fun identify(uid: Int, process: String) = RequestFeed(RuntimeEnvironment.getApplication()) { _, _ ->
+        page("test", 0).apply {
+            val entry = JSONObject(row(3, "proxy")).put("uid", uid).put("process", process)
+            putStringArrayList("live", arrayListOf(entry.toString()))
+        }
+    }.read("read").active.single()
+
+    @Test fun uniqueOwnerProcessOnlyAndHiddenPackageListUseConfirmedEvidence() {
+        val name = "com.example.reader"
+        val pm = shadowOf(RuntimeEnvironment.getApplication().packageManager)
+        install(name, 10101, "Reader")
+        pm.setPackagesForUid(10101, name)
+        val result = identify(10101, "")
+        assertEquals("Reader", result.app)
+        assertNotNull(result.icon)
+        assertEquals(name, result.process)
+        assertEquals("Reader", identify(0, name + ":worker").app)
+        pm.setPackagesForUid(10101)
+        assertEquals("Reader", identify(10101, name + ":worker").app)
+        assertTrue(identify(10102, name).app.isBlank())
+        assertTrue(identify(0, "").app.isBlank())
+    }
+
+    @Test fun sharedUidCannotBeResolvedByPositionOrSharedAlias() {
+        val a = "com.example.shared"
+        val b = "com.example.peer"
+        install(a, 10104, "Shared", a)
+        install(b, 10104, "Peer", a)
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setPackagesForUid(10104, b, a)
+        assertTrue(identify(10104, "").app.isBlank())
+        assertTrue(identify(10104, a).app.isBlank())
+        assertTrue(identify(0, a).app.isBlank())
+        assertEquals("Peer", identify(10104, b + ":sync").app)
+        assertTrue(identify(10104, "com.example.other").app.isBlank())
     }
 }

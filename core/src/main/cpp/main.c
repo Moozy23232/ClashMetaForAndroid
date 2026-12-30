@@ -62,6 +62,12 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConnections(JNIEnv *en
     return new_string(response);
 }
 
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeObserveRequestOwners(JNIEnv *env, jobject thiz,
+                                                                         jboolean enable) {
+    observeRequestOwners((int) enable);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConnectionOwner(JNIEnv *env, jobject thiz,
                                                                          jstring id) {

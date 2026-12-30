@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.LruCache
 import com.github.kr328.clash.common.constants.Authorities
 import com.github.kr328.clash.design.ObservedConnection
@@ -73,7 +74,10 @@ internal class RequestFeed(
     },
 ) {
     private val pm = context.packageManager
-    private data class App(val process: String, val label: String, val icon: Drawable.ConstantState?)
+    private data class App(
+        val process: String, val label: String, val icon: Drawable.ConstantState?,
+        val expires: Long = Long.MAX_VALUE,
+    )
     private val apps = LruCache<String, App>(64)
     private var session = ""
     private var cursor = 0L
@@ -82,14 +86,29 @@ internal class RequestFeed(
     private fun app(uid: Int, process: String): App {
         if (uid <= 0 && process.isEmpty()) return App("", "", null)
         val key = "$uid:$process"
-        apps.get(key)?.let { return it }
+        val now = SystemClock.elapsedRealtime()
+        apps.get(key)?.takeIf { it.expires > now }?.let { return it }
         val found = runCatching {
-            val pkg = if (uid > 0) pm.getPackagesForUid(uid)?.singleOrNull() else process
-            val info = pkg?.let { pm.getApplicationInfo(it, 0) }
-            if (info == null || (uid > 0 && info.uid != uid)) null
-            else App(process.ifEmpty { info.packageName }, info.loadLabel(pm).toString().take(96),
-                info.loadIcon(pm).constantState)
-        }.getOrNull() ?: App(process, "", null)
+            // The core may report a package, package:service or a shared UID
+            // alias. Never pick an arbitrary member of a shared UID.
+            val processPackage = process.substringBefore(':').takeIf { it.isNotBlank() }
+            val packages = if (uid <= 0) emptyList() else
+                runCatching { pm.getPackagesForUid(uid) }.getOrNull()?.distinct().orEmpty()
+            val pkg = when {
+                packages.size == 1 -> packages.single()
+                processPackage == null -> null
+                packages.isEmpty() -> processPackage
+                processPackage !in packages -> null
+                else -> processPackage
+            } ?: return@runCatching null
+            if (packages.size != 1 && pm.getPackageInfo(pkg, 0).sharedUserId == pkg) return@runCatching null
+            val info = pm.getApplicationInfo(pkg, 0)
+            if (uid > 0 && info.uid != uid) return@runCatching null
+            // OEM resource failures should not discard a confirmed package.
+            val label = runCatching { info.loadLabel(pm).toString().take(96) }.getOrNull()
+            val icon = runCatching { info.loadIcon(pm)?.constantState }.getOrNull()
+            App(process.ifEmpty { pkg }, label?.takeIf { it.isNotBlank() } ?: pkg, icon)
+        }.getOrNull() ?: App(process, "", null, now + 10_000L)
         apps.put(key, found)
         return found
     }

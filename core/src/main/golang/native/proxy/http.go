@@ -24,6 +24,15 @@ func Start(listen string) (listenAt string, err error) {
 	return
 }
 
+// Owns only matches the ephemeral listener already created by TunService.
+func Owns(endpoint string) bool {
+	if !lock.TryLock() {
+		return false
+	}
+	defer lock.Unlock()
+	return listener != nil && listener.Address() == endpoint
+}
+
 func Stop() {
 	lock.Lock()
 	defer lock.Unlock()

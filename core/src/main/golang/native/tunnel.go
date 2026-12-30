@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"cfa/native/app"
+	"cfa/native/proxy"
 	"cfa/native/tunnel"
 )
 
@@ -43,6 +44,11 @@ func queryConnections() *C.char {
 	return marshalJson(tunnel.QueryConnections())
 }
 
+//export observeRequestOwners
+func observeRequestOwners(enable C.int) {
+	tunnel.ObserveOwners(enable != 0)
+}
+
 //export queryConnectionOwner
 func queryConnectionOwner(id C.c_string) C.int {
 	if app.PlatformVersion() < 29 || !rTunLock.TryLock() {
@@ -53,7 +59,7 @@ func queryConnectionOwner(id C.c_string) C.int {
 	if t == nil {
 		return -1
 	}
-	return C.int(tunnel.ConnectionOwner(C.GoString(id), func(network, src, dst string) int {
+	return C.int(tunnel.ConnectionOwner(C.GoString(id), proxy.Owns, func(network, src, dst string) int {
 		switch network {
 		case "tcp":
 			return t.querySocketUid(syscall.IPPROTO_TCP, src, dst)

@@ -195,7 +195,7 @@ func (a *adapterIndex) project(info *statistic.TrackerInfo) connectionRow {
 	m := info.Metadata
 	row := connectionRow{
 		ID: info.UUID.String(), Start: info.Start.UnixMilli(), Net: m.NetWork.String(),
-		Host: label(m.RuleHost(), 253), Port: m.DstPort, UID: m.Uid, Process: label(m.Process, 128),
+		Host: label(m.RuleHost(), 253), Port: m.DstPort, UID: observedUID(m), Process: label(m.Process, 128),
 		Rule: label(info.Rule, 48), Payload: label(info.RulePayload, 164),
 		Up: info.UploadTotal.Load(), Down: info.DownloadTotal.Load(), Route: routeType(a.terminal(info)),
 	}
@@ -263,23 +263,4 @@ func QueryConnections() *connectionSample {
 		return nil
 	}
 	return &batch
-}
-
-// Only the current TUN owner callback can resolve a missing Android UID. Use the
-// original numeric tuple, not the sniffed name, fake-IP mapping or proxy endpoint.
-func ConnectionOwner(id string, lookup func(network, source, target string) int) int {
-	tracker := statistic.DefaultManager.Get(id)
-	if tracker == nil {
-		return -1
-	}
-	m := tracker.Info().Metadata
-	if m == nil || m.Type != C.TUN || m.RawSrcAddr == nil || m.RawDstAddr == nil {
-		return -1
-	}
-	src, e1 := netip.ParseAddrPort(m.RawSrcAddr.String())
-	dst, e2 := netip.ParseAddrPort(m.RawDstAddr.String())
-	if e1 != nil || e2 != nil || src.Port() == 0 || dst.Port() == 0 {
-		return -1
-	}
-	return lookup(m.NetWork.String(), src.String(), dst.String())
 }

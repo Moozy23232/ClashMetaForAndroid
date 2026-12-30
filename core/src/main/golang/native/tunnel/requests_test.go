@@ -53,7 +53,7 @@ func TestRequestsRealTracker(t *testing.T) {
 		r.Up != 700 || r.Down != 2300 || r.Start <= 0 {
 		t.Fatalf("%+v", r)
 	}
-	if uid := ConnectionOwner(r.ID, func(n, s, d string) int {
+	if uid := ConnectionOwner(r.ID, nil, func(n, s, d string) int {
 		if n != "tcp" || s != src.String() || d != dst.String() {
 			t.Fatal("wrong tuple")
 		}
@@ -66,7 +66,7 @@ func TestRequestsRealTracker(t *testing.T) {
 		t.Fatal("private metadata escaped")
 	}
 	tracker.Close()
-	if sampleConnections(statistic.DefaultManager, adapterIndex{}).Total != 0 || ConnectionOwner(r.ID, nil) != -1 {
+	if sampleConnections(statistic.DefaultManager, adapterIndex{}).Total != 0 || ConnectionOwner(r.ID, nil, nil) != -1 {
 		t.Fatal("closed connection resurrected")
 	}
 }
