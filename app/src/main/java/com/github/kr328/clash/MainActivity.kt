@@ -26,6 +26,8 @@ import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.view.HorizontalScrollableHost
 import com.github.kr328.clash.service.model.Profile
+import com.github.kr328.clash.util.OfflineGroup
+import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
@@ -71,18 +73,53 @@ class MainActivity : BaseActivity<ShellDesign>() {
         var proxyNames: List<String> = emptyList()
         var proxyStates: List<ProxyState> = emptyList()
         var proxyForwarder: Job? = null
+        var proxyOffline = false
+        var offlineGroups: List<OfflineGroup> = emptyList()
+
+        // While the core is stopped, preview the active profile's groups
+        // parsed from its config.yaml (read-only, no fake delay/selection).
+        suspend fun loadOffline(): List<OfflineGroup> {
+            val active = withProfile { queryActive() } ?: return emptyList()
+            if (!active.imported) return emptyList()
+
+            val file = filesDir.resolve("imported")
+                .resolve(active.uuid.toString())
+                .resolve("config.yaml")
+
+            return withContext(Dispatchers.IO) {
+                loadOfflineGroups(
+                    file,
+                    getString(DesignR.string.proxy_offline_provider_nodes)
+                )
+            }
+        }
 
         suspend fun ensureProxyPage(reload: Boolean) {
+            val running = clashRunning
             val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
-            val names = withClash {
-                queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
+            val offline = if (running) emptyList() else loadOffline()
+            val names = if (running) {
+                withClash {
+                    queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
+                }
+            } else {
+                offline.map { it.name }
             }
+            val offlineMode = !running && names.isNotEmpty()
+            var created = false
 
-            if (proxyDesign == null || names != proxyNames) {
+            if (proxyDesign == null || names != proxyNames ||
+                offlineMode != proxyOffline
+            ) {
+                created = true
                 proxyNames = names
-                proxyStates = List(names.size) { ProxyState("?") }
+                proxyOffline = offlineMode
+                offlineGroups = offline
+                proxyStates = List(names.size) {
+                    ProxyState(if (offlineMode) "" else "?")
+                }
 
-                val design = ProxyDesign(this, mode, names, uiStore)
+                val design = ProxyDesign(this, mode, names, uiStore, offlineMode)
                     .apply { setTabTitle() }
                 proxyDesign = design
 
@@ -108,8 +145,33 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 }
             }
 
-            if (reload) {
-                proxyDesign?.requests?.trySend(ProxyDesign.Request.ReloadAll)
+            if (!running) {
+                // Refresh cached members even when group names are unchanged
+                // (e.g. the active profile was edited while stopped).
+                offlineGroups = offline
+            }
+
+            if (reload || created) {
+                if (proxyOffline) {
+                    val design = proxyDesign
+                    if (design != null) {
+                        offlineGroups.forEachIndexed { idx, group ->
+                            if (idx in proxyStates.indices) {
+                                design.updateGroup(
+                                    idx,
+                                    group.members,
+                                    // Selectable so taps reach the design,
+                                    // which toasts "start Clash first".
+                                    true,
+                                    proxyStates[idx],
+                                    emptyMap()
+                                )
+                            }
+                        }
+                    }
+                } else if (reload) {
+                    proxyDesign?.requests?.trySend(ProxyDesign.Request.ReloadAll)
+                }
             }
         }
 
@@ -227,7 +289,18 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.Reload -> {
-                            if (request.index in names.indices) {
+                            if (proxyOffline) {
+                                val group = offlineGroups.getOrNull(request.index)
+                                if (group != null) {
+                                    design.updateGroup(
+                                        request.index,
+                                        group.members,
+                                        true,
+                                        states[request.index],
+                                        emptyMap()
+                                    )
+                                }
+                            } else if (request.index in names.indices) {
                                 launch {
                                     val group = reloadLock.withPermit {
                                         withClash {
@@ -252,6 +325,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.Select -> {
+                            if (proxyOffline) return@onReceive
                             if (request.index in names.indices) {
                                 withClash {
                                     patchSelector(names[request.index], request.name)
@@ -263,6 +337,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.UrlTest -> {
+                            if (proxyOffline) return@onReceive
                             if (request.index in names.indices) {
                                 launch {
                                     withClash {
@@ -276,6 +351,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.UrlTestNode -> {
+                            if (proxyOffline) return@onReceive
                             design.markNodeTesting(request.index, request.name)
                             design.requestRedrawVisible()
 

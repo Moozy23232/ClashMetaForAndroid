@@ -296,4 +296,6 @@
     <string name="dash_tap_to_stop">点此停止</string>
     <string name="dash_format_cumulative">累计 %s</string>
     <string name="dash_requires_running">请先启动 Clash</string>
+    <string name="proxy_offline_preview">未启动 · 离线预览</string>
+    <string name="proxy_offline_provider_nodes">启动后加载 provider 节点</string>
 </resources>

@@ -387,4 +387,6 @@
     <string name="dash_tap_to_stop">Tap to stop</string>
     <string name="dash_format_cumulative">Total %s</string>
     <string name="dash_requires_running">Start Clash first</string>
+    <string name="proxy_offline_preview">Not running · Offline preview</string>
+    <string name="proxy_offline_provider_nodes">Provider nodes load after starting</string>
 </resources>

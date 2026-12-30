@@ -1,0 +1,374 @@
+package com.github.kr328.clash.util
+
+import com.github.kr328.clash.core.model.Proxy
+import java.io.File
+
+/**
+ * Offline preview of the active profile's proxy groups, parsed directly
+ * from its config.yaml while the Clash core is stopped (FlClash shows
+ * nodes offline too). This is a deliberately minimal, tolerant YAML
+ * reader: it only extracts `proxies:` name/type and `proxy-groups:`
+ * name/type/proxies/use. Anything it cannot understand is skipped, and
+ * any failure yields an empty list so the UI falls back to the normal
+ * empty state instead of crashing. No delay/selection state is faked:
+ * delay is 0 (pill shows "-") and nothing is marked selected.
+ */
+data class OfflineGroup(
+    val name: String,
+    val type: String,
+    val members: List<Proxy>,
+)
+
+private class RawItem {
+    val fields = mutableMapOf<String, String>()
+    val lists = mutableMapOf<String, MutableList<String>>()
+}
+
+private val BUILTINS = setOf("DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE")
+private const val MAX_CONFIG_BYTES = 8L * 1024 * 1024
+
+/** Read + parse [file]; empty list on any problem (missing/encrypted/etc). */
+fun loadOfflineGroups(file: File, providerHint: String): List<OfflineGroup> {
+    return try {
+        if (!file.isFile || file.length() == 0L || file.length() > MAX_CONFIG_BYTES)
+            return emptyList()
+
+        parseOfflineGroups(file.readText(Charsets.UTF_8), providerHint)
+    } catch (e: Exception) {
+        emptyList()
+    }
+}
+
+fun parseOfflineGroups(text: String, providerHint: String): List<OfflineGroup> {
+    val proxies = mutableListOf<RawItem>()
+    val groups = mutableListOf<RawItem>()
+
+    try {
+        parseSections(text, proxies, groups)
+    } catch (e: Exception) {
+        return emptyList()
+    }
+
+    val proxyTypes = LinkedHashMap<String, String>()
+    for (item in proxies) {
+        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
+        proxyTypes[name] = item.fields["type"].orEmpty()
+    }
+
+    val groupTypes = LinkedHashMap<String, String>()
+    for (item in groups) {
+        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
+        groupTypes[name] = item.fields["type"].orEmpty()
+    }
+
+    fun member(name: String): Proxy = when {
+        name in groupTypes -> Proxy(
+            name = name, title = name, subtitle = groupTypes[name].orEmpty(),
+            type = groupTypes[name].orEmpty(), delay = 0, isGroup = true
+        )
+        name in proxyTypes -> Proxy(
+            name = name, title = name, subtitle = proxyTypes[name].orEmpty(),
+            type = proxyTypes[name].orEmpty(), delay = 0, isGroup = false
+        )
+        name in BUILTINS -> Proxy(
+            name = name, title = name, subtitle = name,
+            type = name, delay = 0, isGroup = false
+        )
+        else -> Proxy(
+            name = name, title = name, subtitle = "",
+            type = "", delay = 0, isGroup = false
+        )
+    }
+
+    val result = mutableListOf<OfflineGroup>()
+    for (item in groups) {
+        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
+        val members = item.lists["proxies"].orEmpty()
+            .filter { it.isNotEmpty() }
+            .map { member(it) }
+            .toMutableList()
+
+        val use = item.lists["use"].orEmpty().filter { it.isNotEmpty() }
+        if (members.isEmpty() && use.isNotEmpty()) {
+            // Provider nodes only exist once the core loads the provider;
+            // show a placeholder instead of inventing node names.
+            members += Proxy(
+                name = providerHint, title = providerHint,
+                subtitle = use.joinToString(", "),
+                type = "", delay = 0, isGroup = false
+            )
+        }
+
+        result += OfflineGroup(name, item.fields["type"].orEmpty(), members)
+    }
+
+    if (result.isEmpty() && proxyTypes.isNotEmpty()) {
+        // Config without proxy-groups: the core would expose GLOBAL.
+        val members = proxyTypes.keys.map { member(it) } + member("DIRECT")
+        result += OfflineGroup("GLOBAL", "select", members)
+    }
+
+    return result
+}
+
+private fun parseSections(text: String, proxies: MutableList<RawItem>, groups: MutableList<RawItem>) {
+    var section: String? = null
+    var item: RawItem? = null
+    var itemIndent = -1
+    var fieldIndent = -1
+    var listKey: String? = null
+
+    fun target(): MutableList<RawItem>? = when (section) {
+        "proxies" -> proxies
+        "proxy-groups" -> groups
+        else -> null
+    }
+
+    for (rawLine in logicalLines(text)) {
+        val line = stripComment(rawLine)
+        if (line.isBlank()) continue
+
+        val indent = line.takeWhile { it == ' ' || it == '\t' }
+            .sumOf { if (it == '\t') 2 else 1 }
+        val content = line.trim()
+
+        if (indent == 0 && !content.startsWith("-")) {
+            val (key, value) = splitField(content) ?: run {
+                section = null
+                item = null
+                continue
+            }
+            section = key.takeIf { it == "proxies" || it == "proxy-groups" }
+            item = null
+            itemIndent = -1
+            fieldIndent = -1
+            listKey = null
+
+            // Flow style on one line: proxies: [{name: a, type: ss}, ...]
+            if (section != null && value.startsWith("[")) {
+                for (entry in splitFlow(flowBody(value))) {
+                    val parsed = parseFlowItem(entry) ?: continue
+                    target()?.add(parsed)
+                }
+            }
+            continue
+        }
+
+        val sink = target() ?: continue
+
+        if (content == "-" || content.startsWith("- ")) {
+            val rest = content.removePrefix("-").trim()
+
+            // Nested scalar list entry (group members / use), which may be
+            // indentless (same indent as the field, deeper than the item).
+            if (item != null && listKey != null && indent > itemIndent &&
+                !rest.startsWith("{") && splitField(rest) == null
+            ) {
+                val scalar = unquote(rest)
+                if (scalar.isNotEmpty())
+                    item.lists.getOrPut(listKey) { mutableListOf() } += scalar
+                continue
+            }
+
+            if (itemIndent == -1 || indent <= itemIndent) {
+                itemIndent = indent
+                fieldIndent = indent + 2
+                listKey = null
+                item = RawItem().also { sink += it }
+
+                when {
+                    rest.isEmpty() -> Unit
+                    rest.startsWith("{") -> parseFlowItem(rest)?.let {
+                        item.fields.putAll(it.fields)
+                        item.lists.putAll(it.lists)
+                    }
+                    else -> listKey = applyField(item, rest)
+                }
+            }
+            continue
+        }
+
+        // Regular field line inside the current item. Only the item's own
+        // field level counts; deeper lines belong to nested maps
+        // (ws-opts, health-check, ...) and must not overwrite name/type.
+        val current = item ?: continue
+        if (fieldIndent == -1) fieldIndent = indent
+        if (indent != fieldIndent) continue
+
+        listKey = applyField(current, content)
+    }
+}
+
+/** Apply one `key: value` field; returns the list key awaiting entries. */
+private fun applyField(item: RawItem, content: String): String? {
+    val (key, rawValue) = splitField(content) ?: return null
+    val value = rawValue.trim()
+
+    if (key == "proxies" || key == "use") {
+        if (value.startsWith("[")) {
+            val entries = splitFlow(flowBody(value))
+                .map { unquote(it.trim()) }
+                .filter { it.isNotEmpty() }
+            item.lists.getOrPut(key) { mutableListOf() } += entries
+            return null
+        }
+        return key // block list entries follow
+    }
+
+    if (key == "name" || key == "type") {
+        item.fields[key] = unquote(stripAnchor(value))
+    }
+    return null
+}
+
+/** Body of a flow list, tolerant of a missing closing bracket. */
+private fun flowBody(value: String): String =
+    value.trim().removePrefix("[").removeSuffix("]")
+
+private fun parseFlowItem(entry: String): RawItem? {
+    val body = entry.trim().removeSurrounding("{", "}").trim()
+    if (body.isEmpty()) return null
+
+    val item = RawItem()
+    for (part in splitFlow(body)) {
+        applyField(item, part.trim())
+    }
+    return item.takeIf { it.fields.isNotEmpty() || it.lists.isNotEmpty() }
+}
+
+/** Split `key: value` / `key:`; null when the text is not a field. */
+private fun splitField(content: String): Pair<String, String>? {
+    var inSingle = false
+    var inDouble = false
+
+    for (i in content.indices) {
+        val c = content[i]
+        when {
+            c == '\'' && !inDouble -> inSingle = !inSingle
+            c == '"' && !inSingle && (i == 0 || content[i - 1] != '\\') ->
+                inDouble = !inDouble
+            c == ':' && !inSingle && !inDouble &&
+                (i == content.lastIndex || content[i + 1] == ' ') -> {
+                val key = unquote(content.substring(0, i).trim())
+                if (key.isEmpty() || key.contains(' ') && key != "proxy-groups")
+                    return null
+                return key to content.substring(i + 1).trim()
+            }
+        }
+    }
+    return null
+}
+
+/** Split a flow collection body on top-level commas. */
+private fun splitFlow(body: String): List<String> {
+    val parts = mutableListOf<String>()
+    var depth = 0
+    var inSingle = false
+    var inDouble = false
+    var start = 0
+
+    for (i in body.indices) {
+        val c = body[i]
+        when {
+            c == '\'' && !inDouble -> inSingle = !inSingle
+            c == '"' && !inSingle && (i == 0 || body[i - 1] != '\\') ->
+                inDouble = !inDouble
+            inSingle || inDouble -> Unit
+            c == '{' || c == '[' -> depth++
+            c == '}' || c == ']' -> depth--
+            c == ',' && depth == 0 -> {
+                parts += body.substring(start, i)
+                start = i + 1
+            }
+        }
+    }
+    if (start < body.length) parts += body.substring(start)
+
+    return parts.map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+private fun stripAnchor(value: String): String {
+    // `name: &anchor value` / `name: *alias` (alias value unknown offline)
+    if (value.startsWith("*")) return ""
+    if (value.startsWith("&")) return value.substringAfter(' ', "").trim()
+    return value
+}
+
+private fun unquote(value: String): String {
+    val v = value.trim()
+    if (v.length >= 2 && v.first() == '\'' && v.last() == '\'')
+        return v.substring(1, v.lastIndex).replace("''", "'")
+    if (v.length >= 2 && v.first() == '"' && v.last() == '"')
+        return v.substring(1, v.lastIndex)
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+    return v
+}
+
+private fun stripComment(line: String): String {
+    var inSingle = false
+    var inDouble = false
+
+    for (i in line.indices) {
+        val c = line[i]
+        when {
+            c == '\'' && !inDouble -> inSingle = !inSingle
+            c == '"' && !inSingle && (i == 0 || line[i - 1] != '\\') ->
+                inDouble = !inDouble
+            c == '#' && !inSingle && !inDouble &&
+                (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t') ->
+                return line.substring(0, i).trimEnd()
+        }
+    }
+    return line
+}
+
+/** Join lines while flow brackets are unbalanced (multi-line flow style). */
+private fun logicalLines(text: String): List<String> {
+    val result = mutableListOf<String>()
+    var pending: StringBuilder? = null
+    var joined = 0
+
+    for (line in text.lineSequence()) {
+        val current = pending
+        if (current == null) {
+            if (flowBalance(line) > 0) {
+                pending = StringBuilder(line)
+                joined = 0
+            } else {
+                result += line
+            }
+        } else {
+            current.append(' ').append(line.trim())
+            joined++
+            if (flowBalance(current.toString()) <= 0 || joined >= 50) {
+                result += current.toString()
+                pending = null
+            }
+        }
+    }
+    pending?.let { result += it.toString() }
+
+    return result
+}
+
+private fun flowBalance(line: String): Int {
+    var depth = 0
+    var inSingle = false
+    var inDouble = false
+
+    for (i in line.indices) {
+        val c = line[i]
+        when {
+            c == '\'' && !inDouble -> inSingle = !inSingle
+            c == '"' && !inSingle && (i == 0 || line[i - 1] != '\\') ->
+                inDouble = !inDouble
+            inSingle || inDouble -> Unit
+            c == '{' || c == '[' -> depth++
+            c == '}' || c == ']' -> depth--
+        }
+    }
+    return depth
+}

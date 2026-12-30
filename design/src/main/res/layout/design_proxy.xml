@@ -113,6 +113,17 @@
                 app:tabPaddingStart="0dp"
                 app:tabPaddingEnd="0dp"
                 app:tabRippleColor="@android:color/transparent" />
+
+            <TextView
+                android:id="@+id/offline_view"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/proxy_offline_notice_height"
+                android:layout_gravity="center_horizontal"
+                android:gravity="center"
+                android:text="@string/proxy_offline_preview"
+                android:textColor="?attr/dashTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <View
