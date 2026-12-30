@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Parent group card clips this restrained row feedback to its outline. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#14E8503F">
+    android:color="@color/dash_press_overlay">
     <item android:id="@android:id/mask">
         <shape>
             <solid android:color="@android:color/white" />

@@ -1,6 +1,8 @@
 package com.github.kr328.clash.design.view
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Path
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
@@ -18,7 +20,7 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
     private val heading by lazy { child<LinearLayout>(R.id.status_heading) }
     private val label by lazy { child<TextView>(R.id.status_label) }
     private val status by lazy { child<TextView>(R.id.service_status) }
-    private val power by lazy { child<View>(R.id.power_button) }
+    private val power by lazy { child<StatusPowerButton>(R.id.power_button) }
     private val exit by lazy { child<View>(R.id.exit_controls) }
     private val flag by lazy { child<View>(R.id.exit_probe_row) }
     private val tags by lazy { child<LinearLayout>(R.id.exit_probe_badges) }
@@ -31,7 +33,12 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
     private val clockWidth by lazy { timer.widthOf("999:59:59") + context.dp(2) }
     private val headingWidth by lazy {
         label.widthOf(context.getString(R.string.dash_status)) + context.dp(8) +
-            status.widest(R.string.running, R.string.widget_idle, R.string.dash_starting, R.string.dash_stopping)
+            maxOf(status.minimumWidth, listOf(R.string.running, R.string.widget_idle, R.string.dash_starting,
+                R.string.dash_stopping).maxOf {
+                val dot = if (it == R.string.running) context.dp(5) + context.dp(4) else 0
+                ceil(status.paint.measureText(context.getString(it))).toInt() + status.paddingLeft +
+                    status.paddingRight + dot + 1
+            })
     }
     private val tagsWidth by lazy {
         type.widest(R.string.exit_probe_residential, R.string.exit_probe_hosting,
@@ -46,8 +53,29 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
     private fun TextView.widest(vararg labels: Int) =
         maxOf(minimumWidth, labels.maxOf { widthOf(context.getString(it)) })
 
+    private val mask = Path()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val radius = resources.getDimension(R.dimen.widget_corner)
+        mask.rewind()
+        mask.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val save = canvas.save()
+        canvas.clipPath(mask)
+        power.drawBackdrop(canvas, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     override fun onFinishInflate() {
         super.onFinishInflate()
+        // The nine-lobed power shape overhangs the hit target by 5% on each
+        // side. Only the card's own contour clips the artwork.
+        clipChildren = false
+        clipToPadding = false
         label.compoundDrawablesRelative[0]?.mutate()?.setTint(context.resolveThemedColor(R.attr.dashTextPrimary))
         // Reserve line boxes before the first result. Fallback fonts on a long organization
         // or localized status must not move the next RecyclerView row.

@@ -28,6 +28,11 @@ internal class DashboardStatus(
     private val quality = child<TextView>(R.id.exit_probe_quality)
     private val org = child<StatusField>(R.id.exit_probe_org)
     private var startTime: Long? = null
+    private val dot = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(context.resolveThemedColor(R.attr.dashOnSuccessFill))
+        setBounds(0, 0, context.dp(5), context.dp(5))
+    }
     private var running = false
     var pendingTarget: Boolean? = null
         private set
@@ -80,10 +85,11 @@ internal class DashboardStatus(
         }
         status.setText(label)
         val active = running && !pending
-        val green = context.resolveThemedColor(R.attr.dashDelayGood)
-        status.pill(if (active) (green and 0x00FFFFFF) or 0x26000000
-            else context.resolveThemedColor(R.attr.dashCardInner))
-        status.setTextColor(if (active) green else context.resolveThemedColor(R.attr.dashTextSecondary))
+        status.compoundDrawablePadding = context.dp(4)
+        status.setCompoundDrawablesRelative(if (active) dot else null, null, null, null)
+        status.pill(context.resolveThemedColor(if (active) R.attr.dashSuccessFill else R.attr.dashCardInner))
+        status.setTextColor(context.resolveThemedColor(if (active) R.attr.dashOnSuccessFill
+            else R.attr.dashTextSecondary))
         title.setTextColor(context.resolveThemedColor(
             if (running) R.attr.dashTextPrimary else R.attr.dashTextSecondary))
         power.setRunning(running)
@@ -130,6 +136,12 @@ internal class DashboardStatus(
             else -> R.attr.dashDelayBad
         }
         val color = context.resolveThemedColor(tone)
-        quality.pill(if (score == null) color else (color and 0x00FFFFFF) or 0x40000000)
+        val good = score != null && score >= 80
+        quality.pill(when {
+            good -> context.resolveThemedColor(R.attr.dashSuccessFill)
+            score == null -> color
+            else -> (color and 0x00FFFFFF) or 0x33000000
+        })
+        quality.setTextColor(context.resolveThemedColor(if (good) R.attr.dashOnSuccessFill else R.attr.dashTextPrimary))
     }
 }
