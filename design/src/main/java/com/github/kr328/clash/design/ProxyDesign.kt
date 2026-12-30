@@ -15,7 +15,6 @@ import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.databinding.DesignProxyBinding
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
-import com.github.kr328.clash.design.util.applyDashHeaderScrim
 import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.applyTabTitle
@@ -100,8 +99,11 @@ class ProxyDesign(
         binding.self = this
 
         binding.activityBarLayout.applyFrom(context)
-        // Fixed transparent header (title + group chips) over the pager.
-        binding.headerLayout.applyDashHeaderScrim()
+        // Keep the group chips and offline notice legible while node cards
+        // scroll behind them. A fading header let card text show through.
+        binding.headerLayout.setBackgroundColor(
+            context.resolveThemedColor(R.attr.dashBackground)
+        )
 
         binding.menuView.setOnClickListener {
             menu.show()
