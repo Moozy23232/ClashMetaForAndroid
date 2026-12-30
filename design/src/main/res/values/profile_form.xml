@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_form_required">Required</string>
+    <string name="profile_form_optional">Optional</string>
+    <string name="profile_form_show">Show %1$s</string>
+    <string name="profile_form_hide">Hide %1$s</string>
+    <string name="profile_form_interval">Interval (min)</string>
+    <string name="profile_form_minimum">At least 15</string>
+    <string name="profile_form_minutes">Enter at least 15 minutes or turn off Auto Update.</string>
+</resources>
