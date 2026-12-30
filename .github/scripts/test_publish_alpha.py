@@ -1,0 +1,183 @@
+"""Offline fault tests. Only the in-memory API below can be called."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import publish_alpha as alpha
+
+
+class Interrupted(BaseException):
+    """Lost runner: no catch or rollback handlers."""
+
+
+class Publisher(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.main = "a" * 40
+        self.tag = "b" * 40
+        self.release = dict(id=1, tag_name=alpha.TAG, prerelease=True, draft=False)
+        self.files = {}
+        self.events = []
+        entries = []
+        for abi in sorted(alpha.ABIS):
+            name = f"cmfa-1.2.3-alpha-{abi}-release.apk"
+            content = abi.encode()
+            (self.directory / name).write_bytes(content)
+            entries.append(dict(abi=abi, name=name, bytes=len(content), sha256=hashlib.sha256(content).hexdigest()))
+            self.files[len(self.files) + 1] = name
+        self.index = self.directory / alpha.INDEX
+        self.index.write_text(json.dumps(dict(commit=self.main, sequence=13, assets=entries)))
+        (self.directory / "output-metadata.json").write_text("{}")
+        self.files.update({6: "output-metadata.json", 7: alpha.INDEX, 8: "unrelated.txt"})
+        self.original = self.files.copy()
+        self.next_id = 10
+        self.action = lambda event: None
+        mock = patch.object(alpha, "api", self.api)
+        mock.start()
+        self.addCleanup(mock.stop)
+        env = patch.dict(alpha.os.environ, GITHUB_REPOSITORY="example/synthetic")
+        env.start()
+        self.addCleanup(env.stop)
+        reader = patch.object(alpha.subprocess, "check_output", return_value=b'{"sequence":12}')
+        self.read_index = reader.start()
+        self.addCleanup(reader.stop)
+
+    def api(self, path, data=None, *, method="GET", file=None):
+        if path == "git/ref/heads/main":
+            return {"object": {"sha": self.main}}
+        if path == "releases?per_page=100":
+            return [self.release] if self.release else []
+        if path == "releases" and method == "POST":
+            self.assertTrue(data["draft"] and data["prerelease"])
+            self.release = dict(data, id=1)
+            return self.release
+        if path == "releases/1/assets?per_page=100":
+            return [dict(id=i, name=name) for i, name in self.files.items()]
+        if file:
+            name = parse_qs(urlsplit(path).query)["name"][0]
+            self.assertNotIn(name, self.files.values())
+            self.next_id += 1
+            self.files[self.next_id] = name
+            self.events.append("upload")
+            self.action("upload")
+            return dict(id=self.next_id, name=name, size=file.stat().st_size, state="uploaded",
+                        digest="sha256:" + hashlib.sha256(file.read_bytes()).hexdigest())
+        if path.startswith("releases/assets/"):
+            key = int(path.split("/")[-1])
+            if method == "DELETE":
+                self.assertRegex(self.files[key], alpha.TEMP)
+                self.action("cleanup")
+                del self.files[key]
+                return
+            self.assertEqual(method, "PATCH")
+            name = data["name"]
+            self.assertFalse(any(i != key and n == name for i, n in self.files.items()))
+            self.files[key] = name
+            self.events.append(name)
+            self.action(name)
+            return dict(id=key, name=name)
+        if path == "git/matching-refs/tags/" + alpha.TAG:
+            return [dict(ref="refs/tags/" + alpha.TAG, object={"sha": self.tag})] if self.tag else []
+        if path in ["git/refs", "git/refs/tags/" + alpha.TAG]:
+            self.assertEqual(method, "PATCH" if self.tag else "POST")
+            self.assertFalse(data.get("force"))
+            self.action("tag")
+            self.tag = data["sha"]
+            self.action("tagged")
+            return
+        if path == "releases/generate-notes":
+            return {"body": "Notes"}
+        if path == "releases/1" and method == "PATCH":
+            self.release.update(data)
+            return
+        self.fail(f"Unexpected request {method} {path}")
+
+    def run_publish(self):
+        alpha.publish(self.directory, self.index, "a" * 40, 13)
+
+    def test_existing_release_preserves_unrelated_files_and_retries_same_run(self):
+        self.run_publish()
+        self.assertEqual(self.events[:7], ["upload"] * 7)
+        self.assertEqual(self.events[-1], alpha.INDEX)
+        self.assertEqual(self.tag, self.main)
+        self.assertEqual(self.files[8], "unrelated.txt")
+        self.run_publish()
+        self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_draft_bootstrap_without_release_or_tag(self):
+        self.release = self.tag = None
+        self.files.clear()
+        self.run_publish()
+        self.assertEqual(self.tag, self.main)
+        self.assertFalse(self.release["draft"])
+        self.assertTrue(self.release["prerelease"])
+        self.assertEqual(len(self.files), 7)
+
+    def test_older_run_on_same_main_and_sequence_collision_are_refused(self):
+        for old in (b'{"sequence":14}', b'{"sequence":13,"commit":"conflict"}'):
+            self.read_index.return_value = old
+            with self.assertRaisesRegex(RuntimeError, "sequence"):
+                self.run_publish()
+            self.assertEqual(self.events, [])
+
+    def test_head_changed_during_upload_leaves_canonical_names_and_tag(self):
+        def advance(event):
+            self.main = "c" * 40
+        self.action = advance
+        with self.assertRaisesRegex(RuntimeError, "stale"):
+            self.run_publish()
+        self.assertEqual(self.files, self.original)
+        self.assertEqual(self.tag, "b" * 40)
+
+    def test_incorrect_digest_and_stale_build_leave_old_downloads_untouched(self):
+        next(self.directory.glob("*.apk")).write_bytes(b"bad")
+        with self.assertRaisesRegex(RuntimeError, "Unverified"):
+            self.run_publish()
+        self.assertEqual(self.files, self.original)
+        self.main = "c" * 40
+        with self.assertRaisesRegex(RuntimeError, "stale"):
+            self.run_publish()
+        self.assertEqual(self.files, self.original)
+
+    def fail_once(self, event, exception=RuntimeError):
+        def action(step):
+            if event == step:
+                self.action = lambda _: None
+                raise exception()
+        self.action = action
+
+    def test_failed_writes_restore_old_asset_ids(self):
+        for step in ("upload", self.original[3], alpha.INDEX, "tag"):
+            with self.subTest(step=step):
+                self.fail_once(step)
+                with self.assertRaises(RuntimeError):
+                    self.run_publish()
+                self.assertEqual(self.files, self.original)
+                self.assertEqual(self.tag, "b" * 40)
+
+    def test_lost_tag_acknowledgement_and_interrupted_cleanup_keep_new_index(self):
+        self.fail_once("tagged")
+        self.run_publish()
+        self.fail_once("cleanup", Interrupted)
+        with self.assertRaises(Interrupted):
+            self.run_publish()
+        marker = max(self.files)
+        alpha.recover(1)
+        self.assertEqual(self.files[marker], alpha.INDEX)
+        self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_killed_before_commit_recovers_original_then_republishes(self):
+        self.fail_once(self.original[2], Interrupted)
+        with self.assertRaises(Interrupted):
+            self.run_publish()
+        self.assertEqual(self.files[7], alpha.INDEX)
+        alpha.recover(1)
+        self.assertEqual(self.files, self.original)
+        self.run_publish()
+        self.assertCountEqual(self.files.values(), self.original.values())
