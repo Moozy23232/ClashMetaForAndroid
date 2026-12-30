@@ -125,19 +125,20 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             binding.profileExpire = expire
             binding.hasProfileMeta = updated != null || expire != null
 
-            val used = (profile?.upload ?: 0L) + (profile?.download ?: 0L)
+            val up = profile?.upload ?: 0L
+            val down = profile?.download ?: 0L
             val total = profile?.total ?: 0L
-            if (total > 1) {
-                val percent = (used * 100 / total).coerceIn(0, 100)
+            if (total > 1 && up >= 0 && down >= 0 && up <= Long.MAX_VALUE - down) {
+                val used = up + down
+                val progress = (used * 1000.0 / total).toInt().coerceIn(0, 1000)
                 binding.hasProfileUsage = true
                 binding.profileUsedPercent = context.getString(
                     R.string.dash_format_used_percent,
-                    percent.toInt()
+                    progress / 10
                 )
                 binding.profileUsage =
                     used.toBytesString() + " / " + total.toBytesString()
-                binding.profileProgress =
-                    (used * 1000 / total).coerceIn(0, 1000).toInt()
+                binding.profileProgress = progress
             } else {
                 binding.hasProfileUsage = false
                 binding.profileUsedPercent = null

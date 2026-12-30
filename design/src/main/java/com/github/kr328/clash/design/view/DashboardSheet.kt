@@ -136,7 +136,7 @@ class ProfileQuickSheet(
             profile.usage?.let { usage ->
                 content.addView(context.widgetText(16, true).apply { text = usage })
                 profile.progress?.let { level ->
-                    content.addView(WavyUsageView(context).apply { usageProgress = level },
+                    content.addView(UsageBarView(context).apply { usageProgress = level },
                         LayoutParams(MATCH_PARENT, context.dp(22)))
                 }
             }

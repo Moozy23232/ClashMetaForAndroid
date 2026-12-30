@@ -76,7 +76,7 @@ class DashboardSheetTest {
         val sheet = ProfileQuickSheet(ctx, profile, { clicks += "close" }, { clicks += "update" },
             { clicks += "details" }, { clicks += "all" })
         sheet.place()
-        assertTrue(sheet.views().any { it is WavyUsageView && it.usageProgress == 84 })
+        assertTrue(sheet.views().any { it is UsageBarView && it.usageProgress == 84 })
         sheet.button(R.string.dash_refresh_profile).performClick()
         sheet.button(R.string.sheet_details).performClick()
         sheet.views().first { it is TextView && it.text == ctx.getString(R.string.sheet_open_profiles) }.performClick()
@@ -85,7 +85,7 @@ class DashboardSheetTest {
         val file = ProfileQuickSheet(ctx, profile.copy(usage = null, expiry = null, progress = null,
             canUpdate = false, groups = null, proxies = null, rules = null, providers = null), {}, {}, {}, {})
         file.place()
-        assertFalse(file.views().any { it is WavyUsageView ||
+        assertFalse(file.views().any { it is UsageBarView ||
             it.contentDescription == ctx.getString(R.string.dash_refresh_profile) })
         assertFalse(file.views().filterIsInstance<TextView>().any {
             it.text == ctx.getString(R.string.sheet_profile_counts) || it.text == ctx.getString(R.string.sheet_subscription)

@@ -61,8 +61,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:onClick="@{() -> self.requests.offer(Request.StartLogcat.INSTANCE)}"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
+                android:layout_marginStart="@dimen/section_inset"
+                android:layout_marginEnd="@dimen/section_inset"
+                android:layout_marginBottom="@dimen/section_inset"
                 app:icon="@drawable/ic_baseline_adb"
                 app:subtext="@string/tap_to_start"
                 app:text="@string/clash_logcat" />
@@ -70,6 +71,8 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
+                android:layout_marginStart="@dimen/section_inset"
+                android:layout_marginEnd="@dimen/section_inset"
                 android:background="?attr/dashCardStroke" />
 
             <TextView
@@ -77,8 +80,8 @@
                 android:layout_height="wrap_content"
                 android:paddingTop="@dimen/item_padding_vertical"
                 android:paddingBottom="@dimen/item_padding_vertical"
-                android:paddingStart="18dp"
-                android:paddingEnd="@dimen/item_tailing_margin"
+                android:paddingStart="@dimen/section_inset"
+                android:paddingEnd="@dimen/section_inset"
                 android:text="@string/history"
                 android:textAppearance="@style/DashSectionTitle" />
 
@@ -86,6 +89,8 @@
                 android:id="@+id/recycler_list"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_marginStart="@dimen/section_inset"
+                android:layout_marginEnd="@dimen/section_inset"
                 android:clipToPadding="false"
                 android:paddingBottom="@{self.surface.insets.bottom}" />
         </LinearLayout>

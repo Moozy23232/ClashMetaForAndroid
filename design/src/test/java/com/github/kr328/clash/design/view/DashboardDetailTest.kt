@@ -55,7 +55,7 @@ class DashboardDetailTest {
             screen.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         }
         for (i in 0 until (screen.getChildAt(2) as ViewGroup).childCount) {
-            ((screen.getChildAt(2) as ViewGroup).getChildAt(i) as? WavyUsageView)?.usageProgress = 84
+            ((screen.getChildAt(2) as ViewGroup).getChildAt(i) as? UsageBarView)?.usageProgress = 84
         }
         return screen
     }
