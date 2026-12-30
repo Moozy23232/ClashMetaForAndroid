@@ -5,5 +5,8 @@
     <string name="access_count">%1$d selected</string>
     <string name="access_select_results">Select all matching apps</string>
     <string name="access_clear_results">Deselect all matching apps</string>
-    <string name="access_all_hint">All apps allowed. This list only applies in allowlist or denylist mode under Network.</string>
+    <string name="access_all_hint">To apply this list, select an allowlist or denylist in Network.</string>
+    <string name="access_mode_all">All allowed</string>
+    <string name="access_mode_allow">Only selected</string>
+    <string name="access_mode_deny">Exclude selected</string>
 </resources>

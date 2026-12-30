@@ -12,7 +12,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.R
@@ -143,12 +145,22 @@ class AccessListTest {
             show(root, 320, rtl = !dark)
             val list = root.child<RecyclerView>(R.id.recycler_list)
             val mode = root.child<TextView>(R.id.access_mode)
-            assertEquals(ctx.getString(R.string.access_all_hint), mode.text)
+            val hint = root.child<TextView>(R.id.access_hint)
+            assertEquals(ctx.getString(R.string.access_mode_all), mode.text)
+            assertEquals(ctx.getString(R.string.access_all_hint), hint.text)
+            assertTrue(hint.isShown && hint.height >= hint.layout.height)
             assertTrue(mode.height >= mode.layout.height)
             assertTrue(list.childCount > 0 && list.bottom <= root.child<View>(R.id.access_status).top)
             list.getChildAt(0).performClick()
             assertEquals(1, chosen.size)
-            assertEquals(ctx.getString(R.string.access_all_hint), mode.text)
+            assertEquals(ctx.getString(R.string.access_mode_all), mode.text)
+            root.child<View>(R.id.search_view).performClick()
+            flush()
+            assertFalse(hint.isShown)
+            assertTrue(mode.isShown)
+            assertTrue(content.dismiss())
+            flush()
+            assertTrue(hint.isShown)
         }
     }
 
@@ -163,6 +175,8 @@ class AccessListTest {
                 show(root, width, rtl)
                 val list = root.child<RecyclerView>(R.id.recycler_list)
                 val status = root.child<View>(R.id.access_status)
+                assertFalse(root.child<View>(R.id.access_hint).isShown)
+                assertEquals(ctx.getString(R.string.access_mode_deny), root.child<TextView>(R.id.access_mode).text)
                 assertTrue(list.childCount in 1..15)
                 assertTrue(list.bottom <= status.top && status.bottom <= root.height)
                 val mode = root.child<TextView>(R.id.access_mode)
@@ -193,5 +207,61 @@ class AccessListTest {
                 assertTrue(content.dismiss())
             }
         }
+    }
+
+    @Test fun bulkSelectionLeavesVisibleLabelsUntouchedAndRebindsNewPackages() {
+        val ctx = context(1f, true)
+        val root = LayoutInflater.from(ctx).inflate(R.layout.design_access_control, null)
+        val chosen = mutableSetOf(samples[3].packageName)
+        val content = AccessList(root, scope, chosen, AccessControlMode.AcceptSelected, Dispatchers.Unconfined)
+        content.submit(samples)
+        show(root, 390)
+        val list = root.child<RecyclerView>(R.id.recycler_list)
+        val mode = root.child<TextView>(R.id.access_mode)
+        assertEquals(ctx.getString(R.string.access_mode_allow), mode.text)
+        var writes = 0
+        var countWrites = 0
+        root.child<TextView>(R.id.access_count).doAfterTextChanged { countWrites++ }
+        for (i in 0 until list.childCount) {
+            val row = list.getChildAt(i)
+            row.child<TextView>(R.id.title_view).doAfterTextChanged { writes++ }
+            row.child<TextView>(R.id.app_package).doAfterTextChanged { writes++ }
+        }
+        repeat(8) { index ->
+            chosen.clear()
+            chosen.add(samples[index % 2].packageName)
+            content.refreshSelection()
+            flush()
+            for (i in 0..1) {
+                val row = list.getChildAt(i)
+                assertEquals(i == index % 2, row.createAccessibilityNodeInfo().isChecked)
+                assertEquals(i == index % 2, row.child<ImageView>(R.id.switch_view).drawable != null)
+            }
+        }
+        assertEquals(0, writes)
+        assertEquals(0, countWrites)
+        content.submit(samples.reversed())
+        content.refreshSelection()
+        flush()
+        val first = list.getChildAt(0)
+        assertEquals(samples.last().label, first.child<TextView>(R.id.title_view).text.toString())
+        assertEquals(samples.last().packageName, first.child<TextView>(R.id.app_package).text.toString())
+        assertFalse(first.createAccessibilityNodeInfo().isChecked)
+        first.performClick()
+        assertTrue(samples.last().packageName in chosen)
+        assertEquals(1, countWrites)
+
+        root.child<View>(R.id.search_view).performClick()
+        root.child<EditText>(R.id.access_query).setText("Trail")
+        flush()
+        assertTrue(content.dismiss())
+        flush()
+        val restored = (list.layoutManager as LinearLayoutManager).findViewByPosition(0)!!
+        val info = restored.createAccessibilityNodeInfo()
+        assertEquals("android.widget.CheckBox", info.className.toString())
+        assertTrue(info.isCheckable && info.isChecked)
+        restored.performClick()
+        assertFalse(restored.createAccessibilityNodeInfo().isChecked)
+        assertFalse(samples.last().packageName in chosen)
     }
 }
