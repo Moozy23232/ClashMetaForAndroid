@@ -16,4 +16,9 @@
     <string name="profile_updating">配置更新中</string>
     <string name="profile_service_status">配置文件服务状态</string>
     <string name="profile_process_result">配置文件处理结果</string>
+    <string name="status_totals">累计 %1$s</string>
+    <string name="update_notice_yaml_line">YAML 第 %1$d 行解析失败</string>
+    <string name="update_notice_yaml">YAML 解析失败</string>
+    <string name="update_notice_timeout">请求超时</string>
+    <string name="update_notice_other">请打开配置检查来源</string>
 </resources>

@@ -2,6 +2,7 @@ package com.github.kr328.clash.service.clash.module
 
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -13,11 +14,12 @@ import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.service.R
 import com.github.kr328.clash.service.StatusProvider
+import com.github.kr328.clash.service.withClashIcon
 import kotlinx.coroutines.channels.Channel
 
 class StaticNotificationModule(service: Service) : Module<Unit>(service) {
     private val builder = NotificationCompat.Builder(service, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_logo_service)
+        .withClashIcon(service)
         .setOngoing(true)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -59,12 +61,12 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
     companion object {
         const val CHANNEL_ID = "clash_status_channel"
 
-        fun createNotificationChannel(service: Service) {
-            NotificationManagerCompat.from(service).createNotificationChannel(
+        fun createNotificationChannel(context: Context) {
+            NotificationManagerCompat.from(context).createNotificationChannel(
                 NotificationChannelCompat.Builder(
                     CHANNEL_ID,
                     NotificationManagerCompat.IMPORTANCE_LOW
-                ).setName(service.getText(R.string.clash_service_status_channel))
+                ).setName(context.getText(R.string.clash_service_status_channel))
                     .setShowBadge(false)
                     .build()
             )
@@ -73,7 +75,7 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
         fun notifyLoadingNotification(service: Service) {
             val notification =
                 NotificationCompat.Builder(service, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_logo_service)
+                    .withClashIcon(service)
                     .setOngoing(true)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setCategory(NotificationCompat.CATEGORY_SERVICE)

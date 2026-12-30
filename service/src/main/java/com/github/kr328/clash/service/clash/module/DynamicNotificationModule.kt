@@ -1,8 +1,10 @@
 package com.github.kr328.clash.service.clash.module
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -13,10 +15,9 @@ import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.Clash
-import com.github.kr328.clash.core.util.trafficDownload
-import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.service.R
 import com.github.kr328.clash.service.StatusProvider
+import com.github.kr328.clash.service.withClashIcon
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -24,7 +25,7 @@ import java.util.concurrent.TimeUnit
 
 class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
     private val builder = NotificationCompat.Builder(service, StaticNotificationModule.CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_logo_service)
+        .withClashIcon(service)
         .setOngoing(true)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -33,7 +34,6 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         .setColor(service.getColorCompat(R.color.color_clash))
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
-        .setContentTitle("Not Selected")
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setContentIntent(
             PendingIntent.getActivity(
@@ -46,70 +46,45 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         )
 
     private val notificationManager = NotificationManagerCompat.from(service)
-    private var lastContent: String? = null
-    private var lastSubText: String? = null
-
-    private fun update() {
-        val now = Clash.queryTrafficNow()
-        val total = Clash.queryTrafficTotal()
-
-        val uploading = now.trafficUpload()
-        val downloading = now.trafficDownload()
-        val uploaded = total.trafficUpload()
-        val downloaded = total.trafficDownload()
-
-        val content = service.getString(
-            R.string.clash_notification_content, "$uploading/s", "$downloading/s"
-        )
-        val subText = service.getString(
-            R.string.clash_notification_content, uploaded, downloaded
-        )
-        // Don't build/post another system notification on every idle tick
-        // when the displayed speed and totals did not change.
-        if (lastContent == content && lastSubText == subText) return
-
-        val notification = builder
-            .setContentText(content)
-            .setSubText(subText)
-            .build()
-        notificationManager.notify(R.id.nf_clash_status, notification)
-        lastContent = content
-        lastSubText = subText
-    }
 
     override suspend fun run() = coroutineScope {
-        var shouldUpdate = service.getSystemService<PowerManager>()?.isInteractive ?: true
-
-        val screenToggle = receiveBroadcast(false, Channel.CONFLATED) {
+        val power = service.getSystemService<PowerManager>()
+        val visibility = receiveBroadcast(false, Channel.CONFLATED) {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= 28) {
+                addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+                addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+            }
         }
-
-        val profileLoaded = receiveBroadcast(capacity = Channel.CONFLATED) {
+        val loaded = receiveBroadcast(capacity = Channel.CONFLATED) {
             addAction(Intents.ACTION_PROFILE_LOADED)
         }
-
+        val status = TrafficNotification(
+            context = service,
+            interactive = { power?.isInteractive != false },
+            visible = { service.canShowTraffic() },
+            now = { Clash.queryTrafficNow() },
+            total = { Clash.queryTrafficTotal() },
+        ) { title, speed, totals ->
+            val notification = builder
+                .setContentTitle(title)
+                .setContentText(speed)
+                .setSubText(totals)
+                .setStyle(NotificationCompat.BigTextStyle().bigText("$speed\n$totals"))
+                .build()
+            notificationManager.notify(R.id.nf_clash_status, notification)
+        }
+        // A rendezvous sender waits without waking once per second while there is no receiver.
         val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
-
         while (true) {
             select<Unit> {
-                screenToggle.onReceive {
-                    when (it.action) {
-                        Intent.ACTION_SCREEN_ON ->
-                            shouldUpdate = true
-                        Intent.ACTION_SCREEN_OFF ->
-                            shouldUpdate = false
-                    }
+                visibility.onReceive { status.sync() }
+                loaded.onReceive {
+                    status.loaded(StatusProvider.currentProfile ?: service.getString(R.string.running))
                 }
-                profileLoaded.onReceive {
-                    builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
-                    lastContent = null // force next visible tick for the new title
-                }
-                if (shouldUpdate) {
-                    ticker.onReceive {
-                        update()
-                    }
-                }
+                if (status.active) ticker.onReceive { status.tick() }
             }
         }
     }

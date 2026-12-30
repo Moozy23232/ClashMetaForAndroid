@@ -21,6 +21,7 @@ import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.log.LogcatCache
 import com.github.kr328.clash.log.LogcatWriter
 import com.github.kr328.clash.service.RemoteService
+import com.github.kr328.clash.service.withClashIcon
 import com.github.kr328.clash.service.remote.ILogObserver
 import com.github.kr328.clash.service.remote.IRemoteService
 import com.github.kr328.clash.service.remote.unwrap
@@ -138,7 +139,7 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
     private fun showNotification() {
         val notification = NotificationCompat
             .Builder(this, CHANNEL_ID)
-            .setSmallIcon(com.github.kr328.clash.service.R.drawable.ic_logo_service)
+            .withClashIcon(this)
             .setColor(getColorCompat(com.github.kr328.clash.design.R.color.color_clash_light))
             .setContentTitle(getString(com.github.kr328.clash.design.R.string.clash_logcat))
             .setContentText(getString(com.github.kr328.clash.design.R.string.running))
