@@ -16,7 +16,7 @@ class HeaderGlassLayout @JvmOverloads constructor(
         // Keep the glass layout param at 0dp on every pass. A match_parent View
         // would consume the entire AT_MOST spec before FrameLayout wraps its content.
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        findViewById<View>(R.id.header_glass).measure(
+        findViewById<View>(R.id.header_glass)?.measure(
             MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
         )
