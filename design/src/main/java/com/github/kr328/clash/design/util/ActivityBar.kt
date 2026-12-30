@@ -21,8 +21,9 @@ fun View.applyDashHeaderScrim() {
     background = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
         intArrayOf(
+            Color.argb(250, Color.red(bg), Color.green(bg), Color.blue(bg)),
             Color.argb(242, Color.red(bg), Color.green(bg), Color.blue(bg)),
-            Color.argb(205, Color.red(bg), Color.green(bg), Color.blue(bg)),
+            Color.argb(228, Color.red(bg), Color.green(bg), Color.blue(bg)),
             Color.argb(0, Color.red(bg), Color.green(bg), Color.blue(bg))
         )
     )

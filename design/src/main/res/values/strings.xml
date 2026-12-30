@@ -409,6 +409,7 @@
     <string name="update_up_to_date">Already up to date</string>
     <string name="update_check_failed">Update check failed, please try again later</string>
     <string name="update_rate_limited">GitHub rate limit reached, please try again later</string>
+    <string name="update_parse_failed">Could not read the release page, please try again later</string>
     <string name="update_downloading">Downloading Update</string>
     <string name="update_download_failed">Download failed, please try again later</string>
     <string name="update_install_permission_title">Install Permission Needed</string>

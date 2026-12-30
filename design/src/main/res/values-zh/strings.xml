@@ -318,6 +318,7 @@
     <string name="update_up_to_date">已是最新版本</string>
     <string name="update_check_failed">检查更新失败，请稍后再试</string>
     <string name="update_rate_limited">GitHub 接口限流，请稍后再试</string>
+    <string name="update_parse_failed">无法解析发布页面，请稍后再试</string>
     <string name="update_downloading">正在下载更新</string>
     <string name="update_download_failed">下载失败，请稍后再试</string>
     <string name="update_install_permission_title">需要安装权限</string>
