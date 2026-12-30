@@ -1,0 +1,340 @@
+package com.github.kr328.clash.design.view
+
+import android.app.Activity
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Looper
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import com.github.kr328.clash.design.ProxyDesign
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.adapter.ProxyPageAdapter
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.adapter.SlidingPageAdapter
+import com.google.android.material.tabs.TabLayout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowApplication
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29, 31, 35], qualifiers = "w390dp-h820dp-mdpi")
+class ProxyGroupPickerTest {
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+    private lateinit var anchor: ImageButton
+    private lateinit var host: ProxyGroupHost
+    private lateinit var tabs: TabLayout
+    private lateinit var pager: ViewPager2
+    private lateinit var picker: ProxyGroupPicker
+    private lateinit var names: MutableList<String>
+    private val reported = mutableListOf<Int>()
+    private var clicks = 0
+
+    @After fun tearDown() {
+        if (::picker.isInitialized) picker.dismiss()
+        controller.pause().stop().destroy()
+    }
+
+    private fun frames(count: Int = 6) {
+        repeat(count) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
+    }
+
+    private fun color(index: Int) = 0xff203040.toInt() + 0x050103 * index
+
+    private fun setup(count: Int = 31, initial: Int = 0, rtl: Boolean = false,
+                      font: Float = 1f, delayed: Int = -1, dark: Boolean = true) {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val info = activity.applicationInfo
+        info.flags = info.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val config = Configuration(activity.resources.configuration).apply { fontScale = font }
+        val base = activity.createConfigurationContext(config)
+        val ctx = ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
+        names = MutableList(count) {
+            when (it) {
+                0 -> "Auto select"
+                1 -> "Streaming"
+                2 -> "🌏 " + "Long network · ".repeat(10) + " #3"
+                3 -> "🌐 Global"
+                4 -> "Backup"
+                5 -> "Media"
+                else -> "Region ${it + 1}"
+            }
+        }
+        anchor = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_proxy_pick_group)
+            contentDescription = ctx.getString(R.string.proxy_go_to_group)
+            setBackgroundResource(R.drawable.bg_dash_toolbar_button)
+        }
+        tabs = TabLayout(ctx).apply { tabMode = TabLayout.MODE_SCROLLABLE }
+        for (name in names) {
+            val tab = tabs.newTab().setText(name)
+            tab.customView = (LayoutInflater.from(ctx).inflate(R.layout.item_dash_tab, tabs, false)
+                as TextView).apply { text = name }
+            tabs.addTab(tab, false)
+        }
+        pager = ViewPager2(ctx).apply {
+            adapter = object : SlidingPageAdapter<RecyclerView.ViewHolder>() {
+                override fun getItemCount() = count
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                    object : RecyclerView.ViewHolder(View(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(-1, -1)
+                        setOnClickListener { clicks++ }
+                    }) {}
+                override fun bindPage(holder: RecyclerView.ViewHolder, position: Int) {
+                    holder.itemView.setBackgroundColor(color(position))
+                }
+            }
+        }
+        picker = ProxyGroupPicker(anchor, tabs, names)
+        host = ProxyGroupHost(ctx).apply {
+            addView(pager)
+            if (count > 0) {
+                bind(pager, tabs, initial) {
+                    picker.selectionChanged(it)
+                    reported.add(it)
+                }
+                for (i in names.indices) if (i != delayed) groupLoaded(i)
+            }
+        }
+        activity.setContentView(LinearLayout(ctx).apply {
+            layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            orientation = LinearLayout.VERTICAL
+            addView(anchor, LinearLayout.LayoutParams(48, 48).apply {
+                gravity = Gravity.END
+                marginEnd = 58
+            })
+            addView(tabs, LinearLayout.LayoutParams(-1, 52))
+            addView(host, LinearLayout.LayoutParams(-1, 180))
+        })
+        frames()
+        reported.clear()
+    }
+
+    private fun open(): PopupWindow {
+        assertTrue(anchor.performClick())
+        frames()
+        val window = ShadowApplication.getInstance().latestPopupWindow
+        assertTrue(window.isShowing)
+        return window
+    }
+
+    private fun PopupWindow.list() = contentView as RecyclerView
+    private fun RecyclerView.row(index: Int): TextView =
+        checkNotNull(findViewHolderForAdapterPosition(index)) { "missing row $index" }.itemView as TextView
+
+    private fun RecyclerView.verifyCheck(selected: Int) {
+        assertTrue(row(selected).isSelected)
+        for (i in 0 until childCount) {
+            val label = getChildAt(i) as TextView
+            val checked = getChildAdapterPosition(label) == selected
+            assertEquals(checked, label.isSelected)
+            assertEquals(checked, label.compoundDrawablesRelative[2] != null)
+            assertTrue(label.height >= 48)
+        }
+    }
+
+    private fun <T : View> View.required(id: Int) = checkNotNull(findViewById<T>(id))
+
+    private fun page(offline: Boolean, grouped: Boolean, count: Int = 31): Pair<ProxyDesign, UiStore> {
+        val base = activity.createConfigurationContext(Configuration(activity.resources.configuration))
+        val ctx = ContextThemeWrapper(base, if (offline) R.style.AppThemeLight else R.style.AppThemeDark)
+        val prefs = UiStore(ctx).apply {
+            proxyGrouped = grouped
+            proxyLastGroup = ""
+        }
+        val groups = List(count) { "Group ${it + 1}" }
+        val design = ProxyDesign(ctx, null, groups, prefs, offline)
+        design.setTabTitle()
+        activity.setContentView(design.root)
+        anchor = design.root.required(R.id.group_picker)
+        tabs = design.root.required(R.id.tab_layout_view)
+        host = design.root.required(R.id.group_host)
+        pager = design.root.required(R.id.pages_view)
+        names = groups.toMutableList()
+        frames()
+        return design to prefs
+    }
+
+    @Test fun horizontalToolbarKeepsBatchTestAndOfflineNavigationReadOnly() {
+        for (offline in listOf(false, true)) {
+            val (design, prefs) = page(offline, false)
+            assertEquals(offline, design.root.required<View>(R.id.offline_view).isShown)
+            assertTrue(anchor.isShown)
+            assertEquals(48, anchor.width)
+            assertFalse(design.root.required<View>(R.id.url_test_view).isShown)
+            val pending = open()
+            assertTrue(design.closeSearch())
+            assertFalse(pending.isShowing)
+            host.groupLoaded(30)
+            (pager.adapter as ProxyPageAdapter).states[30].bottom = true
+            val list = open().list()
+            list.scrollToPosition(30)
+            frames()
+            list.row(30).performClick()
+            frames(32)
+            assertEquals(30, pager.currentItem)
+            assertEquals("Group 31", prefs.proxyLastGroup)
+            assertTrue(design.requests.tryReceive().isFailure)
+            val fab = design.root.required<View>(R.id.url_test_float_view)
+            assertTrue(fab.isShown)
+            fab.performClick()
+            if (!offline) assertEquals(ProxyDesign.Request.UrlTest(30), design.requests.tryReceive().getOrNull())
+            assertTrue(design.requests.tryReceive().isFailure)
+        }
+    }
+
+    @Test fun groupedSingleAndEmptyToolbarsKeepTheirOriginalActions() {
+        for ((size, grouped) in listOf(0 to false, 1 to false, 4 to true)) {
+            val (design, _) = page(false, grouped, size)
+            assertFalse(anchor.isShown)
+            assertEquals(size > 0, design.root.required<View>(R.id.url_test_view).isShown)
+            assertEquals(size == 1, design.root.required<View>(R.id.url_test_float_view).isShown)
+            assertTrue(design.requests.tryReceive().isFailure)
+        }
+    }
+
+    @Test fun distantChoiceUsesExactlyOneRealSlideAndRevealsTab() {
+        setup()
+        val list = open().list()
+        assertEquals(31, list.adapter!!.itemCount)
+        assertTrue(list.childCount in 1..8)
+        list.verifyCheck(0)
+        list.scrollToPosition(30)
+        frames()
+        list.row(30).performClick()
+        assertFalse(picker.dismiss())
+        val frame = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+        var moving = false
+        repeat(28) {
+            frames(1)
+            frame.eraseColor(0)
+            host.draw(Canvas(frame))
+            var destination = 0
+            for (x in 0 until frame.width) {
+                val pixel = frame.getPixel(x, 80)
+                if (pixel == color(30)) destination++ else assertEquals(color(0), pixel)
+            }
+            if (destination in 1 until frame.width) moving = true
+        }
+        frame.recycle()
+        assertTrue(moving)
+        assertEquals(30, pager.currentItem)
+        assertEquals(30, tabs.selectedTabPosition)
+        assertTrue(tabs.getTabAt(30)!!.customView!!.getGlobalVisibleRect(Rect()))
+        assertEquals(listOf(30), reported)
+        assertEquals(0, clicks)
+        val current = open().list()
+        current.verifyCheck(30)
+        current.row(30).performClick()
+        frames()
+        assertEquals(listOf(30), reported)
+    }
+
+    @Test fun selectedWhileOpenDelayedLoadAndNewChoiceWin() {
+        setup(initial = 16, delayed = 30)
+        val list = open().list()
+        list.verifyCheck(16)
+        tabs.getTabAt(4)!!.select()
+        frames(25)
+        list.verifyCheck(4)
+        list.scrollToPosition(30)
+        frames()
+        list.row(30).performClick()
+        frames()
+        assertEquals(4, pager.currentItem)
+        val next = open().list()
+        next.verifyCheck(4)
+        next.scrollToPosition(0)
+        frames()
+        next.row(0).performClick()
+        host.groupLoaded(30)
+        frames(28)
+        assertEquals(listOf(4, 0), reported)
+        assertEquals(0, pager.currentItem)
+    }
+
+    @Test fun removedRenamedOrDetachedGroupsCannotReceiveLateClicks() {
+        setup()
+        val old = open().list().row(1)
+        names.removeAt(1)
+        old.performClick()
+        frames()
+        assertFalse(picker.dismiss())
+        assertTrue(reported.isEmpty())
+        names.add(1, "Different")
+        val renamed = open().list().row(1)
+        renamed.performClick()
+        assertTrue(reported.isEmpty())
+        val pending = open().list().row(2)
+        activity.setContentView(View(activity))
+        frames()
+        assertFalse(picker.dismiss())
+        pending.performClick()
+        assertTrue(reported.isEmpty())
+        setup(count = 0)
+        anchor.performClick()
+        assertFalse(picker.dismiss())
+    }
+
+    @Test fun shortListAndBackDoNotChangeSelection() {
+        setup(count = 2)
+        val menu = open()
+        assertTrue(menu.height in 96..140)
+        val decor = menu.list().rootView
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        frames()
+        assertFalse(menu.isShowing)
+        assertEquals(0, pager.currentItem)
+        assertTrue(reported.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "w320dp-h600dp-mdpi")
+    fun largeFontRtlAndLongNamesRemainBounded() {
+        setup(initial = 2, font = 2f, rtl = true, dark = false)
+        val menu = open()
+        val area = Rect().also { anchor.getWindowVisibleDisplayFrame(it) }
+        assertTrue(menu.height <= area.height() / 2)
+        assertTrue(menu.width <= area.width() - 24)
+        val list = menu.list()
+        assertEquals(View.LAYOUT_DIRECTION_RTL, list.layoutDirection)
+        list.verifyCheck(2)
+        val long = list.row(2)
+        assertTrue(long.layout.getEllipsisCount(0) > 0)
+        assertTrue(long.height >= long.lineHeight)
+        assertEquals(names[2], long.text)
+        assertTrue(list.layoutManager is LinearLayoutManager)
+        list.scrollToPosition(30)
+        frames()
+        list.row(30).performClick()
+        frames(28)
+        assertEquals(30, pager.currentItem)
+        assertTrue(tabs.getTabAt(30)!!.customView!!.getGlobalVisibleRect(Rect()))
+    }
+}

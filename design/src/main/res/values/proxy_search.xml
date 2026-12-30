@@ -1,4 +1,5 @@
 <resources>
     <string name="proxy_clear_search">Clear search</string>
     <string name="proxy_selection_missing">Selected node is not in the current results</string>
+    <string name="proxy_go_to_group">Go to proxy group</string>
 </resources>
