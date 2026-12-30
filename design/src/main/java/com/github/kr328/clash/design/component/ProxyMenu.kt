@@ -41,26 +41,17 @@ class ProxyMenu(
                     requests.trySend(ProxyDesign.Request.ReLaunch)
                 }
             }
-            R.id.single -> {
-                uiStore.proxyLine = 1
-
-                updateConfig()
-
-                requests.trySend(ProxyDesign.Request.ReloadAll)
-            }
-            R.id.doubles -> {
-                uiStore.proxyLine = 2
-
-                updateConfig()
-
-                requests.trySend(ProxyDesign.Request.ReloadAll)
-            }
-            R.id.multiple -> {
-                uiStore.proxyLine = 3
-
-                updateConfig()
-
-                requests.trySend(ProxyDesign.Request.ReloadAll)
+            R.id.single, R.id.doubles, R.id.multiple -> {
+                val columns = when (item.itemId) {
+                    R.id.single -> 1
+                    R.id.doubles -> 2
+                    else -> 3
+                }
+                item.isChecked = true
+                if (uiStore.proxyLine != columns) {
+                    uiStore.proxyLine = columns
+                    updateConfig()
+                }
             }
             R.id.default_ -> {
                 uiStore.proxySort = ProxySort.Default

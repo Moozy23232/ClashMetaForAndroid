@@ -46,6 +46,10 @@ class ProxyPageAdapter(
         }
     }
 
+    internal fun updateColumns() {
+        adapters.forEach { it.updateColumns() }
+    }
+
     internal fun source(group: Int) = adapters[group]
 
     internal fun locate(group: Int, current: String): Boolean {

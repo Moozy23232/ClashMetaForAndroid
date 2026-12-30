@@ -25,6 +25,15 @@ class ProxyAdapter(
     private var owner: ProxyState? = null
     private var columns = 0
 
+    // Only a column change invalidates every cell's geometry. An item-range change
+    // makes RecyclerView animate old coordinates into the reflowed grid, briefly
+    // stacking several cards over the same label. Keep ordinary row updates granular.
+    internal fun updateColumns() {
+        if (columns == config.proxyLine) return
+        columns = config.proxyLine
+        if (hasObservers() && itemCount > 0) notifyDataSetChanged()
+    }
+
     // Shared by the standalone page grid and each section in the vertical list. The worker
     // only compares immutable node fields and owner identities, never animated view state.
     internal suspend fun replace(
@@ -60,7 +69,7 @@ class ProxyAdapter(
             result ?: previous
         }
         if (ticket != version) return@withContext false
-        // The menu changes the column count in place before requesting equal rows again.
+        // Also handle a config change before the first local layout or a replacement.
         val all = selectable != canSelect || owner !== parent || columns != config.proxyLine
         val selected = owner !== parent || oldName != parent.now
         if (all || name != parent.now) {
