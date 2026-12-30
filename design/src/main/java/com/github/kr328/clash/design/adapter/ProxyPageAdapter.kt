@@ -65,10 +65,6 @@ class ProxyPageAdapter(
         return true
     }
 
-    fun markNodeTesting(position: Int, name: String) {
-        adapters.getOrNull(position)?.markNodeTesting(name)
-    }
-
     fun requestRedrawVisible() {
         factory.fromRoot(parent?.firstVisibleView ?: return)
             .recyclerView.invalidateChildren()

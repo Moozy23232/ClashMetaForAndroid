@@ -45,7 +45,12 @@ internal class DashboardShortcuts(
     private var selection: Job? = null
     private val actions = QuickGroupActions(
         select = { group, node -> withClash { patchSelector(group, node) } },
-        test = { target -> withClash { healthCheck(target) } },
+        test = { group, node ->
+            checkDelay(group, node)?.let { problem ->
+                if (dialog?.isShowing == true && running())
+                    android.widget.Toast.makeText(activity, problem.messageId, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
         selected = selected,
     )
 

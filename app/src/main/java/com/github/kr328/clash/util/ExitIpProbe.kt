@@ -100,7 +100,8 @@ internal object ExitIpProbe {
                 connection.useCaches = false
                 connection.setRequestProperty("Accept", "application/json")
                 ensureActive()
-                check(connection.responseCode == 200)
+                val status = connection.responseCode
+                if (status != 200) throw NetworkProblem.HttpStatus(status)
                 val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                     val output = StringBuilder()
                     val buffer = CharArray(1024)
@@ -108,13 +109,23 @@ internal object ExitIpProbe {
                         ensureActive()
                         val count = reader.read(buffer)
                         if (count < 0) break
-                        check(output.length + count <= 65536)
+                        if (output.length + count > 65536) throw NetworkProblem.InvalidBody()
                         output.append(buffer, 0, count)
                     }
                     output.toString()
                 }
                 ensureActive()
-                continuation.resumeWith(kotlin.Result.success(parse(JSONObject(body))))
+                val result = try {
+                    parse(JSONObject(body))
+                } catch (_: org.json.JSONException) {
+                    throw NetworkProblem.InvalidBody()
+                } catch (_: IllegalArgumentException) {
+                    throw NetworkProblem.InvalidBody()
+                } catch (_: java.net.UnknownHostException) {
+                    // Only numeric literals are parsed here. This is a malformed IPv6 reply.
+                    throw NetworkProblem.InvalidBody()
+                }
+                continuation.resumeWith(kotlin.Result.success(result))
             } catch (e: Exception) {
                 continuation.resumeWith(kotlin.Result.failure(e))
             } finally {

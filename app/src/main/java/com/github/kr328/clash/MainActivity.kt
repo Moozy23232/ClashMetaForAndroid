@@ -34,6 +34,7 @@ import com.github.kr328.clash.util.DashboardShortcuts
 import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
+import com.github.kr328.clash.util.performDelayTest
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
@@ -128,7 +129,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         // ---- Proxy page (recreated when the group list changes) ----
-        val proxyRequests = Channel<ProxyDesign.Request>(Channel.UNLIMITED)
+        val proxyRequests = Channel<Pair<ProxyDesign, ProxyDesign.Request>>(Channel.UNLIMITED)
         val reloadLock = Semaphore(10)
         var proxyNames: List<String> = emptyList()
         var proxyStates: List<ProxyState> = emptyList()
@@ -203,6 +204,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         setTabTitle()
                         surface.bottomOverlay = bottomOverlay
                     }
+                proxyDesign?.cancelTests()
                 proxyDesign?.closeSearch()
                 proxyDesign = design
                 shell.bindSnackbars(design)
@@ -224,7 +226,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 proxyForwarder?.cancel()
                 proxyForwarder = launch {
                     for (request in design.requests) {
-                        proxyRequests.send(request)
+                        proxyRequests.send(design to request)
                     }
                 }
             }
@@ -290,7 +292,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         dashboard.fetch(settings)
-        exit.refresh.clear()
+        exit.refresh.suspendDisplay()
         refreshRunningDuration()
         refreshDashboardGroups()
         if (dashboard.shows(DashboardWidget.Groups) || shell.currentTab == ShellDesign.TAB_PROXY) {
@@ -320,6 +322,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
                             if (it != Event.ActivityStart) panels.close()
+                            if (it == Event.ProfileLoaded || it == Event.ServiceRecreated ||
+                                it == Event.ClashStop || it == Event.ClashStart) proxyDesign?.cancelTests()
                             when (it) {
                                 Event.ActivityStart -> if (activityStarted) {
                                     exit.setForeground(true)
@@ -372,7 +376,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 finishPowerRequest()
                                 return@onReceive
                             }
-                            exit.refresh.clear()
+                            exit.refresh.suspendDisplay()
                             val sent = if (target) dashboard.startClash(shell) else {
                                 stopClashService()
                                 true
@@ -434,7 +438,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                     patchOverride(Clash.OverrideSlot.Session, o)
                                     true
                                 }
-                                if (changed) exit.refresh.clear()
+                                if (changed) exit.refresh.suspendDisplay()
 
                                 dashboard.setMode(mode)
                             } else {
@@ -446,8 +450,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         }
                     }
                 }
-                proxyRequests.onReceive { request ->
-                    val design = proxyDesign ?: return@onReceive
+                proxyRequests.onReceive { (design, request) ->
+                    if (proxyDesign !== design) return@onReceive
                     val names = proxyNames
                     val states = proxyStates
                     val unorderedStates =
@@ -455,6 +459,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
                     when (request) {
                         ProxyDesign.Request.ReLaunch -> {
+                            design.cancelTests()
                             proxyDesign = null
                             ensureProxyPage(reload = true)
                         }
@@ -506,6 +511,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             if (request.index in names.indices) {
                                 val state = states[request.index]
                                 val previous = state.now
+                                if (previous == request.name) return@onReceive
                                 val accepted = withClash {
                                     patchSelector(names[request.index], request.name)
                                 }
@@ -515,32 +521,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.UrlTest -> {
-                            if (proxyOffline) return@onReceive
-                            if (request.index in names.indices) {
-                                launch {
-                                    withClash {
-                                        healthCheck(names[request.index])
-                                    }
-
-                                    design.requests.send(
-                                        ProxyDesign.Request.Reload(request.index)
-                                    )
-                                }
-                            }
-                        }
-                        is ProxyDesign.Request.UrlTestNode -> {
-                            if (proxyOffline) return@onReceive
-                            design.markNodeTesting(request.index, request.name)
-                            design.requestRedrawVisible()
-
+                            if (proxyOffline || !clashRunning || request.index !in names.indices) return@onReceive
                             launch {
-                                withClash {
-                                    healthCheck(request.name)
-                                }
-
-                                design.requests.send(
-                                    ProxyDesign.Request.Reload(request.index)
-                                )
+                                design.performDelayTest(request, names[request.index], states[request.index],
+                                    unorderedStates, uiStore) { proxyDesign === design && clashRunning }
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {
@@ -552,7 +536,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 patchOverride(Clash.OverrideSlot.Session, o)
                                 true
                             }
-                            if (changed && clashRunning) exit.refresh.clear()
+                            if (changed && clashRunning) exit.refresh.suspendDisplay()
                             request.mode?.let { dashboard.setMode(it) }
                         }
                     }
@@ -584,7 +568,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             )
                         is ProfilesDesign.Request.Active -> {
                             if (it.profile.imported) {
-                                if (clashRunning) exit.refresh.clear()
+                                if (clashRunning) exit.refresh.suspendDisplay()
                                 withProfile { setActive(it.profile) }
                             } else {
                                 profiles.requestSave(it.profile)

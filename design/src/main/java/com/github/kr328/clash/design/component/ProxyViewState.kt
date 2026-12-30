@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.SystemClock
 import androidx.core.graphics.ColorUtils
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
 import kotlin.math.max
@@ -18,14 +19,28 @@ class ProxyViewState(
     var subtitle: String = if (proxy.isGroup) proxy.type else proxy.subtitle
         private set
     val delay: Int = proxy.delay
-    private val measuredDelayText =
-        if (delay in 1..Short.MAX_VALUE) "$delay ms" else "\u2014"
+    // The bridge separates missing history (0) and a real failed sample (65535).
+    val measured = delay in 1..65534
+    val failed = delay == 65535
+    val untested get() = !testing && !failed && !measured
+    private val measuredDelayText = when {
+        measured -> "$delay ms"
+        failed -> "!"
+        else -> "\u2014"
+    }
+    val delayDescription: String
+        get() = when {
+            testing -> config.context.getString(R.string.sheet_testing)
+            failed -> config.context.getString(R.string.delay_failed)
+            measured -> config.context.getString(R.string.sheet_ms, delay)
+            else -> config.context.getString(R.string.delay_unmeasured)
+        }
     var delayText: String = measuredDelayText
         private set
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 
-    /** Single-node delay test in flight; latency label shows an ellipsis. */
+    /** Single-node or group delay test in flight; latency label shows an ellipsis. */
     var testing: Boolean = false
         set(value) {
             if (field != value) {

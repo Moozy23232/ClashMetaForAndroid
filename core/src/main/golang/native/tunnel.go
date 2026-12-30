@@ -66,12 +66,11 @@ func queryGroup(name C.c_string, sortMode C.c_string) *C.char {
 }
 
 //export healthCheck
-func healthCheck(completable unsafe.Pointer, name C.c_string) {
-	go func(name string) {
-		tunnel.HealthCheck(name)
-
-		C.complete(completable, nil)
-	}(C.GoString(name))
+func healthCheck(completable unsafe.Pointer, name, node C.c_string) {
+	go func(group, target string) {
+		defer C.release_object(completable)
+		C.complete(completable, marshalString(tunnel.HealthCheck(group, target)))
+	}(C.GoString(name), C.GoString(node))
 }
 
 //export healthCheckAll

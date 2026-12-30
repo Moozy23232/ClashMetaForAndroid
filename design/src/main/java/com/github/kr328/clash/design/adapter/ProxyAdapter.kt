@@ -47,10 +47,6 @@ class ProxyAdapter(
         }
     }
 
-    fun markNodeTesting(name: String) {
-        states.firstOrNull { it.proxy.name == name }?.testing = true
-    }
-
     override fun getItemCount(): Int {
         return states.size
     }

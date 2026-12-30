@@ -119,9 +119,9 @@ object Clash {
             ?: ProxyGroup("Unknown", emptyList(), "")
     }
 
-    fun healthCheck(name: String): CompletableDeferred<Unit> {
+    fun healthCheck(name: String, node: String = ""): CompletableDeferred<Unit> {
         return CompletableDeferred<Unit>().apply {
-            Bridge.nativeHealthCheck(this, name)
+            Bridge.nativeHealthCheck(this, name, node)
         }
     }
 

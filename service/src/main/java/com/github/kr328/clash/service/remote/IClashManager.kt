@@ -24,4 +24,7 @@ interface IClashManager {
     fun clearOverride(slot: Clash.OverrideSlot)
 
     fun setLogObserver(observer: ILogObserver?)
+
+    /** Empty on success, otherwise a sanitized status from the Android bridge. */
+    suspend fun healthCheckNode(group: String, node: String): String
 }
