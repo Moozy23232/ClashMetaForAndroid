@@ -127,7 +127,7 @@
     <string name="override">Override</string>
 
     <string name="auto_restart">Auto Restart</string>
-    <string name="allow_clash_auto_restart">Allow Clash Meta Sigma auto restart</string>
+    <string name="allow_clash_auto_restart">Restore a running service after reboot or an app update.</string>
 
     <string name="route_system_traffic">Route device traffic through VPN</string>
     <string name="routing_via_vpn_service">Auto routing all system traffic via VpnService</string>
@@ -241,7 +241,7 @@
     <string name="clash_meta_core_url" translatable="false">https://github.com/MetaCubeX/Clash.Meta</string>
 
     <string name="tips_properties"><![CDATA[Accept Only <strong>Clash Config</strong>(including <strong>Proxy</strong>/<strong>Rules</strong>)]]></string>
-    <string name="tips_help"><![CDATA[Clash Meta Sigma is a <strong>freeware</strong> and we do <strong>NOT</strong> provide any service for it]]></string>
+    <string name="tips_help">Clash Meta Sigma is free and does not provide proxies or subscriptions. Please report only issues with the app itself.</string>
 
     <string name="google_play_url" translatable="false">https://play.google.com/store/apps/details?id=com.github.kr328.clash</string>
 
@@ -251,7 +251,8 @@
     <string name="dark_mode">Dark Mode</string>
 
     <string name="show_traffic">Show Traffic</string>
-    <string name="show_traffic_summary">Show current speeds and session totals while the screen is on. Stop the service to change this setting.</string>
+    <string name="show_traffic_summary">Show live speeds and session totals while the screen is on.</string>
+    <string name="show_traffic_locked">Stop the service to change this setting.</string>
 
     <string name="follow_system_android_10">Follow System (Android 10+)</string>
     <string name="always_dark">Always Dark</string>
@@ -431,7 +432,7 @@
     <string name="proxy_locate_selected">Locate selected node</string>
     <string name="notification_settings_unavailable">Notification settings are unavailable on this device.</string>
     <string name="service_notification_settings">Running notification</string>
-    <string name="service_notification_settings_desc">Android requires a foreground notification. On Android 8 or later, turn off only Clash Meta Sigma Status to keep profile update alerts.</string>
+    <string name="service_notification_settings_desc">Android requires a foreground notification. On Android 8+, turn off only Clash Meta Sigma Status to keep update alerts.</string>
     <string name="dash_start">Start</string>
     <string name="dash_stop">Stop</string>
     <string name="dash_starting">Starting…</string>

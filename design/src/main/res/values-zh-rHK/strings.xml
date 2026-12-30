@@ -65,8 +65,10 @@
     <string name="running">運行中</string>
     <string name="settings">設置</string>
     <string name="show_traffic">顯示流量</string>
-    <string name="show_traffic_summary">在通知中自動刷新流量</string>
-    <string name="allow_clash_auto_restart">允許 Clash Meta Sigma 自動重啓</string>
+    <string name="show_traffic_summary">亮屏時在通知中顯示網速和本次累計流量</string>
+    <string name="service_notification_settings_desc">前景服務必須提供通知。Android 8 起可只關閉「Clash Meta Sigma 狀態」，保留配置更新提示。</string>
+    <string name="show_traffic_locked">停止服務後可更改</string>
+    <string name="allow_clash_auto_restart">開機或更新應用程式後，恢復之前執行的服務</string>
     <string name="auto_restart">自動重啓</string>
     <string name="stopped">已停止</string>
     <string name="help">幫助</string>
@@ -95,7 +97,7 @@
     <string name="github_issues">Github Issues</string>
     <string name="tips_properties"><![CDATA[僅接受 <strong>Clash 配置文件</strong>(包含<strong>代理</strong>/<strong>規則</strong>)]]></string>
     <string name="loading">載入中</string>
-    <string name="tips_help"><![CDATA[Clash Meta Sigma 是一個<strong>免費軟件</strong>並且我們<strong>不</strong>為其提供任何服務, <strong>請務必不要反饋非應用自身引起的問題</strong>]]></string>
+    <string name="tips_help">Clash Meta Sigma 免費，不提供代理或訂閱。請只反映應用程式本身的問題。</string>
     <string name="donate">捐贈</string>
     <string name="allow_all_apps">允許所有應用</string>
     <string name="allow_selected_apps">僅允許已選擇的應用</string>

@@ -3,6 +3,9 @@ package com.github.kr328.clash.design
 import android.content.Context
 import android.net.Uri
 import android.view.View
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import com.github.kr328.clash.design.preference.PreferenceScreen
 import com.github.kr328.clash.design.databinding.DesignSettingsCommonBinding
 import com.github.kr328.clash.design.preference.category
 import com.github.kr328.clash.design.preference.clickable
@@ -33,45 +36,29 @@ class HelpDesign(
         val screen = preferenceScreen(context) {
             tips(R.string.tips_help)
 
+            fun PreferenceScreen.link(@StringRes label: Int, @DrawableRes icon: Int, @StringRes url: Int) {
+                val destination = Uri.parse(context.getString(url))
+                clickable(title = label, icon = icon) {
+                    // Show the publisher without wrapping repository paths across several lines.
+                    val host = destination.host.orEmpty()
+                    val publisher = destination.pathSegments.firstOrNull()
+                    summary = if (host == "github.com" && publisher != null) {
+                        "$host · $publisher"
+                    } else {
+                        // Provide line-break opportunities at domain boundaries at large font scales.
+                        host.replace(".", ".\u200B")
+                    }
+                    clicked { openLink(destination) }
+                }
+            }
+
             category(R.string.document)
-
-            clickable(
-                title = R.string.clash_wiki,
-                summary = R.string.clash_wiki_url
-            ) {
-                clicked {
-                    openLink(Uri.parse(context.getString(R.string.clash_wiki_url)))
-                }
-            }
-
-            clickable(
-                title = R.string.clash_meta_wiki,
-                summary = R.string.clash_meta_wiki_url
-            ) {
-                clicked {
-                    openLink(Uri.parse(context.getString(R.string.clash_meta_wiki_url)))
-                }
-            }
+            link(R.string.clash_wiki, R.drawable.ic_outline_article, R.string.clash_wiki_url)
+            link(R.string.clash_meta_wiki, R.drawable.ic_dash_profile_doc, R.string.clash_meta_wiki_url)
 
             category(R.string.sources)
-
-            clickable(
-                title = R.string.clash_meta_core,
-                summary = R.string.clash_meta_core_url
-            ) {
-                clicked {
-                    openLink(Uri.parse(context.getString(R.string.clash_meta_core_url)))
-                }
-            }
-
-            clickable(
-                title = R.string.clash_meta_for_android,
-                summary = R.string.meta_github_url
-            ) {
-                clicked {
-                    openLink(Uri.parse(context.getString(R.string.meta_github_url)))
-                }
-            }
+            link(R.string.clash_meta_core, R.drawable.ic_baseline_extension, R.string.clash_meta_core_url)
+            link(R.string.clash_meta_for_android, R.drawable.ic_baseline_apps, R.string.meta_github_url)
         }
 
         binding.content.addView(screen.root)
