@@ -5,7 +5,7 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.github.kr328.clash.design.ui.Surface
 import com.github.kr328.clash.design.ui.ToastDuration
-import com.github.kr328.clash.design.util.setOnInsertsChangedListener
+import com.github.kr328.clash.design.util.setOnSurfaceInsetsListener
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,12 +96,14 @@ abstract class Design<R>(val context: Context) :
             }
 
             if (first) {
-                decorView.setOnInsertsChangedListener { insets ->
+                decorView.setOnSurfaceInsetsListener { insets, windowInsets ->
                     val targets = synchronized(surfaces) {
                         surfaces.removeAll { it.get() == null }
                         surfaces.mapNotNull { it.get() }
                     }
                     targets.forEach { target ->
+                        // The IME can change while the system bars stay exactly the same.
+                        target.onWindowInsets?.invoke(windowInsets)
                         if (target.insets != insets) {
                             target.insets = insets
                         }

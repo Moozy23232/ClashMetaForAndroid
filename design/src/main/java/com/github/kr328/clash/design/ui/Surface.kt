@@ -1,10 +1,14 @@
 package com.github.kr328.clash.design.ui
 
+import androidx.core.view.WindowInsetsCompat
 import androidx.databinding.BaseObservable
 import androidx.databinding.Bindable
 import com.github.kr328.clash.design.BR
 
 class Surface : BaseObservable() {
+    // Optional, before sub-decor consumes individual types (e.g. cutout or IME).
+    internal var onWindowInsets: ((WindowInsetsCompat) -> Unit)? = null
+
     /**
      * Height (px) of the shell's floating glass bottom nav overlaying
      * this page, 0 in standalone activities. Scrollable content adds it
