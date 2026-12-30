@@ -2,10 +2,12 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.graphics.Outline
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.core.util.decodeTraffic
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import android.widget.TextView
 import com.github.kr328.clash.design.util.applyDashHeaderScrim
@@ -100,9 +102,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
+    private var lastGroupNames: List<String>? = null
+
     /** Strategy-group card: real group count + first-letter chips. */
     suspend fun setProxyGroups(names: List<String>) {
         withContext(Dispatchers.Main) {
+            if (lastGroupNames == names) return@withContext
+            lastGroupNames = names.toList()
             binding.hasProxyGroups = names.isNotEmpty()
             binding.proxyGroupCount = names.size.toString()
 
@@ -142,6 +148,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val changed = lastRunning != null && lastRunning != running
             lastRunning = running
             binding.clashRunning = running
+            if (!running) clearTrafficHistory()
 
             if (changed) {
                 // Short settle pulse on the power button; no looping.
@@ -166,29 +173,57 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setTraffic(now: Long, total: Long) {
+    private var lastTrafficNow: Long? = null
+    private var lastTrafficTotal: Long? = null
+    private var lastSampleAt = -1L
+    private val trafficUnits = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
+
+    suspend fun setTraffic(now: Long, total: Long, recordHistory: Boolean = false) {
         withContext(Dispatchers.Main) {
-            binding.forwarded = compactTraffic(total.trafficTotalValue())
-            val (upValue, upUnit) = compactTrafficParts(now ushr 32)
-            val (downValue, downUnit) = compactTrafficParts(now and 0xFFFFFFFF)
-            binding.uploadSpeedValue = upValue
-            binding.uploadSpeedUnit = "$upUnit/s"
-            binding.downloadSpeedValue = downValue
-            binding.downloadSpeedUnit = "$downUnit/s"
-            binding.uploadTotal = compactTraffic(total ushr 32)
-            binding.downloadTotal = compactTraffic(total and 0xFFFFFFFF)
+            val speed = now.decodeTraffic()
+            if (lastTrafficNow != now) {
+                lastTrafficNow = now
+                val (upValue, upUnit) = compactTrafficParts(speed.upload)
+                val (downValue, downUnit) = compactTrafficParts(speed.download)
+                binding.uploadSpeedValue = upValue
+                binding.uploadSpeedUnit = "$upUnit/s"
+                binding.downloadSpeedValue = downValue
+                binding.downloadSpeedUnit = "$downUnit/s"
+            }
+            if (lastTrafficTotal != total) {
+                lastTrafficTotal = total
+                val bytes = total.decodeTraffic()
+                binding.forwarded = compactTraffic(bytes.total)
+                binding.uploadTotal = compactTraffic(bytes.upload)
+                binding.downloadTotal = compactTraffic(bytes.download)
+            }
+            if (recordHistory && lastRunning == true) {
+                val at = SystemClock.elapsedRealtime()
+                // Events may also request a sample; avoid representing
+                // several reads within one second as distinct chart seconds.
+                if (lastSampleAt < 0 || at - lastSampleAt >= 900L) {
+                    if (lastSampleAt >= 0 && at - lastSampleAt > 2500L) {
+                        clearTrafficHistory()
+                    }
+                    lastSampleAt = at
+                    binding.uploadChart.append(speed.upload)
+                    binding.downloadChart.append(speed.download)
+                }
+            }
         }
     }
 
-    private fun Long.trafficTotalValue(): Long =
-        (this ushr 32) + (this and 0xFFFFFFFF)
+    private fun clearTrafficHistory() {
+        lastSampleAt = -1L
+        binding.uploadChart.clear()
+        binding.downloadChart.clear()
+    }
 
     // Compact single-line traffic, e.g. "0 B", "1.5 KiB", "1024 KiB" -> "1 MiB".
     private fun compactTrafficParts(bytes: Long): Pair<String, String> {
-        val units = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
         var value = bytes.toDouble()
         var unit = 0
-        while (value >= 1024.0 && unit < units.lastIndex) {
+        while (value >= 1024.0 && unit < trafficUnits.lastIndex) {
             value /= 1024.0
             unit++
         }
@@ -198,7 +233,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             value >= 10.0 -> "%.1f".format(Locale.US, value).removeSuffix(".0")
             else -> "%.2f".format(Locale.US, value).trimEnd('0').removeSuffix(".")
         }
-        return text to units[unit]
+        return text to trafficUnits[unit]
     }
 
     private fun compactTraffic(bytes: Long): String {
@@ -280,6 +315,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
         binding.colorDashTextSecondary =
             context.resolveThemedColor(R.attr.dashTextSecondary)
+        binding.uploadChart.setSeriesColor(
+            context.resolveThemedColor(R.attr.dashAccent), secondary = true
+        )
+        binding.downloadChart.setSeriesColor(
+            context.resolveThemedColor(R.attr.dashAccent), secondary = false
+        )
         binding.forwarded = "0 B"
         binding.uploadSpeedValue = "0"
         binding.uploadSpeedUnit = "B/s"

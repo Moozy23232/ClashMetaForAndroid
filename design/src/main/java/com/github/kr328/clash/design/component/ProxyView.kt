@@ -32,7 +32,14 @@ class ProxyView(
     /** Invoked when the delay pill (not the card body) is tapped. */
     var onDelayClick: (() -> Unit)? = null
 
+    // Draw objects belong to recycled holders, not to every proxy model.
+    private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val textMetrics = Paint.FontMetrics()
+    private val cardPath = Path()
+    private val checkPath = Path()
     private val delayPillRect = RectF()
+    private val delayHitRect = RectF()
     private var delayPillVisible = false
     private var touchStartedOnPill = false
 
@@ -52,12 +59,14 @@ class ProxyView(
                 throw IllegalArgumentException("invalid measure spec")
         }
 
-        val paint = state.paint
-        paint.reset()
-        paint.textSize = config.textSize
-        val titleHeight = paint.fontMetrics.let { it.descent - it.ascent }
-        paint.textSize = config.subtitleTextSize
-        val subtitleHeight = paint.fontMetrics.let { it.descent - it.ascent }
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.textSize = config.textSize
+        textPaint.getFontMetrics(textMetrics)
+        val titleHeight = textMetrics.descent - textMetrics.ascent
+        textPaint.typeface = Typeface.DEFAULT
+        textPaint.textSize = config.subtitleTextSize
+        textPaint.getFontMetrics(textMetrics)
+        val subtitleHeight = textMetrics.descent - textMetrics.ascent
         val pillHeight = 22f * density
         val rowGap = 6f * density
         val verticalPadding = 10f * density
@@ -83,7 +92,8 @@ class ProxyView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
         // Generous hit area around the pill so it is easy to tap.
-        val hit = RectF(delayPillRect).apply {
+        val hit = delayHitRect.apply {
+            set(delayPillRect)
             inset(-10f * density, -10f * density)
         }
 
@@ -118,24 +128,27 @@ class ProxyView(
         val state = state ?: return super.draw(canvas)
 
         if (state.update(false))
-            postInvalidate()
+            postInvalidateOnAnimation()
 
         val width = width.toFloat()
         val height = height.toFloat()
 
-        val paint = state.paint
+        val paint = shapePaint
 
         paint.reset()
+        paint.isAntiAlias = true
 
         paint.color = state.background
         paint.style = Paint.Style.FILL
 
-        // draw background
+        // Draw a flat card with a fine border rather than a blur shadow
+        // on every scrolling node. Keep the clipping local to this view.
+        val save = canvas.save()
         canvas.apply {
             if (state.config.proxyLine == 1) {
                 drawRect(0f, 0f, width, height, paint)
             } else {
-                val path = state.path
+                val path = cardPath
 
                 path.reset()
 
@@ -149,17 +162,9 @@ class ProxyView(
                     Path.Direction.CW,
                 )
 
-                paint.setShadowLayer(
-                    state.config.cardRadius,
-                    state.config.cardOffset,
-                    state.config.cardOffset,
-                    state.config.shadow
-                )
-
                 drawPath(path, paint)
 
                 if (!state.selected) {
-                    paint.clearShadowLayer()
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = resources.displayMetrics.density
                     paint.color = state.config.cardStroke
@@ -172,6 +177,7 @@ class ProxyView(
         }
 
         super.draw(canvas)
+        canvas.restoreToCount(save)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -179,7 +185,7 @@ class ProxyView(
 
         val state = state ?: return
         val config = state.config
-        val paint = state.paint
+        val paint = shapePaint
         val density = resources.displayMetrics.density
 
         val width = width.toFloat()
@@ -195,7 +201,6 @@ class ProxyView(
         // Delay pill metrics (FlClash: delay graded <600 good, >=600 warn,
         // unknown/testing neutral). Pill is always shown so it can be
         // tapped to test this single node.
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         textPaint.textSize = config.delayTextSize
         textPaint.typeface = Typeface.DEFAULT_BOLD
         val delayText = state.delayText.ifEmpty { "—" }
@@ -221,8 +226,9 @@ class ProxyView(
         val title = TextUtils.ellipsize(
             state.title, textPaint, titleMaxWidth, TextUtils.TruncateAt.END
         ).toString()
-        val titleMetrics = textPaint.fontMetrics
-        val titleBaseline = top - titleMetrics.ascent
+        textPaint.getFontMetrics(textMetrics)
+        val titleHeight = textMetrics.descent - textMetrics.ascent
+        val titleBaseline = top - textMetrics.ascent
         textPaint.color = state.controls
         canvas.drawText(title, left, titleBaseline, textPaint)
 
@@ -233,9 +239,9 @@ class ProxyView(
         val subtitle = TextUtils.ellipsize(
             state.subtitle, textPaint, subtitleMaxWidth, TextUtils.TruncateAt.END
         ).toString()
-        val subtitleMetrics = textPaint.fontMetrics
+        textPaint.getFontMetrics(textMetrics)
         val subtitleBaseline =
-            rowCenterY - (subtitleMetrics.ascent + subtitleMetrics.descent) / 2
+            rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2
         textPaint.color = if (state.selected) {
             Color.argb(
                 0xCC,
@@ -251,7 +257,7 @@ class ProxyView(
         // Selected check badge, top-end, centred on the title row.
         if (state.selected) {
             val cx = right - badgeSize / 2
-            val cy = top + (titleMetrics.descent - titleMetrics.ascent) / 2
+            val cy = top + titleHeight / 2
             paint.reset()
             paint.isAntiAlias = true
             paint.color = Color.argb(0x33, 0xFF, 0xFF, 0xFF)
@@ -261,7 +267,8 @@ class ProxyView(
             paint.strokeWidth = 2f * density
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            val check = Path().apply {
+            val check = checkPath.apply {
+                reset()
                 moveTo(cx - badgeSize * 0.22f, cy)
                 lineTo(cx - badgeSize * 0.06f, cy + badgeSize * 0.16f)
                 lineTo(cx + badgeSize * 0.24f, cy - badgeSize * 0.18f)
@@ -295,11 +302,11 @@ class ProxyView(
         textPaint.textSize = config.delayTextSize
         textPaint.typeface = Typeface.DEFAULT_BOLD
         textPaint.color = delayColor
-        val delayMetrics = textPaint.fontMetrics
+        textPaint.getFontMetrics(textMetrics)
         canvas.drawText(
             delayText,
             pillLeft + (pillWidth - delayTextWidth) / 2,
-            rowCenterY - (delayMetrics.ascent + delayMetrics.descent) / 2,
+            rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2,
             textPaint
         )
     }

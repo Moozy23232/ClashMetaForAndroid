@@ -1,9 +1,7 @@
 package com.github.kr328.clash.design.component
 
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
+import android.os.SystemClock
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
@@ -15,67 +13,46 @@ class ProxyViewState(
     private val parent: ProxyState,
     private val link: ProxyState?
 ) {
-    val paint = Paint()
-    val rect = Rect()
-    val path = Path()
-
-    var title: String = ""
-    var subtitle: String = ""
-    var delayText: String = ""
+    val title: String = if (proxy.isGroup) proxy.name else proxy.title
+    var subtitle: String = if (proxy.isGroup) proxy.type else proxy.subtitle
+        private set
+    val delay: Int = proxy.delay
+    private val measuredDelayText =
+        if (delay in 1..Short.MAX_VALUE) delay.toString() else "\u2014"
+    var delayText: String = measuredDelayText
+        private set
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 
-    var delay: Int = -1
-        private set
-
     /** Single-node delay test in flight; pill shows an ellipsis. */
     var testing: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                delayText = if (value) "\u2026" else measuredDelayText
+            }
+        }
     var selected: Boolean = false
         private set
-    private var parentNow: String = ""
+    private var parentNow: String? = null
     private var linkNow: String? = null
 
-    private var lastFrameTime = System.currentTimeMillis()
+    private var lastFrameTime = SystemClock.uptimeMillis()
 
     fun update(snap: Boolean): Boolean {
-        val frameTime = System.currentTimeMillis()
+        val frameTime = SystemClock.uptimeMillis()
         var invalidate = false
 
-        if (proxy.isGroup) {
-            title = proxy.name
-
-            if (link == null) {
-                subtitle = proxy.type
-            } else {
-                if (linkNow !== link.now) {
-                    linkNow = link.now
-
-                    subtitle = "%s(%s)".format(
-                        proxy.type,
-                        link.now.ifEmpty { "*" }
-                    )
-                }
-            }
-        } else {
-            title = proxy.title
-            subtitle = proxy.subtitle
+        if (proxy.isGroup && link != null && linkNow != link.now) {
+            linkNow = link.now
+            subtitle = "${proxy.type}(${link.now.ifEmpty { "*" }})"
         }
 
-        if (delay != proxy.delay) {
-            delay = proxy.delay
-        }
-        delayText = when {
-            testing -> "\u2026"
-            delay in 1..Short.MAX_VALUE -> delay.toString()
-            else -> "\u2014"
-        }
-
-        if (parentNow !== parent.now) {
+        if (parentNow != parent.now) {
             parentNow = parent.now
-            selected = proxy.name == parent.now
+            selected = parent.now.isNotEmpty() && proxy.name == parent.now
+            controls = if (selected) config.selectedControl else config.unselectedControl
         }
-
-        controls = if (selected) config.selectedControl else config.unselectedControl
 
         if (snap) {
             background = if (selected) config.selectedBackground else config.unselectedBackground
@@ -109,7 +86,7 @@ class ProxyViewState(
                     )
                 )
 
-                val frameOffset = frameTime - lastFrameTime
+                val frameOffset = (frameTime - lastFrameTime).coerceIn(1L, 32L)
 
                 val colorOffset = (frameOffset / max.toFloat().coerceAtLeast(0.001f))
                     .coerceIn(0.0f, 1.0f)
@@ -125,7 +102,7 @@ class ProxyViewState(
                     )
                 }
 
-                invalidate = true
+                invalidate = background != target
             }
         }
 

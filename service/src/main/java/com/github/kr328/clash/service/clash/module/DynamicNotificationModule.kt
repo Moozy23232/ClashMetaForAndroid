@@ -42,6 +42,8 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         )
 
     private val notificationManager = NotificationManagerCompat.from(service)
+    private var lastContent: String? = null
+    private var lastSubText: String? = null
 
     private fun update() {
         val now = Clash.queryTrafficNow()
@@ -52,22 +54,23 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         val uploaded = total.trafficUpload()
         val downloaded = total.trafficDownload()
 
-        val notification = builder
-            .setContentText(
-                service.getString(
-                    R.string.clash_notification_content,
-                    "$uploading/s", "$downloading/s"
-                )
-            )
-            .setSubText(
-                service.getString(
-                    R.string.clash_notification_content,
-                    uploaded, downloaded
-                )
-            )
-            .build()
+        val content = service.getString(
+            R.string.clash_notification_content, "$uploading/s", "$downloading/s"
+        )
+        val subText = service.getString(
+            R.string.clash_notification_content, uploaded, downloaded
+        )
+        // Don't build/post another system notification on every idle tick
+        // when the displayed speed and totals did not change.
+        if (lastContent == content && lastSubText == subText) return
 
+        val notification = builder
+            .setContentText(content)
+            .setSubText(subText)
+            .build()
         notificationManager.notify(R.id.nf_clash_status, notification)
+        lastContent = content
+        lastSubText = subText
     }
 
     override suspend fun run() = coroutineScope {
@@ -96,6 +99,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                 }
                 profileLoaded.onReceive {
                     builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
+                    lastContent = null // force next visible tick for the new title
                 }
                 if (shouldUpdate) {
                     ticker.onReceive {

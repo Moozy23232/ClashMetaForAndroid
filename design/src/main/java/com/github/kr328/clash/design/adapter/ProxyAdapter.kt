@@ -1,7 +1,6 @@
 package com.github.kr328.clash.design.adapter
 
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.component.ProxyView
 import com.github.kr328.clash.design.component.ProxyViewConfig
@@ -16,9 +15,6 @@ class ProxyAdapter(
 
     var selectable: Boolean = false
     var states: List<ProxyViewState> = emptyList()
-
-    // One-shot entrance per position; recycled/scrolled items do not re-animate.
-    private val enteredPositions = mutableSetOf<Int>()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         return Holder(ProxyView(config.context, config))
@@ -45,22 +41,9 @@ class ProxyAdapter(
 
             current.update(true)
 
-            if (enteredPositions.add(position)) {
-                val rise = 14f * holder.view.resources.displayMetrics.density
-                holder.view.alpha = 0f
-                holder.view.translationY = rise
-                holder.view.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setStartDelay((position % 12) * 25L)
-                    .setDuration(280)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
-            } else {
-                holder.view.animate().cancel()
-                holder.view.alpha = 1f
-                holder.view.translationY = 0f
-            }
+            // No per-item fade/translation on scroll. Press and selected
+            // state animations remain; recycled holders stay fully visible.
+            invalidate()
         }
     }
 

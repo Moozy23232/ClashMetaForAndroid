@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.component
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.view.VerticalScrollableHost
 
@@ -46,6 +47,9 @@ class ProxyPageFactory(private val config: ProxyViewConfig) {
             }
 
             setRecycledViewPool(childrenPool)
+            // A health check rebinds node rows; don't cross-fade every
+            // visible card when only its delay or selected state changes.
+            (itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
             clipToPadding = false
         }

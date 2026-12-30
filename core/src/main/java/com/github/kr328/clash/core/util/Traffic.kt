@@ -1,54 +1,49 @@
 package com.github.kr328.clash.core.util
 
 import com.github.kr328.clash.core.model.Traffic
+import java.util.Locale
 
-fun Traffic.trafficUpload(): String {
-    return trafficString(scaleTraffic(this ushr 32))
+/** Bytes (or bytes per second for queryTrafficNow) after decoding JNI's wire format. */
+data class TrafficBytes(val upload: Long, val download: Long) {
+    val total: Long
+        get() = upload + download
 }
 
-fun Traffic.trafficDownload(): String {
-    return trafficString(scaleTraffic(this and 0xFFFFFFFF))
+/**
+ * bridge_helper.c packs each direction into a word: two high bits select
+ * B/KiB/MiB/GiB, and the low 30 bits are raw bytes for B or hundredths of
+ * the chosen unit otherwise. Never interpret the packed word as raw bytes.
+ */
+fun Traffic.decodeTraffic(): TrafficBytes =
+    TrafficBytes(decodeTrafficWord(this ushr 32), decodeTrafficWord(this))
+
+internal fun decodeTrafficWord(word: Long): Long {
+    val unit = ((word ushr 30) and 3L).toInt()
+    val mantissa = word and 0x3FFF_FFFFL
+    if (unit == 0) return mantissa
+
+    // Decode to the closest integer byte; precision discarded in native
+    // quantization cannot be recovered. The product fits signed Long.
+    return (mantissa * (1L shl (10 * unit)) + 50L) / 100L
 }
 
-fun Traffic.trafficTotal(): String {
-    val upload = scaleTraffic(this ushr 32)
-    val download = scaleTraffic(this and 0xFFFFFFFF)
+fun Traffic.trafficUpload(): String = trafficString(decodeTrafficWord(this ushr 32))
+fun Traffic.trafficDownload(): String = trafficString(decodeTrafficWord(this))
+fun Traffic.trafficTotal(): String = trafficString(decodeTraffic().total)
 
-    return trafficString(upload + download)
-}
-
-private fun trafficString(scaled: Long): String {
-    return when {
-        scaled > 1024 * 1024 * 1024 * 100L -> {
-            val data = scaled / 1024 / 1024 / 1024
-
-            String.format("%.2f GiB", data.toFloat() / 100)
-        }
-        scaled > 1024 * 1024 * 100L -> {
-            val data = scaled / 1024 / 1024
-
-            String.format("%.2f MiB", data.toFloat() / 100)
-        }
-        scaled > 1024 * 100L -> {
-            val data = scaled / 1024
-
-            String.format("%.2f KiB", data.toFloat() / 100)
-        }
-        else -> {
-            "$scaled Bytes"
-        }
+private fun trafficString(bytes: Long): String {
+    val unit = when {
+        bytes >= (1L shl 40) -> 4
+        bytes >= (1L shl 30) -> 3
+        bytes >= (1L shl 20) -> 2
+        bytes >= (1L shl 10) -> 1
+        else -> return "$bytes Bytes"
     }
-}
-
-private fun scaleTraffic(value: Long): Long {
-    val type = (value ushr 30) and 0x3
-    val data = value and 0x3FFFFFFF
-
-    return when (type) {
-        0L -> data
-        1L -> data * 1024
-        2L -> data * 1024 * 1024
-        3L -> data * 1024 * 1024 * 1024
-        else -> throw IllegalArgumentException("invalid value type")
+    val suffix = when (unit) {
+        1 -> "KiB"
+        2 -> "MiB"
+        3 -> "GiB"
+        else -> "TiB"
     }
+    return String.format(Locale.getDefault(), "%.2f %s", bytes.toDouble() / (1L shl (unit * 10)), suffix)
 }

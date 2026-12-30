@@ -26,24 +26,22 @@ class ProxyViewConfig(val context: Context, var proxyLine: Int) {
         get() = if (proxyLine==1) Color.TRANSPARENT else colorSurface
 
     val layoutPadding = context.getPixels(R.dimen.proxy_layout_padding).toFloat()
-    val contentPadding
-        get() = if (proxyLine==2) context.getPixels(R.dimen.proxy_content_padding).toFloat() else context.getPixels(R.dimen.proxy_content_padding_grid3).toFloat()
-    val textMargin
-        get() = if (proxyLine==2) context.getPixels(R.dimen.proxy_text_margin).toFloat() else context.getPixels(R.dimen.proxy_text_margin_grid3).toFloat()
-    val textSize
-        get() = if (proxyLine==2) context.getPixels(R.dimen.proxy_text_size).toFloat() else context.getPixels(R.dimen.proxy_text_size_grid3).toFloat()
-    val subtitleTextSize
-        get() = if (proxyLine==2) context.getPixels(R.dimen.proxy_subtitle_text_size).toFloat() else context.getPixels(R.dimen.proxy_subtitle_text_size_grid3).toFloat()
-    val delayTextSize
-        get() = if (proxyLine==2) context.getPixels(R.dimen.proxy_delay_text_size).toFloat() else context.getPixels(R.dimen.proxy_delay_text_size_grid3).toFloat()
+    private val grid2ContentPadding = context.getPixels(R.dimen.proxy_content_padding).toFloat()
+    private val grid3ContentPadding = context.getPixels(R.dimen.proxy_content_padding_grid3).toFloat()
+    private val grid2TextMargin = context.getPixels(R.dimen.proxy_text_margin).toFloat()
+    private val grid3TextMargin = context.getPixels(R.dimen.proxy_text_margin_grid3).toFloat()
+    private val grid2TextSize = context.getPixels(R.dimen.proxy_text_size).toFloat()
+    private val grid3TextSize = context.getPixels(R.dimen.proxy_text_size_grid3).toFloat()
+    private val grid2SubtitleTextSize = context.getPixels(R.dimen.proxy_subtitle_text_size).toFloat()
+    private val grid3SubtitleTextSize = context.getPixels(R.dimen.proxy_subtitle_text_size_grid3).toFloat()
+    private val grid2DelayTextSize = context.getPixels(R.dimen.proxy_delay_text_size).toFloat()
+    private val grid3DelayTextSize = context.getPixels(R.dimen.proxy_delay_text_size_grid3).toFloat()
 
-    val shadow = Color.argb(
-        0x15,
-        Color.red(Color.DKGRAY),
-        Color.green(Color.DKGRAY),
-        Color.blue(Color.DKGRAY),
-    )
+    val contentPadding get() = if (proxyLine == 2) grid2ContentPadding else grid3ContentPadding
+    val textMargin get() = if (proxyLine == 2) grid2TextMargin else grid3TextMargin
+    val textSize get() = if (proxyLine == 2) grid2TextSize else grid3TextSize
+    val subtitleTextSize get() = if (proxyLine == 2) grid2SubtitleTextSize else grid3SubtitleTextSize
+    val delayTextSize get() = if (proxyLine == 2) grid2DelayTextSize else grid3DelayTextSize
 
     val cardRadius = context.getPixels(R.dimen.proxy_card_radius).toFloat()
-    var cardOffset = context.getPixels(R.dimen.proxy_card_offset).toFloat()
 }
