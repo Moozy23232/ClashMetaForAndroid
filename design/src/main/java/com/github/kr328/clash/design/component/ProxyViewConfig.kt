@@ -1,6 +1,8 @@
 package com.github.kr328.clash.design.component
 
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.resolveThemedColor
@@ -48,6 +50,29 @@ class ProxyViewConfig(val context: Context, var proxyLine: Int, nested: Boolean 
     val textSize get() = if (proxyLine != 3) grid2TextSize else grid3TextSize
     val subtitleTextSize get() = if (proxyLine != 3) grid2SubtitleTextSize else grid3SubtitleTextSize
     val delayTextSize get() = if (proxyLine != 3) grid2DelayTextSize else grid3DelayTextSize
+
+    // Both the grid and its unfolding window need the exact same natural row
+    // extent. Cache these font metrics for the three supported column settings.
+    private val rowHeights = IntArray(3)
+    internal val rowHeight: Int
+        get() {
+            val slot = proxyLine.coerceIn(1, 3) - 1
+            if (rowHeights[slot] == 0) {
+                val density = context.resources.displayMetrics.density
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                paint.textSize = textSize
+                val title = paint.descent() - paint.ascent()
+                paint.textSize = subtitleTextSize
+                val subtitle = paint.descent() - paint.ascent()
+                paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                paint.textSize = delayTextSize
+                val latency = maxOf(22f * density, paint.descent() - paint.ascent())
+                val gap = (if (proxyLine == 1) 2f else 6f) * density
+                val padding = (if (proxyLine == 1) 6f else 10f) * density
+                rowHeights[slot] = (layoutPadding * 2 + padding * 2 + title + gap + maxOf(subtitle, latency)).toInt()
+            }
+            return rowHeights[slot]
+        }
 
     val cardRadius = context.getPixels(R.dimen.proxy_card_radius).toFloat()
 }
