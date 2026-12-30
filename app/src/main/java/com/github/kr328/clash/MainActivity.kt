@@ -341,7 +341,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             if (shell.currentTab == ShellDesign.TAB_PROXY) {
                                 ensureProxyPage(reload = true)
                             }
-                            if (shell.currentTab == ShellDesign.TAB_PROFILES) {
+                            if (shell.currentTab == ShellDesign.TAB_PROFILES ||
+                                (activityStarted && it == Event.ProfileChanged && dashboard.shows(DashboardWidget.Profile))) {
                                 profiles.fetch()
                             }
                         }
@@ -388,6 +389,12 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         MainDesign.Request.OpenProfiles -> if (activityStarted &&
                             shell.currentTab == ShellDesign.TAB_DASHBOARD) {
                             panels.profile({ shell.selectTab(ShellDesign.TAB_PROFILES) }) {
+                                profiles.requests.trySend(it)
+                            }
+                        }
+                        MainDesign.Request.SwitchProfile -> if (activityStarted &&
+                            shell.currentTab == ShellDesign.TAB_DASHBOARD) {
+                            panels.switchProfile({ shell.selectTab(ShellDesign.TAB_PROFILES) }) {
                                 profiles.requests.trySend(it)
                             }
                         }
@@ -675,9 +682,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
     }
 
     private suspend fun ProfilesDesign.fetch() {
-        withProfile {
-            patchProfiles(queryAll())
-        }
+        val loaded = withProfile { queryAll() }
+        dashboardPage?.setProfileAlternatives(loaded.count { it.imported } > 1)
+        patchProfiles(loaded)
     }
 
     private suspend fun MainDesign.startClash(shell: ShellDesign): Boolean {

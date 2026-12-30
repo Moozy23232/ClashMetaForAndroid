@@ -11,7 +11,9 @@ import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.design.util.toString
+import com.github.kr328.clash.design.view.DashboardProfileChoice
 import com.github.kr328.clash.design.view.DashboardSheet
+import com.github.kr328.clash.design.view.ProfileSwitcherSheet
 import com.github.kr328.clash.design.view.GroupAction
 import com.github.kr328.clash.design.view.GroupQuickSheet
 import com.github.kr328.clash.design.view.ProfileQuickSheet
@@ -99,6 +101,22 @@ internal class DashboardShortcuts(
             update = { close(); send(ProfilesDesign.Request.Update(profile)) },
             details = { close(); send(ProfilesDesign.Request.Edit(profile)) },
             all = { close(); all() }))
+    }
+
+    fun switchProfile(all: () -> Unit, send: (ProfilesDesign.Request) -> Unit) = open(all) {
+        val profiles = withProfile { queryAll() }.filter { it.imported }
+        if (profiles.size < 2) {
+            all()
+            return@open
+        }
+        val choices = profiles.map {
+            DashboardProfileChoice(it.uuid, it.name, it.type.toString(activity), it.active)
+        }
+        show(ProfileSwitcherSheet(activity, choices, ::close) { id ->
+            val target = profiles.firstOrNull { it.uuid == id && !it.active }
+            close()
+            if (target != null) send(ProfilesDesign.Request.Active(target))
+        })
     }
 
     private fun summary(profile: Profile): QuickProfile {

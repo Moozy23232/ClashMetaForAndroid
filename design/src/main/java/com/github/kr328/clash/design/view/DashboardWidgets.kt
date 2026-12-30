@@ -36,29 +36,7 @@ internal class DashboardWidgets(
             DashboardWidget.Profile to card(R.id.profile_card),
             DashboardWidget.Groups to card(R.id.groups_card),
         ) + metrics
-        val tiles = card(R.id.speed_tiles) as LinearLayout
-        val summary = card(R.id.speed_summary)
-        val header = checkNotNull(root.findViewById<View>(R.id.dash_header))
-        list.header = header
-        list.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
-            val width = right - left - list.paddingLeft - list.paddingRight
-            val stack = width < context.dp(278) * context.resources.configuration.fontScale
-            val orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            if (tiles.orientation != orientation) {
-                tiles.orientation = orientation
-                for (i in 0..1) {
-                    val tile = tiles.getChildAt(i)
-                    val params = tile.layoutParams as LinearLayout.LayoutParams
-                    params.width = if (stack) ViewGroup.LayoutParams.MATCH_PARENT else 0
-                    params.weight = if (stack) 0f else 1f
-                    params.marginStart = if (!stack && i == 1) context.dp(4) else 0
-                    params.marginEnd = if (!stack && i == 0) context.dp(4) else 0
-                    params.topMargin = if (stack && i == 1) context.dp(8) else 0
-                    tile.layoutParams = params
-                }
-            }
-            summary.visibility = if (stack) View.GONE else View.VISIBLE
-        }
+        list.header = checkNotNull(root.findViewById<View>(R.id.dash_header))
         source.removeAllViews()
         (source.parent as ViewGroup).removeView(source)
         for (key in listOf(DashboardWidget.Vpn, DashboardWidget.LocalIp, DashboardWidget.Memory)) {

@@ -26,4 +26,5 @@
     <string name="widget_local_hint">Wi-Fi or Ethernet · Tap to refresh</string>
     <string name="widget_session">Current service session</string>
     <string name="widget_metrics_refresh">Tap to refresh</string>
+    <string name="widget_switch_profile">Switch profile</string>
 </resources>
