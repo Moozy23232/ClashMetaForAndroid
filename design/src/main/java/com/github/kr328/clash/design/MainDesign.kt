@@ -16,17 +16,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
-    sealed class Request {
-        object ToggleStatus : Request()
-        object OpenProxy : Request()
-        object OpenProfiles : Request()
-        object OpenProviders : Request()
-        object OpenLogs : Request()
-        object OpenSettings : Request()
-        object OpenHelp : Request()
-        object OpenAbout : Request()
-
-        data class PatchMode(val mode: TunnelState.Mode) : Request()
+    // Enum (not sealed objects) so data-binding generated Java can
+    // reference entries as Request.OpenAbout from layout expressions.
+    enum class Request {
+        ToggleStatus,
+        OpenProxy,
+        OpenProfiles,
+        OpenProviders,
+        OpenLogs,
+        OpenSettings,
+        OpenHelp,
+        OpenAbout,
+        PatchModeRule,
+        PatchModeGlobal,
+        PatchModeDirect
     }
 
     private val binding = DesignMainBinding
@@ -106,6 +109,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     fun requestMode(mode: TunnelState.Mode) {
-        requests.trySend(Request.PatchMode(mode))
+        requests.trySend(
+            when (mode) {
+                TunnelState.Mode.Rule -> Request.PatchModeRule
+                TunnelState.Mode.Global -> Request.PatchModeGlobal
+                TunnelState.Mode.Direct -> Request.PatchModeDirect
+                else -> return
+            }
+        )
     }
 }
