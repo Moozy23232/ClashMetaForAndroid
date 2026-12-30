@@ -96,6 +96,7 @@ class ToolsHubTest {
         hub.refresh(values)
         show(hub.root, 390)
         val destinations = listOf(
+            R.id.tool_requests to Request.OpenRequests,
             R.id.tool_open_providers to Request.OpenProviders,
             R.id.tool_open_logs to Request.OpenLogs,
             R.id.tool_traffic to Request.OpenTraffic,

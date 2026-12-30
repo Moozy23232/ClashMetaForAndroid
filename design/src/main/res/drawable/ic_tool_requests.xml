@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeWidth="1.85" android:strokeColor="#FF000000" android:fillColor="@android:color/transparent"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M3,6.5H17M13,2.5L17,6.5L13,10.5M21,17.5H7M11,13.5L7,17.5L11,21.5M21,6.5H21.01M3,17.5H3.01" />
+</vector>

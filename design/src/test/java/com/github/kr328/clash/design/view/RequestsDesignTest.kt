@@ -1,0 +1,176 @@
+package com.github.kr328.clash.design.view
+
+import android.app.Activity
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.design.ObservedConnection
+import com.github.kr328.clash.design.ObservedConnection.Route
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.RequestScreen
+import com.github.kr328.clash.design.RequestsDesign
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29, 31, 35], qualifiers = "w720dp-h960dp-mdpi")
+class RequestsDesignTest {
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+    private lateinit var page: RequestsDesign
+
+    @After fun destroy() {
+        page.dismiss()
+        controller.pause().stop().destroy()
+    }
+
+    private fun entry(n: Int, route: Route): ObservedConnection {
+        val dest = listOf("shop.example", "cdn.example", "api.example", "chat.example")[n % 4]
+        val time = 1700000000000L - n * 20000
+        val path = when (route) {
+            Route.DIRECT -> listOf("DIRECT", "Domestic")
+            Route.PROXY -> listOf("Tokyo 02", "Auto", "Media")
+            Route.UNKNOWN -> listOf("REJECT")
+        }
+        return ObservedConnection("conn-$n", time, time + 13200, dest, "203.0.113.12", 443,
+            if (n % 2 == 0) "TCP" else "UDP", "org.example.shop", 10112, "Sample Shop", null,
+            "DomainSuffix", "example", path, route, 16384, 30120, 3072, 11003)
+    }
+
+    private val sample = RequestScreen(
+        "a", listOf(entry(0, Route.DIRECT), entry(1, Route.PROXY), entry(2, Route.UNKNOWN), entry(3, Route.DIRECT)),
+        listOf(entry(5, Route.PROXY)), 4,
+    )
+    private fun views(v: View = page.root): List<View> =
+        if (v is ViewGroup) listOf(v) + (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else listOf(v)
+    private fun texts() = views().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun <T : View> find(id: Int): T = checkNotNull(page.root.findViewById(id))
+
+    private fun flush() {
+        // ListAdapter computes its diff away from the UI thread.
+        repeat(5) {
+            shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.MILLISECONDS)
+            Thread.sleep(8)
+        }
+    }
+
+    private fun open(width: Int, dark: Boolean, scale: Float, rtl: Boolean) {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val base = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
+            fontScale = scale
+            setLocale(if (dark) Locale.SIMPLIFIED_CHINESE else Locale.US)
+        })
+        val ctx = ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
+        page = RequestsDesign(ctx)
+        page.root.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        activity.setContentView(FrameLayout(activity).apply { addView(page.root, width, 820) })
+        page.show(sample)
+        flush()
+    }
+
+    @Test fun visibleRowsFilterSortAndSearchRealFieldsWithoutCallingService() {
+        open(390, true, 1f, false)
+        assertTrue(texts().any { it.contains("DIRECT") })
+        assertTrue(texts().any { it.contains("Tokyo 02") })
+        assertTrue(texts().any { it.contains("REJECT") })
+        for ((id, expected) in listOf(
+            R.id.requests_proxy to "cdn.example",
+            R.id.requests_unknown to "api.example",
+            R.id.requests_direct to "shop.example",
+        )) {
+            find<View>(id).performClick()
+            flush()
+            assertTrue(texts().contains(expected))
+            if (id != R.id.requests_proxy) assertFalse(texts().contains("cdn.example"))
+        }
+        find<View>(R.id.requests_all).performClick()
+        find<View>(R.id.requests_sort).performClick()
+        flush()
+        assertTrue(texts().indexOf("chat.example") < texts().indexOf("shop.example"))
+        val input = find<EditText>(R.id.requests_search)
+        input.setText("media")
+        flush()
+        assertTrue("cdn.example" in texts())
+        assertFalse("shop.example" in texts())
+        input.setText("ORG.EXAMPLE.SHOP")
+        find<View>(R.id.requests_ended).performClick()
+        flush()
+        assertTrue("cdn.example" in texts())
+        assertFalse("shop.example" in texts())
+        assertTrue(page.requests.tryReceive().isFailure)
+    }
+
+    @Test fun detailsAndExplicitRecordingControls() {
+        open(390, false, 1f, false)
+        val list = find<RecyclerView>(R.id.requests_list)
+        val row = (0 until list.childCount).map(list::getChildAt).first { it.isClickable }
+        row.performClick()
+        flush()
+        val detail = ShadowDialog.getLatestDialog() as AlertDialog
+        val text = views(detail.window!!.decorView).filterIsInstance<TextView>().joinToString { it.text }
+        assertTrue(text.contains("Domestic → DIRECT") && text.contains("DomainSuffix"))
+        assertTrue(text.contains("org.example.shop") && text.contains("203.0.113.12"))
+        detail.dismiss()
+        find<View>(R.id.requests_record).performClick()
+        flush()
+        assertTrue(page.requests.tryReceive().isFailure)
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(-1).performClick()
+        flush()
+        assertEquals(RequestsDesign.Action.Record, page.requests.tryReceive().getOrNull())
+        page.show(sample.copy(remaining = 20000))
+        find<View>(R.id.requests_record).performClick()
+        assertEquals(RequestsDesign.Action.Stop, page.requests.tryReceive().getOrNull())
+        find<View>(R.id.requests_clear).performClick()
+        flush()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(-1).performClick()
+        flush()
+        assertEquals(RequestsDesign.Action.Clear, page.requests.tryReceive().getOrNull())
+        page.show(RequestScreen(error = R.string.requests_offline))
+        flush()
+        assertFalse(find<View>(R.id.requests_record).isEnabled)
+        assertFalse("shop.example" in texts())
+    }
+
+    @Test fun rendersNarrowLargeTypeAndRtlWithoutCreatingAllHistoryRows() {
+        for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1.3f)) {
+            for (dark in listOf(true, false)) {
+                val rtl = width == 720
+                open(width, dark, scale, rtl)
+                val search = find<EditText>(R.id.requests_search)
+                assertTrue(search.height >= 48 && search.width > 180)
+                assertTrue(find<View>(R.id.requests_record).width in 48 until width)
+                val list = find<RecyclerView>(R.id.requests_list)
+                assertTrue(list.height > 230 && list.childCount > 1)
+                val image = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
+                page.root.draw(Canvas(image))
+                image.recycle()
+                page.show(sample.copy(frozen = true, ended = List(1024) { entry(it + 10, Route.PROXY) }))
+                find<View>(R.id.requests_ended).performClick()
+                flush()
+                assertTrue(list.childCount < 35)
+                assertTrue(list.adapter!!.itemCount >= 1024)
+            }
+        }
+    }
+}

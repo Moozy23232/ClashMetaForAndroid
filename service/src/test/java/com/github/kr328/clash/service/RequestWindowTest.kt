@@ -1,0 +1,156 @@
+package com.github.kr328.clash.service
+
+import android.os.Bundle
+import android.os.Looper
+import com.github.kr328.clash.service.model.RequestWindow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 35])
+class RequestWindowTest {
+    private var frames = 0
+    private var owners = 0
+    private var ready = true
+    private var uptime = 10L
+    private var frame = sample(1)
+
+    private fun sample(key: Int, bytes: Long = 50L, total: Int = 1): String =
+        """{"total":$total,"rows":[{"id":"$key","net":"tcp","host":"sample.example","up":$bytes,"down":90,"start":1700000000000,"route":"direct"}]}"""
+
+    private fun monitor() = RequestMonitor(
+        CoroutineScope(SupervisorJob() + Dispatchers.Main),
+        { uptime }, { 1700000000000L + uptime }, { ready }, { frames++; frame },
+        { owners++; 10101 }
+    )
+    private fun advance(ms: Long) {
+        uptime += ms
+        shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+    }
+    private val Bundle.token get() = getString("session")!!
+    private fun Bundle.rows(key: String) = getStringArrayList(key)!!.map { JSONObject(it) }
+
+    @Test fun passiveReadsHaveNoTickerAndOnlyConfirmedLossBecomesHistory() {
+        val m = monitor()
+        val start = m.request("read", null, 0)!!
+        assertEquals(10101, start.rows("live").single().getInt("uid"))
+        advance(1000)
+        assertEquals(1, frames)
+        frame = sample(1, 250)
+        val next = m.request("read", start.token, 0)!!
+        assertEquals(200, next.rows("live").single().getInt("upRate"))
+        assertEquals(1, owners)
+        frame = sample(2, total = 130)
+        assertTrue(m.request("read", start.token, 0)!!.rows("ended").isEmpty())
+        frame = "invalid"
+        assertTrue(m.request("read", start.token, 0)!!.getBoolean("failed"))
+        frame = sample(3)
+        val end = m.request("read", start.token, 0)!!
+        assertEquals("2", end.rows("ended").single().getString("id"))
+        assertTrue(m.request("read", start.token, 1)!!.rows("ended").isEmpty())
+        m.request("leave", start.token, 0)
+        val clean = m.request("read", null, 0)!!
+        assertNotEquals(start.token, clean.token)
+        assertTrue(clean.rows("ended").isEmpty())
+        m.dispose()
+    }
+
+    @Test fun optInSurvivesLeaveButStopsAndRejectsStaleCommands() {
+        val m = monitor()
+        val start = m.request("read", null, 0)!!
+        val record = m.request("record", start.token, 0)!!
+        assertNotEquals(start.token, record.token)
+        m.request("leave", record.token, 0)
+        frame = sample(2)
+        advance(510)
+        val back = m.request("clear", start.token, 0)!!
+        assertEquals(record.token, back.token)
+        assertEquals("1", back.rows("ended").single().getString("id"))
+        assertEquals(3, frames) // initial, record, one background tick (no second reader)
+        val frozen = m.request("stop", record.token, 0)!!
+        assertTrue(frozen.getBoolean("frozen"))
+        advance(1500)
+        assertEquals(3, frames)
+        val cleared = m.request("clear", record.token, 0)!!
+        assertTrue(cleared.rows("ended").isEmpty())
+        assertNotEquals(record.token, cleared.token)
+        m.dispose()
+    }
+
+    @Test fun serviceUnavailableTimeoutAndShutdownDoNotReadOrMixSessions() {
+        val m = monitor()
+        ready = false
+        val s = m.request("read", null, 0)!!
+        m.request("record", s.token, 0)
+        assertEquals(0, frames)
+        ready = true
+        val recording = m.request("record", s.token, 0)!!
+        uptime += RequestMonitor.LIMIT
+        advance(500)
+        assertTrue(m.request("read", recording.token, 0)!!.getBoolean("frozen"))
+        assertEquals(1, frames)
+        m.request("record", recording.token, 0)
+        m.dispose()
+        advance(2000)
+        assertNull(m.request("read", recording.token, 0))
+        assertEquals(2, frames)
+        val fresh = monitor()
+        val now = fresh.request("read", recording.token, 1000)!!
+        assertNotEquals(recording.token, now.token)
+        assertTrue(now.rows("ended").isEmpty())
+        fresh.dispose()
+    }
+
+    @Test fun historyAndBinderPagesAreBoundedAndNoDeniedOwnerIsInvented() {
+        val w = RequestWindow("window", { frame }, { throw SecurityException() })
+        for (i in 0..1200) {
+            frame = sample(i)
+            w.sample(i * 500L, i * 500L)
+        }
+        var cursor = 0L
+        val ids = mutableSetOf<String>()
+        var pages = 0
+        do {
+            val page = w.page("window", cursor, pages++ > 0, uptime)
+            assertTrue(page.getBoolean("partial"))
+            val rows = page.rows("ended")
+            assertTrue(rows.isNotEmpty())
+            assertTrue(rows.none { it.has("uid") })
+            rows.mapTo(ids) { it.getString("id") }
+            cursor = page.getLong("cursor")
+        } while (page.getBoolean("more"))
+        assertTrue(pages > 1)
+        assertEquals(RequestWindow.HISTORY, ids.size)
+        assertEquals(1200L, cursor)
+    }
+
+    @Test fun immutableFirstClassificationSurvivesPartialAndLateReads() {
+        val w = RequestWindow("sample", { frame }, { -1 })
+        fun read(t: Long, value: String) : Bundle {
+            frame = value
+            w.sample(t, t)
+            return w.page("sample", 0, false, t)
+        }
+        for ((i, pair) in listOf("direct" to "proxy", "proxy" to "direct", "unknown" to "direct").withIndex()) {
+            val key = i + 1
+            val initial = sample(key).replace("direct", pair.first)
+            val changed = sample(key).replace("direct", pair.second)
+            read(1, initial)
+            assertEquals(pair.first, read(2, changed).rows("live").single().getString("route"))
+            assertTrue(read(3, "null").getBoolean("failed"))
+            assertTrue(read(4, sample(88, total = 200)).getBoolean("partial"))
+            assertEquals(pair.first, read(5, changed).rows("live").single().getString("route"))
+            val end = read(6, """{"total":0,"rows":[]}""")
+            assertEquals(pair.first, end.rows("ended").last().getString("route"))
+        }
+    }
+}

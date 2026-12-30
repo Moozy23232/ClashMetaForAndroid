@@ -35,6 +35,7 @@ internal fun toolDestination(context: Context, request: Request, capturing: Bool
                 if (request == Request.StartDns) putExtra(OverrideSettingsActivity.EXTRA_FOCUS_DNS, true)
             }
         Request.StartMetaFeature -> Intent(context, MetaFeatureSettingsActivity::class.java)
+        Request.OpenRequests -> Intent(context, RequestsActivity::class.java)
         Request.OpenProviders -> Intent(context, ProvidersActivity::class.java)
         Request.OpenLogs -> Intent(context, if (capturing) LogcatActivity::class.java else LogsActivity::class.java)
         Request.OpenHelp -> Intent(context, HelpActivity::class.java)
