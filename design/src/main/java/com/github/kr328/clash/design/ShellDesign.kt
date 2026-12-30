@@ -40,6 +40,15 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     // non-animated jump to the target's neighbour during a far tab switch.
     private var suppressedPage = NO_SUPPRESSED_PAGE
 
+    // Destination of an in-flight far switch, or -1. Used to ignore stray
+    // callbacks mid-switch and to force alignment once scrolling settles.
+    private var pendingTarget = NO_SUPPRESSED_PAGE
+    private var pendingEmitted = false
+    private var pendingSlideStarted = false
+
+    // Invalidates a deferred slide when a newer selectTab supersedes it.
+    private var switchGeneration = 0
+
     private val pageContainers = List(TAB_COUNT) {
         FrameLayout(context).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -91,8 +100,54 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                         suppressedPage = NO_SUPPRESSED_PAGE
                         return
                     }
+                    if (pendingTarget != NO_SUPPRESSED_PAGE) {
+                        // Mid far-switch only the destination counts; any
+                        // other callback is a leftover from the jump/slide
+                        // mechanics and must not move nav state or trigger
+                        // page refreshes (e.g. proxy rebuild) for a page
+                        // the user never asked for.
+                        if (position != pendingTarget || pendingEmitted) return
+                        pendingEmitted = true
+                        updateNavSelection(position)
+                        tabChanges.trySend(position)
+                        return
+                    }
                     updateNavSelection(position)
                     tabChanges.trySend(position)
+                }
+
+                override fun onPageScrollStateChanged(state: Int) {
+                    when (state) {
+                        // User grabbed the pager: abandon any pending
+                        // far-switch correction so we never fight a swipe.
+                        ViewPager2.SCROLL_STATE_DRAGGING -> {
+                            switchGeneration++
+                            pendingTarget = NO_SUPPRESSED_PAGE
+                            suppressedPage = NO_SUPPRESSED_PAGE
+                        }
+                        ViewPager2.SCROLL_STATE_IDLE -> {
+                            val target = pendingTarget
+                            // Ignore IDLE noise from the non-animated jump
+                            // itself; only correct after the slide ran.
+                            if (target == NO_SUPPRESSED_PAGE || !pendingSlideStarted) return
+                            pendingTarget = NO_SUPPRESSED_PAGE
+                            suppressedPage = NO_SUPPRESSED_PAGE
+                            if (binding.shellPages.currentItem != target) {
+                                // Slide landed on the wrong page (known
+                                // ViewPager2 same-frame jump+smooth race):
+                                // snap to the destination; swallow the
+                                // callback it fires, we report it below.
+                                suppressedPage = target
+                                binding.shellPages.setCurrentItem(target, false)
+                                suppressedPage = NO_SUPPRESSED_PAGE
+                            }
+                            updateNavSelection(target)
+                            if (!pendingEmitted) {
+                                pendingEmitted = true
+                                tabChanges.trySend(target)
+                            }
+                        }
+                    }
                 }
             })
         }
@@ -120,12 +175,18 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     @JvmOverloads
     fun selectTab(index: Int, animate: Boolean = true) {
         val pages = binding.shellPages
+        // A pending far switch already owns the destination; re-tapping
+        // the same tab is a no-op, tapping another supersedes it below.
+        if (index == pendingTarget) return
         val current = pages.currentItem
-        if (index == current) return
+        if (index == current && pendingTarget == NO_SUPPRESSED_PAGE) return
 
+        val generation = ++switchGeneration
         val distance = index - current
         if (!animate || abs(distance) <= 1) {
+            pendingTarget = NO_SUPPRESSED_PAGE
             suppressedPage = NO_SUPPRESSED_PAGE
+            updateNavSelection(index)
             pages.setCurrentItem(index, animate)
             return
         }
@@ -133,15 +194,41 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         // FlClash-style far switch: jump invisibly to the page next to the
         // target, then slide a single page into it, instead of scrolling
         // through every page in between. Direction follows the target's
-        // relative position. The neighbour's onPageSelected is swallowed
-        // so nav state and tabChanges only ever see the target; selecting
-        // the target up-front also keeps rapid re-taps consistent, since
-        // ViewPager2.currentItem already reports the destination.
+        // relative position.
+        //
+        // The slide MUST start only after the jump's layout has landed:
+        // RecyclerView.scrollToPosition is deferred to the next layout,
+        // so a smooth scroll issued in the same frame measures its travel
+        // from the pre-jump page and then overshoots by the jump distance
+        // after the jump applies (3 -> 1 used to land on 0 with the proxy
+        // tab highlighted). Deferring to the next layout makes the slide
+        // exactly one page. The neighbour's onPageSelected is swallowed
+        // and, while pendingTarget is set, only the destination callback
+        // is honoured, so nav state and tabChanges never see a page the
+        // user did not ask for. An IDLE correction in the page-change
+        // callback force-aligns the pager if anything still lands wrong.
         val neighbour = index - distance.sign
         suppressedPage = neighbour
-        pages.setCurrentItem(neighbour, false)
+        pendingTarget = index
+        pendingEmitted = false
+        pendingSlideStarted = false
         updateNavSelection(index)
-        pages.setCurrentItem(index, true)
+        pages.setCurrentItem(neighbour, false)
+        // OnGlobalLayoutListener (not OnLayoutChangeListener, which only
+        // fires when bounds change) runs after the layout traversal that
+        // applies the jump, so the slide starts from the neighbour page.
+        val observer = pages.viewTreeObserver
+        observer.addOnGlobalLayoutListener(object :
+            android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (observer.isAlive) observer.removeOnGlobalLayoutListener(this)
+                if (generation != switchGeneration || pendingTarget != index) return
+                pendingSlideStarted = true
+                pages.setCurrentItem(index, true)
+            }
+        })
+        // Ensure a layout pass happens even if the jump requested none.
+        pages.requestLayout()
     }
 
     private fun updateNavSelection(selected: Int) {
