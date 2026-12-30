@@ -1,0 +1,11 @@
+<resources>
+    <string name="path_unconfirmed">Not ready</string>
+    <string name="path_service">The app and the service have not confirmed the same state or the active profile is still loading.</string>
+    <string name="path_default">Android has no default network for this app. Check cellular data or Wi-Fi.</string>
+    <string name="path_capabilities">Android has not confirmed an Internet route or the active VPN cannot be verified as this app’s VPN.</string>
+    <string name="path_releasing">A VPN is still active or disconnecting. A direct connection cannot be confirmed.</string>
+    <string name="path_vpn">Another app owns the default VPN. The check will not bypass it.</string>
+    <string name="path_proxy">A system proxy is configured. A direct connection cannot be confirmed.</string>
+    <string name="path_bound">This process is bound to a specific network. The default route cannot be confirmed.</string>
+    <string name="path_changed">The network changed during the check. No result was kept.</string>
+</resources>
