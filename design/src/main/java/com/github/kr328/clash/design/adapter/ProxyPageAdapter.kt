@@ -1,6 +1,8 @@
 package com.github.kr328.clash.design.adapter
 
+import android.os.Parcelable
 import android.view.ViewGroup
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.R
@@ -26,6 +28,7 @@ class ProxyPageAdapter(
     private var parent: RecyclerView? = null
 
     val states = List(adapters.size) { ProxyPageState() }
+    private val scrollPositions = arrayOfNulls<Parcelable>(adapters.size)
 
     suspend fun updateAdapter(
         position: Int,
@@ -75,7 +78,7 @@ class ProxyPageAdapter(
         )
         holder.recyclerView.addScrolledToBottomObserver { view, bottom ->
             val position = view.position
-            val state = states[position]
+            val state = states.getOrNull(position) ?: return@addScrolledToBottomObserver
 
             if (state.bottom != bottom) {
                 state.bottom = bottom
@@ -88,14 +91,28 @@ class ProxyPageAdapter(
     }
 
     override fun onBindViewHolder(holder: ProxyPageFactory.Holder, position: Int) {
-        val adapter = adapters[position]
+        val list = holder.recyclerView
+        if (list.position == position && list.adapter === adapters[position]) return
+        saveScroll(list)
+        list.position = position
+        list.swapAdapter(adapters[position], true)
+        val manager = list.layoutManager as GridLayoutManager
+        val saved = scrollPositions[position]
+        if (saved != null) manager.onRestoreInstanceState(saved)
+        else manager.scrollToPositionWithOffset(0, 0)
+    }
 
-        states[position].bottom = false
-
-        holder.recyclerView.apply {
-            this.position = position
-            this.swapAdapter(adapter, false)
+    private fun saveScroll(list: RecyclerView) {
+        if (list.position in scrollPositions.indices && list.childCount > 0) {
+            scrollPositions[list.position] = list.layoutManager?.onSaveInstanceState()
         }
+    }
+
+    override fun onViewRecycled(holder: ProxyPageFactory.Holder) {
+        saveScroll(holder.recyclerView)
+        holder.recyclerView.position = RecyclerView.NO_POSITION
+        holder.recyclerView.adapter = null
+        super.onViewRecycled(holder)
     }
 
     override fun getItemCount(): Int {
