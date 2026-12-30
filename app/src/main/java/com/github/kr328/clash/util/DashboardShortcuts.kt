@@ -15,6 +15,7 @@ import com.github.kr328.clash.design.view.DashboardProfileChoice
 import com.github.kr328.clash.design.view.DashboardSheet
 import com.github.kr328.clash.design.view.DashboardPeekHost
 import com.github.kr328.clash.design.view.ProfileSwitcherSheet
+import com.github.kr328.clash.design.view.inDisplayOrder
 import com.github.kr328.clash.design.view.GroupAction
 import com.github.kr328.clash.design.view.GroupQuickSheet
 import com.github.kr328.clash.design.view.ProfileQuickSheet
@@ -106,7 +107,7 @@ internal class DashboardShortcuts(
     }
 
     fun switchProfile(all: () -> Unit, send: (ProfilesDesign.Request) -> Unit) = open(all) {
-        val profiles = withProfile { queryAll() }.filter { it.imported }
+        val profiles = withProfile { queryAll() }.filter { it.imported }.inDisplayOrder(store.profileOrder)
         if (profiles.size < 2) {
             all()
             return@open
