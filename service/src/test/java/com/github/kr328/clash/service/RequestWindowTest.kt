@@ -132,4 +132,25 @@ class RequestWindowTest {
         assertEquals(RequestWindow.HISTORY, ids.size)
         assertEquals(1200L, cursor)
     }
+
+    @Test fun immutableFirstClassificationSurvivesPartialAndLateReads() {
+        val w = RequestWindow("sample", { frame }, { -1 })
+        fun read(t: Long, value: String) : Bundle {
+            frame = value
+            w.sample(t, t)
+            return w.page("sample", 0, false, t)
+        }
+        for ((i, pair) in listOf("direct" to "proxy", "proxy" to "direct", "unknown" to "direct").withIndex()) {
+            val key = i + 1
+            val initial = sample(key).replace("direct", pair.first)
+            val changed = sample(key).replace("direct", pair.second)
+            read(1, initial)
+            assertEquals(pair.first, read(2, changed).rows("live").single().getString("route"))
+            assertTrue(read(3, "null").getBoolean("failed"))
+            assertTrue(read(4, sample(88, total = 200)).getBoolean("partial"))
+            assertEquals(pair.first, read(5, changed).rows("live").single().getString("route"))
+            val end = read(6, """{"total":0,"rows":[]}""")
+            assertEquals(pair.first, end.rows("ended").last().getString("route"))
+        }
+    }
 }

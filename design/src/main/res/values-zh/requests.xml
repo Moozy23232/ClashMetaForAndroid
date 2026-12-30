@@ -6,7 +6,7 @@
     <string name="requests_clear">清空记录</string>
     <string name="requests_clear_prompt">清除本次会话的连接记录并返回实时查看。正在进行的诊断记录会结束，不会断开任何网络连接。</string>
     <string name="requests_record_prompt">仅本机内存记录，最长 10 分钟。切到其他应用复现问题，再回这里查看。\n\n每半秒采样，最多显示 128 条活动连接并保留最近 1024 条已结束记录。短连接可能漏掉。记录包括目标、应用标识、规则、出站和流量，不读取内容。\n\n开始会替换旧记录。停止服务会清空本次记录。</string>
-    <string name="requests_explain">只显示进入本服务的连接，不是网页访问历史。未经过本服务的应用或失败的拨号可能不在列表中。\n\n实时查看每秒采样一次，离开页面即暂停。点“开始记录”可切到其他应用。两次采样之间结束的短连接可能漏掉。\n\n“已结束”表示完整采样时已不在活动列表，流量和时长截至最后一次观察。应用归属和规则由系统与内核提供，缺失信息不会推测。</string>
+    <string name="requests_explain">只显示进入本服务的连接，不是网页访问历史。未经过本服务的应用或失败的拨号可能不在列表中。\n\n实时查看每秒采样一次，离开页面即暂停。点“开始记录”可切到其他应用。两次采样之间结束的短连接可能漏掉。\n\n“已结束”表示完整采样时已不在活动列表，流量和时长截至最后一次观察。按首次观察的出站类型显示。配置或外部资源更新后，较早建立的连接若无法核对，显示为未确认。</string>
     <string name="requests_help">记录说明</string>
     <string name="requests_active">活动 %1$d</string>
     <string name="requests_snapshot">最后快照 %1$d</string>

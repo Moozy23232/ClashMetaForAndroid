@@ -15,6 +15,10 @@ internal class RequestWindow(
     private val owner: (String) -> Int,
 ) {
     private val active = linkedMapOf<String, JSONObject>()
+    // The same active ID may briefly leave a truncated window. Keep its first
+    // observation across gaps, never reinterpret it using a new same-named adapter.
+    private data class First(val start: Long, val route: String)
+    private val firstRoutes = LinkedHashMap<String, First>()
     private val ended = ArrayDeque<String>()
     private var serial = 0L
     private var count = 0
@@ -38,7 +42,12 @@ internal class RequestWindow(
                 val row = rows.getJSONObject(i)
                 val key = row.getString("id")
                 require(key.isNotEmpty() && key !in next)
-                val previous = active[key]
+                val started = row.getLong("start")
+                val previous = active[key]?.takeIf { it.getLong("start") == started }
+                val first = firstRoutes[key]?.takeIf { it.start == started }
+                if (first != null) row.put("route", first.route)
+                else if (previous != null) row.put("route", previous.getString("route"))
+                row.getString("route")
                 val uid = row.optLong("uid")
                 if (uid <= 0 || uid > Int.MAX_VALUE) {
                     row.remove("uid")
@@ -72,6 +81,11 @@ internal class RequestWindow(
                     }
                 }
             } else partial = true
+            for ((key, row) in next) {
+                firstRoutes[key] = First(row.getLong("start"), row.getString("route"))
+            }
+            if (total == next.size) firstRoutes.keys.retainAll(next.keys)
+            while (firstRoutes.size > HISTORY) firstRoutes.remove(firstRoutes.keys.first())
             active.clear()
             active.putAll(next)
             count = total

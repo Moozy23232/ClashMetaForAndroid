@@ -74,8 +74,9 @@ func TestRequestsRealTracker(t *testing.T) {
 func TestRequestsTerminalAndSensitiveFields(t *testing.T) {
 	real := adapter.NewProxy(outbound.NewDirect())
 	providerNode := namedRoute{real, "remote", C.AnyTLS}
-	index := adapterIndex{local: map[string]C.Proxy{"remote": real}, providers: map[string]P.ProxyProvider{"fixture": fixtureProvider{proxies: []C.Proxy{providerNode}}}, indexed: map[string]map[string]C.Proxy{}}
-	f := &statistic.TrackerInfo{Metadata: &C.Metadata{NetWork: C.UDP, Host: "https://invalid.example/path?token=hidden", SniffHost: "api.example"}, Chain: C.Chain{"remote", "DIRECT"}, ProviderChain: C.Chain{"fixture", ""}, Rule: "RuleSet", RulePayload: "domestic"}
+	index := adapterIndex{local: map[string]C.Proxy{"remote": real}, providers: map[string]P.ProxyProvider{"fixture": &versionedFixture{nodes: []C.Proxy{providerNode}}}, indexed: map[string]map[string]C.Proxy{}}
+	index.versions = map[string]providerEpoch{"fixture": {}}
+	f := &statistic.TrackerInfo{Start: time.Now(), Metadata: &C.Metadata{NetWork: C.UDP, Host: "https://invalid.example/path?token=hidden", SniffHost: "api.example"}, Chain: C.Chain{"remote", "DIRECT"}, ProviderChain: C.Chain{"fixture", ""}, Rule: "RuleSet", RulePayload: "domestic"}
 	r := index.project(f)
 	if r.Route != "proxy" || r.Host != "api.example" || r.Net != "udp" || r.Payload != "domestic" {
 		t.Fatal("provider")
@@ -117,5 +118,82 @@ func TestRequestsBoundedAndNoInventedShortConnection(t *testing.T) {
 	batch := sampleConnections(manager, adapterIndex{})
 	if batch.Total != maxLive+2 || len(batch.Rows) != maxLive || batch.Rows[0].Up != maxLive+2 || batch.Rows[maxLive-1].Up != 3 {
 		t.Fatal("newest first and bounded")
+	}
+}
+
+type versionedFixture struct {
+	P.ProxyProvider
+	nodes   []C.Proxy
+	version uint32
+	race    bool
+}
+
+func (p *versionedFixture) Version() uint32 { return p.version }
+func (p *versionedFixture) Proxies() []C.Proxy {
+	if p.race {
+		p.version++
+	}
+	return p.nodes
+}
+
+func TestRequestsProfilesAndProvidersCannotRelabelOldTrackers(t *testing.T) {
+	base := time.Now()
+	old := &statistic.TrackerInfo{Start: base, Metadata: &C.Metadata{}, Chain: C.Chain{"same", "selector"}}
+	fresh := &statistic.TrackerInfo{Start: base.Add(3 * time.Second), Metadata: &C.Metadata{}, Chain: old.Chain}
+	for _, pair := range []struct {
+		before, after C.AdapterType
+		first, next   string
+	}{
+		{C.Direct, C.AnyTLS, "direct", "proxy"}, {C.AnyTLS, C.Direct, "proxy", "direct"},
+	} {
+		old.ProviderChain = nil
+		fresh.ProviderChain = nil
+		x := adapterIndex{local: map[string]C.Proxy{"same": namedRoute{nil, "same", pair.before}}, since: base.Add(-time.Second)}
+		if x.project(old).Route != pair.first {
+			t.Fatal("first route")
+		}
+		x.local["same"] = namedRoute{nil, "same", pair.after}
+		x.since = base.Add(time.Second)
+		if x.project(old).Route != "unknown" || x.project(fresh).Route != pair.next {
+			t.Fatal("late first observation across profile reload")
+		}
+		old.ProviderChain = C.Chain{"list"}
+		fresh.ProviderChain = old.ProviderChain
+		provider := &versionedFixture{nodes: []C.Proxy{namedRoute{nil, "same", pair.before}}, version: 1}
+		e := connectionEpoch{providers: make(map[string]providerEpoch)}
+		x = adapterIndex{providers: map[string]P.ProxyProvider{"list": provider}, indexed: make(map[string]map[string]C.Proxy)}
+		x.versions = e.versions(x.providers, func() time.Time { return base.Add(-time.Second) })
+		if x.project(old).Route != pair.first {
+			t.Fatal("old provider mapping")
+		}
+		provider.version++
+		provider.nodes = []C.Proxy{namedRoute{nil, "same", pair.after}}
+		if x.project(old).Route != "unknown" {
+			t.Fatal("cached provider changed mid-read")
+		}
+		x.indexed = make(map[string]map[string]C.Proxy)
+		x.versions = e.versions(x.providers, func() time.Time { return base.Add(time.Second) })
+		if x.project(old).Route != "unknown" || x.project(fresh).Route != pair.next {
+			t.Fatal("late first observation across provider replacement")
+		}
+		x.indexed = make(map[string]map[string]C.Proxy)
+		provider.race = true
+		if x.project(fresh).Route != "unknown" {
+			t.Fatal("provider changed while materializing")
+		}
+	}
+}
+
+func TestRequestsDiscardSamplesDuringReload(t *testing.T) {
+	if err := ObserveConfigLoad(func() error {
+		if QueryConnections() != nil {
+			t.Fatal("in-flight load returned a complete snapshot")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if QueryConnections() == nil {
+		t.Fatal("successful load did not publish a new epoch")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -89,13 +91,72 @@ func routeType(p C.Proxy) string {
 	return "unknown"
 }
 
+// TrackerInfo carries names, not an immutable adapter type. The monotonic
+// Start time must be strictly newer than both the loaded profile and the last
+// observed replacement of that provider's proxies. No wall-clock comparison.
+type providerEpoch struct {
+	version uint32
+	since   time.Time
+}
+type connectionEpoch struct {
+	since     time.Time
+	providers map[string]providerEpoch
+}
+
+var catalog struct {
+	sync.Mutex
+	loading int
+	epoch   *connectionEpoch
+}
+
+// Observe only the existing Android load boundary. The lock is never held
+// during loading, tracker traversal, or provider network activity.
+func ObserveConfigLoad(load func() error) error {
+	catalog.Lock()
+	catalog.loading++
+	catalog.epoch = nil
+	catalog.Unlock()
+	err := load()
+	catalog.Lock()
+	defer catalog.Unlock()
+	catalog.loading--
+	if err == nil && catalog.loading == 0 {
+		e := &connectionEpoch{providers: make(map[string]providerEpoch)}
+		e.versions(M.Providers(), time.Now)
+		e.since = time.Now()
+		catalog.epoch = e
+	}
+	return err
+}
+
+// Version() changes under the same core mutex as the provider's node slice.
+// The first observation of a new version is a safe, conservative lower bound.
+func (e *connectionEpoch) versions(providers map[string]P.ProxyProvider, now func() time.Time) map[string]providerEpoch {
+	result := make(map[string]providerEpoch, len(providers))
+	for name, p := range providers {
+		version := p.Version()
+		previous, known := e.providers[name]
+		if !known || previous.version != version {
+			previous = providerEpoch{version: version, since: now()}
+		}
+		result[name] = previous
+	}
+	e.providers = result
+	return result
+}
+
 type adapterIndex struct {
+	since     time.Time
+	versions  map[string]providerEpoch
 	local     map[string]C.Proxy
 	providers map[string]P.ProxyProvider
 	indexed   map[string]map[string]C.Proxy
 }
 
 func (a *adapterIndex) terminal(info *statistic.TrackerInfo) C.Proxy {
+	if !a.since.IsZero() && !info.Start.After(a.since) {
+		return nil
+	}
 	node := info.Chain.Last()
 	if node == "" {
 		return nil
@@ -109,6 +170,10 @@ func (a *adapterIndex) terminal(info *statistic.TrackerInfo) C.Proxy {
 	if p == nil {
 		return nil
 	}
+	epoch, known := a.versions[name]
+	if !known || !info.Start.After(epoch.since) || epoch.version != p.Version() {
+		return nil
+	}
 	if a.indexed[name] == nil {
 		byName := map[string]C.Proxy{}
 		for _, item := range p.Proxies() {
@@ -117,6 +182,9 @@ func (a *adapterIndex) terminal(info *statistic.TrackerInfo) C.Proxy {
 			} else {
 				byName[item.Name()] = item
 			}
+		}
+		if p.Version() != epoch.version {
+			return nil
 		}
 		a.indexed[name] = byName
 	}
@@ -176,8 +244,25 @@ func sampleConnections(m *statistic.Manager, index adapterIndex) connectionSampl
 	return batch
 }
 
-func QueryConnections() connectionSample {
-	return sampleConnections(statistic.DefaultManager, adapterIndex{local: M.Proxies(), providers: M.Providers()})
+func QueryConnections() *connectionSample {
+	catalog.Lock()
+	e := catalog.epoch
+	if e == nil {
+		catalog.Unlock()
+		return nil
+	}
+	index := adapterIndex{local: M.Proxies(), providers: M.Providers(), since: e.since}
+	index.versions = e.versions(index.providers, time.Now)
+	catalog.Unlock()
+	batch := sampleConnections(statistic.DefaultManager, index)
+	catalog.Lock()
+	defer catalog.Unlock()
+	// A load overlapping the sample invalidates the entire sample, not the
+	// connections. JSON null is a failed read, never a successful empty list.
+	if catalog.epoch != e {
+		return nil
+	}
+	return &batch
 }
 
 // Only the current TUN owner callback can resolve a missing Android UID. Use the
