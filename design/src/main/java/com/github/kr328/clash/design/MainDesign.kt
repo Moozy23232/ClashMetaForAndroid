@@ -5,9 +5,7 @@ import android.graphics.Outline
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
-import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.TunnelState
-import com.github.kr328.clash.design.databinding.DesignAboutBinding
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
@@ -21,13 +19,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     // reference entries as Request.OpenAbout from layout expressions.
     enum class Request {
         ToggleStatus,
-        OpenProxy,
-        OpenProfiles,
-        OpenProviders,
-        OpenLogs,
-        OpenSettings,
-        OpenHelp,
-        OpenAbout,
         PatchModeRule,
         PatchModeGlobal,
         PatchModeDirect
@@ -154,24 +145,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setHasProviders(has: Boolean) {
-        withContext(Dispatchers.Main) {
-            binding.hasProviders = has
-        }
-    }
-
-    suspend fun showAbout(versionName: String) {
-        withContext(Dispatchers.Main) {
-            val binding = DesignAboutBinding.inflate(context.layoutInflater).apply {
-                this.versionName = versionName
-            }
-
-            AlertDialog.Builder(context)
-                .setView(binding.root)
-                .show()
-        }
-    }
-
     init {
         binding.self = this
 
@@ -215,8 +188,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             binding.statusCard,
             binding.speedCard,
             binding.modeCard,
-            binding.profileCard,
-            binding.moreCard,
         )
         val rise = 18f * context.resources.displayMetrics.density
         cards.forEach { card ->
