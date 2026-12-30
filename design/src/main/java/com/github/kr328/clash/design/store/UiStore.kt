@@ -16,6 +16,11 @@ class UiStore(context: Context) {
             .asStoreProvider()
     )
 
+    var automaticExitCheck: Boolean by store.boolean(
+        key = "automatic_exit_check",
+        defaultValue = false
+    )
+
     var enableVpn: Boolean by store.boolean(
         key = "enable_vpn",
         defaultValue = true

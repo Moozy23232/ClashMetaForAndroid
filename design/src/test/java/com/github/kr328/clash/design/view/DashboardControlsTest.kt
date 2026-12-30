@@ -1,0 +1,217 @@
+package com.github.kr328.clash.design.view
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Looper
+import android.os.SystemClock
+import android.view.ContextThemeWrapper
+import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.github.kr328.clash.design.R
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 31, 35], qualifiers = "mdpi")
+class DashboardControlsTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+    private fun themed(dark: Boolean, scale: Float): Context {
+        val config = Configuration(activity.resources.configuration).apply {
+            fontScale = scale
+            setLocale(if (dark) Locale.SIMPLIFIED_CHINESE else Locale.US)
+        }
+        val base = activity.createConfigurationContext(config)
+        return ContextThemeWrapper(base, if (dark) R.style.AppThemeDark else R.style.AppThemeLight)
+    }
+
+    private fun View.place(w: Int, height: Int? = null) {
+        repeat(3) {
+            measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height ?: 900,
+                    if (height == null) View.MeasureSpec.AT_MOST else View.MeasureSpec.EXACTLY))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+    }
+
+    private fun View.child(id: Int) = checkNotNull(findViewById<View>(id))
+
+    @Test fun compactPowerAndExit() {
+        for (dark in listOf(false, true)) for ((width, scale) in listOf(
+            320 to 1f, 360 to 1f, 320 to 2f, 412 to 1.3f, 720 to 1f
+        )) {
+            val ctx = themed(dark, scale)
+            val card = LayoutInflater.from(ctx).inflate(R.layout.dashboard_status, null)
+            val power = card.child(R.id.power_button)
+            val row = card.child(R.id.exit_probe_row)
+            val info = card.child(R.id.exit_probe_info)
+            var taps = 0
+            var refreshes = 0
+            var details = 0
+            val status = DashboardStatus(card, { taps++ }, { refreshes++ }, { details++ })
+            status.setProfile("Very long profile ".repeat(8))
+            status.setRunning(false)
+            status.setExit(ctx.getString(R.string.exit_probe_system), false, null, null, null, null)
+            card.place(width - 32)
+            assertEquals(68, power.width)
+            assertEquals(power.width, power.height)
+            assertTrue(power.isEnabled && power.isFocusable)
+            assertEquals(ctx.getString(R.string.tap_to_start), power.contentDescription)
+            assertTrue(row.height >= 48 && info.width >= 48)
+            if (scale == 1f) assertTrue("idle height ${card.height}", card.height <= 175)
+            repeat(2) { power.performClick() }
+            assertEquals(1, taps)
+            assertFalse(power.isEnabled)
+            assertEquals(true, status.pendingTarget)
+            assertEquals(ctx.getString(R.string.dash_starting), power.contentDescription)
+            status.setRunning(false, finished = true) // permission denied
+            assertTrue(power.isEnabled)
+            assertNull(status.pendingTarget)
+            power.performClick()
+            status.setRunning(true)
+            assertTrue(power.isEnabled)
+            assertEquals(ctx.getString(R.string.dash_tap_to_stop), power.contentDescription)
+            status.setDuration(SystemClock.elapsedRealtime() - 3661000L)
+            status.setExit("🇨🇦 2001:0db8:aaaa:bbbb:cccc:dddd:eeee:1234", false,
+                ctx.getString(R.string.exit_probe_residential),
+                ctx.getString(R.string.exit_probe_quality_unknown), "Example Network ".repeat(10), null)
+            card.place(width - 32)
+            assertTrue(card.child(R.id.running_duration).visibility == View.VISIBLE)
+            assertTrue(card.child(R.id.exit_probe_org).width > 24)
+            val title = card.child(R.id.exit_probe_title) as TextView
+            assertEquals(1, title.lineCount)
+            for (id in listOf(R.id.exit_probe_quality, R.id.exit_probe_type, R.id.service_status)) {
+                val field = card.child(id) as TextView
+                assertTrue(field.width > 0 && field.height > 0)
+                assertTrue(field.layout.getEllipsisCount(0) == 0)
+                assertTrue(field.right <= (field.parent as View).width)
+            }
+            if (scale == 1f) assertTrue("result height ${card.height}", card.height <= 205)
+            row.performClick()
+            info.performClick()
+            status.setExit("Checking", true, null, null, null, null)
+            row.performClick()
+            assertEquals(1, refreshes)
+            assertEquals(1, details)
+            repeat(2) { power.performClick() }
+            assertEquals(3, taps)
+            assertFalse(power.isEnabled)
+            assertEquals(ctx.getString(R.string.dash_stopping), power.contentDescription)
+            status.setRunning(false)
+            status.setDuration(null)
+            assertTrue(power.isEnabled)
+            assertEquals(View.GONE, card.child(R.id.running_duration).visibility)
+        }
+    }
+
+    @Test fun oneSlidingIndicatorWithDragOnlyTicks() {
+        for (rtl in listOf(false, true)) for (scale in listOf(1f, 1.8f)) {
+            val ctx = themed(rtl, scale)
+            val shell = LayoutInflater.from(ctx).inflate(R.layout.design_shell, null)
+            val nav = shell.child(R.id.bottom_nav)
+            (nav.parent as? ViewGroup)?.removeView(nav)
+            val height = 72 + ((scale - 1) * 16).toInt()
+            val host = FrameLayout(ctx)
+            host.addView(nav, FrameLayout.LayoutParams(288, height))
+            activity.setContentView(host)
+            val row = nav.child(R.id.nav_row)
+            row.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            val marker = nav.child(R.id.nav_indicator)
+            val items = listOf(R.id.nav_dashboard, R.id.nav_proxy, R.id.nav_profiles, R.id.nav_tools).map { nav.child(it) }
+            val icons = listOf(R.id.nav_dashboard_icon, R.id.nav_proxy_icon, R.id.nav_profiles_icon, R.id.nav_tools_icon)
+            val texts = listOf(R.id.nav_dashboard_text, R.id.nav_proxy_text, R.id.nav_profiles_text, R.id.nav_tools_text)
+            val ticks = mutableListOf<Int>()
+            val changes = mutableListOf<Int>()
+            lateinit var slider: NavSlider
+            fun select(i: Int) {
+                changes.add(i)
+                slider.selected(i)
+            }
+            slider = NavSlider(row, marker, items, ticks::add, ::select)
+            items.forEachIndexed { i, v ->
+                assertTrue(v.isClickable && v.isFocusable)
+                assertNull(v.background)
+                if (Build.VERSION.SDK_INT >= 23) assertNull(v.foreground)
+                v.setOnClickListener { select(i) }
+                slider.bind(i, nav.child(icons[i]), nav.child(texts[i]) as TextView)
+            }
+            slider.selected(0)
+            shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            nav.place(288, height)
+            fun send(index: Int, action: Int, dx: Float = 0f, dy: Float = 0f) {
+                val v = items[index]
+                val event = MotionEvent.obtain(0L, SystemClock.uptimeMillis(), action,
+                    v.width / 2f + dx, v.height / 2f + dy, 0)
+                try {
+                    assertTrue(v.dispatchTouchEvent(event))
+                    assertEquals(View.VISIBLE, marker.visibility)
+                    assertEquals(1f, marker.alpha, 0f)
+                    assertTrue(marker.width > 0)
+                } finally {
+                    event.recycle()
+                }
+            }
+            fun tap(i: Int) {
+                send(i, MotionEvent.ACTION_DOWN)
+                send(i, MotionEvent.ACTION_UP)
+            }
+            fun settle(i: Int) {
+                shadowOf(Looper.getMainLooper()).idleFor(320L, TimeUnit.MILLISECONDS)
+                assertEquals(items[i].left.toFloat(), marker.translationX, 1f)
+            }
+            tap(2)
+            tap(1)
+            tap(0)
+            tap(0)
+            settle(0)
+            assertEquals(0, ticks.size)
+            changes.clear()
+            val pitch = (items[1].left - items[0].left).toFloat()
+            send(0, MotionEvent.ACTION_DOWN)
+            send(0, MotionEvent.ACTION_MOVE, pitch * 0.38f)
+            assertTrue(abs(marker.translationX - items[0].left - pitch * 0.38f) < 2)
+            assertEquals(0, ticks.size)
+            for (step in listOf(0.62f, 0.9f, 1f, 1.2f, 1.7f, 2.9f, 8f, 8f)) {
+                send(0, MotionEvent.ACTION_MOVE, pitch * step)
+                assertTrue(marker.translationX >= 0 && marker.translationX + marker.width <= row.width)
+            }
+            assertEquals(3, ticks.size)
+            val tick = if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK
+                else HapticFeedbackConstants.CLOCK_TICK
+            assertTrue(ticks.all { it == tick })
+            assertTrue(changes.isEmpty())
+            send(0, MotionEvent.ACTION_UP, pitch * 8)
+            settle(3)
+            assertEquals(listOf(3), changes)
+            send(3, MotionEvent.ACTION_DOWN)
+            send(3, MotionEvent.ACTION_MOVE, -pitch * 0.8f)
+            send(3, MotionEvent.ACTION_CANCEL)
+            settle(3)
+            assertEquals(4, ticks.size)
+            assertEquals(listOf(3), changes)
+            send(3, MotionEvent.ACTION_DOWN)
+            send(3, MotionEvent.ACTION_MOVE, 1f, 70f)
+            send(3, MotionEvent.ACTION_UP, 1f, 70f)
+            assertEquals(listOf(3), changes)
+            slider.cancel() // ViewPager2 drag begins
+            slider.selected(2) // page selected by swipe
+            settle(2)
+            assertEquals(4, ticks.size)
+        }
+    }
+}

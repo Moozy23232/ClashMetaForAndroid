@@ -2,9 +2,6 @@ package com.github.kr328.clash
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
@@ -31,7 +28,7 @@ import com.github.kr328.clash.design.view.HorizontalScrollableHost
 import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdater
-import com.github.kr328.clash.util.ExitIpProbe
+import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.startClashService
@@ -43,15 +40,14 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import com.github.kr328.clash.design.R as DesignR
 
 /**
@@ -62,6 +58,14 @@ import com.github.kr328.clash.design.R as DesignR
  */
 class MainActivity : BaseActivity<ShellDesign>() {
     private var shell: ShellDesign? = null
+
+    private var exitIp: ExitIpController? = null
+
+    override fun onStop() {
+        // Do not wait for the event loop, which may be busy with a binder call.
+        exitIp?.refresh?.stop()
+        super.onStop()
+    }
 
     override suspend fun main() {
         // Pages scroll under the floating glass bottom nav; reserve its
@@ -88,87 +92,16 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         setContentDesign(shell)
 
-        // Only a deliberate tap queries IPQuery. The current route is checked
-        // before/after; we never change a selector or force the physical network.
-        val connections = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
         val statusClient = StatusClient(this)
-        data class ExitRoute(val running: Boolean, val network: Network, val startedAt: Long?)
-        suspend fun exitRoute(): ExitRoute? {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
-            val status = withContext(Dispatchers.IO) { statusClient.runtimeStatus() } ?: return null
-            if (!activityStarted || shell.currentTab != ShellDesign.TAB_DASHBOARD) return null
-            val network = connections?.activeNetwork ?: return null
-            val caps = connections.getNetworkCapabilities(network) ?: return null
-            val ownerMatches = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
-                caps.ownerUid == android.os.Process.myUid()
-            if (!ExitIpProbe.routeAllowed(
-                    clashRunning, status.running, status.vpnReady,
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN), ownerMatches
-                )
-            ) return null
-            return ExitRoute(status.running, network, status.startedAt)
+        val exit = ExitIpController(this, dashboard, uiStore, statusClient) { clashRunning }
+        exitIp = exit
+        var powerTimeout: Job? = null
+        fun finishPowerRequest() {
+            powerTimeout?.cancel()
+            powerTimeout = null
+            dashboard.finishPowerRequest(clashRunning)
         }
-        var exitProbe: Job? = null
-        var exitGeneration = 0L
-        fun invalidateExitProbe() {
-            exitGeneration++
-            exitProbe?.cancel()
-            exitProbe = null
-            dashboard.setExitProbe(detail = getString(
-                if (clashRunning) DesignR.string.exit_probe_notice else DesignR.string.exit_probe_system_notice
-            ))
-        }
-        fun checkExitProbe() {
-            invalidateExitProbe()
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_unsupported))
-                return
-            }
-            val generation = exitGeneration
-            dashboard.setExitProbe(title = getString(DesignR.string.exit_probe_checking), checking = true)
-            exitProbe = launch {
-                try {
-                    val route = exitRoute()
-                    if (route == null) {
-                        dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_unavailable))
-                        return@launch
-                    }
-                    val info = withTimeout(12_000L) { ExitIpProbe.query(route.network) }
-                    if (!isActive || generation != exitGeneration) return@launch
-                    if (route != exitRoute()) {
-                        invalidateExitProbe()
-                        return@launch
-                    }
-                    val type = getString(when (info.type) {
-                        ExitIpProbe.Type.RESIDENTIAL -> DesignR.string.exit_probe_residential
-                        ExitIpProbe.Type.HOSTING -> DesignR.string.exit_probe_hosting
-                        ExitIpProbe.Type.MOBILE -> DesignR.string.exit_probe_mobile
-                        ExitIpProbe.Type.UNKNOWN -> DesignR.string.exit_probe_unknown
-                    })
-                    val quality = getString(when {
-                        info.score == null -> DesignR.string.exit_probe_quality_unknown
-                        info.score >= 80 -> DesignR.string.exit_probe_quality_good
-                        info.score >= 50 -> DesignR.string.exit_probe_quality_normal
-                        else -> DesignR.string.exit_probe_quality_risky
-                    })
-                    val flag = info.country?.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }?.joinToString("")
-                    val scope = getString(if (route.running) DesignR.string.exit_probe_scope_vpn else DesignR.string.exit_probe_scope_system)
-                    val org = info.organization?.let { getString(DesignR.string.exit_probe_organization, it) }
-                        ?: getString(DesignR.string.exit_probe_org_unknown)
-                    dashboard.setExitProbe(
-                        title = listOfNotNull(flag, info.ip).joinToString(" "),
-                        detail = listOf(scope, org, getString(DesignR.string.exit_probe_estimate)).joinToString("\n"),
-                        type = type, quality = quality, score = info.score
-                    )
-                } catch (_: TimeoutCancellationException) {
-                    if (generation == exitGeneration) dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_failed))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    if (isActive && generation == exitGeneration) dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_failed))
-                }
-            }
-        }
+
         var runningSince: Long? = null
         suspend fun refreshRunningDuration() {
             runningSince = if (clashRunning) withContext(Dispatchers.IO) {
@@ -332,7 +265,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         dashboard.fetch(settings)
-        invalidateExitProbe()
+        exit.refresh.clear()
         refreshRunningDuration()
         refreshDashboardGroups()
         ensureProxyPage(reload = false)
@@ -359,7 +292,18 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
-                            invalidateExitProbe()
+                            when (it) {
+                                Event.ActivityStart -> if (activityStarted) exit.refresh.start()
+                                Event.ClashStart, Event.ClashStop -> {
+                                    finishPowerRequest()
+                                    exit.refresh.routeChanged()
+                                }
+                                Event.ServiceRecreated -> exit.refresh.clear()
+                                // The core broadcasts ProfileLoaded only after applying
+                                // the active profile, overrides and saved selectors.
+                                Event.ProfileLoaded -> if (clashRunning) exit.refresh.routeChanged()
+                                else -> Unit
+                            }
                             refreshRunningDuration()
                             offlineCacheKey = null
                             offlineCache = emptyList()
@@ -372,23 +316,37 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 profiles.fetch()
                             }
                         }
-                        Event.ActivityStop -> invalidateExitProbe()
                         else -> Unit
                     }
                 }
                 shell.tabChanges.onReceive {
-                    if (it != ShellDesign.TAB_DASHBOARD && exitProbe?.isActive == true) invalidateExitProbe()
                     onTabSelected(it)
                 }
                 dashboard.requests.onReceive {
                     when (it) {
-                        MainDesign.Request.CheckExitIp -> checkExitProbe()
+                        MainDesign.Request.CheckExitIp -> exit.tap()
+                        MainDesign.Request.ExitIpDetails -> exit.showDetails()
                         MainDesign.Request.ToggleStatus -> {
-                            invalidateExitProbe()
-                            if (clashRunning)
+                            val target = dashboard.pendingPowerTarget ?: return@onReceive
+                            if (target == clashRunning || !activityStarted) {
+                                finishPowerRequest()
+                                return@onReceive
+                            }
+                            exit.refresh.clear()
+                            val sent = if (target) dashboard.startClash(shell) else {
                                 stopClashService()
-                            else
-                                dashboard.startClash(shell)
+                                true
+                            }
+                            if (!sent) {
+                                finishPowerRequest()
+                            } else {
+                                // Release the input lock if the broadcast is lost. Never
+                                // infer that the requested state was actually reached.
+                                powerTimeout = launch {
+                                    delay(10_000L)
+                                    dashboard.finishPowerRequest(clashRunning)
+                                }
+                            }
                         }
                         MainDesign.Request.OpenProfiles ->
                             shell.selectTab(ShellDesign.TAB_PROFILES)
@@ -415,14 +373,14 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
 
                             if (clashRunning) {
-                                invalidateExitProbe()
-                                withClash {
+                                val changed = withClash {
                                     val o = queryOverride(Clash.OverrideSlot.Session)
-
+                                    if (o.mode == mode) return@withClash false
                                     o.mode = mode
-
                                     patchOverride(Clash.OverrideSlot.Session, o)
+                                    true
                                 }
+                                if (changed) exit.refresh.clear()
 
                                 dashboard.setMode(mode)
                             } else {
@@ -464,6 +422,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                     )
                                 }
                             } else if (request.index in names.indices) {
+                                val state = states[request.index]
+                                val before = state.now
                                 launch {
                                     val group = reloadLock.withPermit {
                                         withClash {
@@ -473,8 +433,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                             )
                                         }
                                     }
-                                    val state = states[request.index]
-
+                                    // An earlier reload must not undo a newer tap.
+                                    if (state.now != before || proxyDesign !== design) return@launch
                                     state.now = group.now
 
                                     design.updateGroup(
@@ -490,13 +450,13 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         is ProxyDesign.Request.Select -> {
                             if (proxyOffline) return@onReceive
                             if (request.index in names.indices) {
-                                invalidateExitProbe()
-                                withClash {
+                                val state = states[request.index]
+                                val previous = state.now
+                                val accepted = withClash {
                                     patchSelector(names[request.index], request.name)
-
-                                    states[request.index].now = request.name
                                 }
-
+                                exit.refresh.selected(previous, request.name, accepted)
+                                if (accepted) state.now = request.name
                                 design.requestRedrawVisible()
                             }
                         }
@@ -530,17 +490,15 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {
-                            invalidateExitProbe()
                             design.showModeSwitchTips()
-
-                            withClash {
+                            val changed = withClash {
                                 val o = queryOverride(Clash.OverrideSlot.Session)
-
+                                if (o.mode == request.mode) return@withClash false
                                 o.mode = request.mode
-
                                 patchOverride(Clash.OverrideSlot.Session, o)
+                                true
                             }
-
+                            if (changed && clashRunning) exit.refresh.clear()
                             request.mode?.let { dashboard.setMode(it) }
                         }
                     }
@@ -571,12 +529,11 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 PropertiesActivity::class.intent.setUUID(it.profile.uuid)
                             )
                         is ProfilesDesign.Request.Active -> {
-                            invalidateExitProbe()
-                            withProfile {
-                                if (it.profile.imported)
-                                    setActive(it.profile)
-                                else
-                                    profiles.requestSave(it.profile)
+                            if (it.profile.imported) {
+                                if (clashRunning) exit.refresh.clear()
+                                withProfile { setActive(it.profile) }
+                            } else {
+                                profiles.requestSave(it.profile)
                             }
                         }
                         is ProfilesDesign.Request.Duplicate -> {
@@ -679,7 +636,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
     }
 
-    private suspend fun MainDesign.startClash(shell: ShellDesign) {
+    private suspend fun MainDesign.startClash(shell: ShellDesign): Boolean {
         val active = withProfile { queryActive() }
 
         if (active == null || !active.imported) {
@@ -689,23 +646,21 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 }
             }
 
-            return
+            return false
         }
 
-        val vpnRequest = startClashService()
-
-        try {
-            if (vpnRequest != null) {
-                val result = startActivityForResult(
-                    ActivityResultContracts.StartActivityForResult(),
-                    vpnRequest
-                )
-
-                if (result.resultCode == RESULT_OK)
-                    startClashService()
-            }
-        } catch (e: Exception) {
+        return try {
+            val vpnRequest = startClashService() ?: return true
+            val result = startActivityForResult(
+                ActivityResultContracts.StartActivityForResult(),
+                vpnRequest
+            )
+            result.resultCode == RESULT_OK && startClashService() == null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             design?.showToast(DesignR.string.unable_to_start_vpn, ToastDuration.Long)
+            false
         }
     }
 
