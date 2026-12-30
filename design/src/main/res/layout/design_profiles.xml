@@ -19,7 +19,8 @@
         <include
             android:id="@+id/main_list"
             layout="@layout/common_recycler_list"
-            app:insets="@{self.surface.insets}" />
+            app:insets="@{self.surface.insets}"
+            app:bottomOverlay="@{self.surface.bottomOverlay}" />
 
         <com.github.kr328.clash.design.view.ActivityBarLayout
             android:id="@+id/activity_bar_layout"
@@ -86,7 +87,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end|bottom"
-            android:paddingBottom="@{self.surface.insets.bottom}">
+            android:paddingBottom="@{self.surface.insets.bottom + self.surface.bottomOverlay}">
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/add_float_view"

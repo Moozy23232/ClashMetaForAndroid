@@ -107,7 +107,7 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:paddingTop="72dp"
-                android:paddingBottom="@{(float) self.surface.insets.bottom + 16}">
+                android:paddingBottom="@{(float) self.surface.insets.bottom + self.surface.bottomOverlay + 16}">
 
 
                 <!-- Status card -->

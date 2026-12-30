@@ -12,6 +12,8 @@
     <attr name="dashCardInner" format="color" />
     <attr name="dashCardStroke" format="color" />
     <attr name="dashNav" format="color" />
+    <attr name="dashNavGlass" format="color" />
+    <attr name="dashNavStroke" format="color" />
     <attr name="dashNavSelected" format="color" />
     <attr name="dashTextPrimary" format="color" />
     <attr name="dashTextSecondary" format="color" />

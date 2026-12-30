@@ -1,7 +1,17 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.SystemClock
+import android.view.ViewOutlineProvider
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -95,6 +105,14 @@ class ShellDesign(context: Context) : Design<Int>(context) {
             // only refresh while selected (activity drives that).
             offscreenPageLimit = TAB_COUNT - 1
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageScrolled(
+                    position: Int,
+                    positionOffset: Float,
+                    positionOffsetPixels: Int
+                ) {
+                    scheduleNavBlurCapture()
+                }
+
                 override fun onPageSelected(position: Int) {
                     if (position == suppressedPage) {
                         suppressedPage = NO_SUPPRESSED_PAGE
@@ -117,6 +135,9 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                 }
 
                 override fun onPageScrollStateChanged(state: Int) {
+                    if (state == ViewPager2.SCROLL_STATE_IDLE) {
+                        scheduleNavBlurCapture()
+                    }
                     when (state) {
                         // User grabbed the pager: abandon any pending
                         // far-switch correction so we never fight a swipe.
@@ -153,6 +174,117 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         }
 
         updateNavSelection(0)
+        setupGlassNav()
+    }
+
+    // ---- Liquid-glass bottom nav -------------------------------------
+    //
+    // Android Views has no public backdrop-filter API: RenderEffect
+    // blurs a view's own rendering, not what is behind it. So on
+    // API 31+ we snapshot the strip of page content behind the nav
+    // pill at 1/8 scale, show it inside the pill under a 55% tint and
+    // blur it with RenderEffect — a real backdrop blur. Captures are
+    // event-driven (scroll/tab/layout) and throttled to one per
+    // ~90ms, and the bitmap is tiny (~135x9px), so there is no
+    // continuous redraw loop; when nothing scrolls, nothing captures.
+    // Below API 31 (or if a capture ever fails) the pill falls back
+    // to an 85% translucent tint, which still shows content moving
+    // underneath as colour. The overlay container gets a soft scrim
+    // gradient (transparent -> page background) instead of the old
+    // opaque block, so content fades out under the nav.
+    private var navBlurBitmap: Bitmap? = null
+    private var navBlurEnabled = false
+    private var navBlurLastCaptureMs = 0L
+    private var navBlurCapturePending = false
+
+    private fun setupGlassNav() {
+        val density = context.resources.displayMetrics.density
+        val bg = context.resolveThemedColor(R.attr.dashBackground)
+        binding.bottomNavOverlay.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(0, Color.red(bg), Color.green(bg), Color.blue(bg)),
+                Color.argb(190, Color.red(bg), Color.green(bg), Color.blue(bg))
+            )
+        )
+        binding.bottomNav.apply {
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(
+                        0, 0, view.width, view.height, 32f * density
+                    )
+                }
+            }
+            clipToOutline = true
+            elevation = 6f * density
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        navBlurEnabled = true
+        binding.navBlur.apply {
+            visibility = View.VISIBLE
+            setRenderEffect(
+                RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP)
+            )
+        }
+        binding.navTint.setBackgroundResource(R.drawable.bg_dash_nav_glass)
+        // Any descendant scroll (page lists, dashboard) refreshes the
+        // backdrop; captures are throttled in scheduleNavBlurCapture.
+        binding.root.viewTreeObserver.addOnScrollChangedListener {
+            scheduleNavBlurCapture()
+        }
+        binding.root.post { captureNavBackdrop() }
+    }
+
+    private fun scheduleNavBlurCapture() {
+        if (!navBlurEnabled || navBlurCapturePending) return
+        val wait = NAV_BLUR_CAPTURE_INTERVAL_MS -
+            (SystemClock.uptimeMillis() - navBlurLastCaptureMs)
+        navBlurCapturePending = true
+        binding.root.postDelayed(
+            {
+                navBlurCapturePending = false
+                captureNavBackdrop()
+            },
+            wait.coerceAtLeast(0L)
+        )
+    }
+
+    private fun captureNavBackdrop() {
+        if (!navBlurEnabled) return
+        val pager = binding.shellPages
+        val nav = binding.bottomNav
+        if (pager.width == 0 || nav.width == 0 || nav.height == 0) return
+        try {
+            val pagerLoc = IntArray(2)
+            val navLoc = IntArray(2)
+            pager.getLocationOnScreen(pagerLoc)
+            nav.getLocationOnScreen(navLoc)
+            val left = navLoc[0] - pagerLoc[0]
+            val top = navLoc[1] - pagerLoc[1]
+            val scale = NAV_BLUR_DOWNSCALE
+            val width = (nav.width / scale).coerceAtLeast(1)
+            val height = (nav.height / scale).coerceAtLeast(1)
+            val bitmap = navBlurBitmap?.takeIf {
+                it.width == width && it.height == height
+            } ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                .also { navBlurBitmap = it }
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(context.resolveThemedColor(R.attr.dashBackground))
+            canvas.save()
+            canvas.scale(1f / scale, 1f / scale)
+            canvas.translate(-left.toFloat(), -top.toFloat())
+            pager.draw(canvas)
+            canvas.restore()
+            binding.navBlur.setImageBitmap(bitmap)
+            binding.navBlur.invalidate()
+            navBlurLastCaptureMs = SystemClock.uptimeMillis()
+        } catch (e: Exception) {
+            // Never let the glass effect break navigation: fall back
+            // to the translucent tint for the rest of the session.
+            navBlurEnabled = false
+            binding.navBlur.visibility = View.GONE
+            binding.navTint.setBackgroundResource(R.drawable.bg_dash_nav)
+        }
     }
 
     fun setPageView(index: Int, view: View) {
@@ -292,5 +424,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         const val TAB_TOOLS = 3
         const val TAB_COUNT = 4
         private const val NO_SUPPRESSED_PAGE = -1
+        private const val NAV_BLUR_DOWNSCALE = 8
+        private const val NAV_BLUR_CAPTURE_INTERVAL_MS = 90L
     }
 }

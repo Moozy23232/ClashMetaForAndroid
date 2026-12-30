@@ -137,7 +137,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end|bottom"
-            android:paddingBottom="@{self.surface.insets.bottom}">
+            android:paddingBottom="@{self.surface.insets.bottom + self.surface.bottomOverlay}">
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/url_test_float_view"
