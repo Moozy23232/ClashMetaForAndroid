@@ -28,7 +28,6 @@ import com.github.kr328.clash.design.util.applyTabTitle
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
-import com.google.android.material.tabs.TabLayoutMediator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -104,6 +103,7 @@ class ProxyDesign(
         } else {
             adapter.updateAdapter(position, proxies, selectable, parent, links)
             adapter.states[position].urlTesting = false
+            binding.groupHost.groupLoaded(position)
         }
 
         updateUrlTestButtonStatus()
@@ -216,28 +216,24 @@ class ProxyDesign(
 
                         updateUrlTestButtonStatus()
                     }
-
-                    override fun onPageSelected(position: Int) {
-                        uiStore.proxyLastGroup = groupNames[position]
-                    }
                 })
             }
 
-            TabLayoutMediator(binding.tabLayoutView, binding.pagesView) { tab, index ->
-                tab.text = groupNames[index]
+            val tabs = binding.tabLayoutView
+            groupNames.forEach { name ->
+                val tab = tabs.newTab()
+                tab.text = name
                 tab.customView = (context.layoutInflater.inflate(
-                    R.layout.item_dash_tab, binding.tabLayoutView, false
+                    R.layout.item_dash_tab, tabs, false
                 ) as TextView).apply {
-                    text = groupNames[index]
+                    text = name
                     setTextColor(chipTextColors)
                 }
-            }.attach()
-
-            val initialPosition = groupNames.indexOf(uiStore.proxyLastGroup)
-
-            binding.pagesView.post {
-                if (initialPosition > 0)
-                    binding.pagesView.setCurrentItem(initialPosition, false)
+                tabs.addTab(tab, false)
+            }
+            binding.groupHost.bind(binding.pagesView, tabs, initialGroup) { position ->
+                uiStore.proxyLastGroup = groupNames[position]
+                updateUrlTestButtonStatus()
             }
         }
     }
@@ -355,7 +351,8 @@ class ProxyDesign(
         }
 
         val count = binding.pagesView.adapter?.itemCount ?: 0
-        return if (dx > 0) {
+        val rtl = binding.pagesView.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        return if ((dx > 0) != rtl) {
             binding.pagesView.currentItem > 0
         } else {
             binding.pagesView.currentItem < count - 1
