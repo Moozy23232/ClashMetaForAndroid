@@ -1,0 +1,29 @@
+<resources>
+    <string name="widget_edit">Edit dashboard</string>
+    <string name="widget_finish">Save dashboard</string>
+    <string name="widget_cancel">Discard edits</string>
+    <string name="widget_restore">Restore default layout</string>
+    <string name="widget_add">Add %s</string>
+    <string name="widget_remove">Remove %s</string>
+    <string name="widget_addable">Available widgets</string>
+    <string name="widget_drag">Hold a card to drag, or tap to move it.</string>
+    <string name="widget_reorder">Move %s</string>
+    <string name="widget_up">Move up</string>
+    <string name="widget_down">Move down</string>
+    <string name="widget_settings">Status card settings</string>
+    <string name="widget_exit">Show exit IP and quality</string>
+    <string name="widget_duration">Show running time</string>
+    <string name="widget_vpn">VPN</string>
+    <string name="widget_service">Service status</string>
+    <string name="widget_local">Local network IP</string>
+    <string name="widget_memory">Memory usage</string>
+    <string name="widget_pss">App UI process · PSS</string>
+    <string name="widget_traffic">Session traffic</string>
+    <string name="widget_traffic_count">↑ %1$s    ↓ %2$s</string>
+    <string name="widget_vpn_ready">VPN connected</string>
+    <string name="widget_vpn_idle">VPN inactive</string>
+    <string name="widget_vpn_config">VPN setting · %s</string>
+    <string name="widget_local_hint">Wi-Fi or Ethernet · Tap to refresh</string>
+    <string name="widget_session">Current service session</string>
+    <string name="widget_metrics_refresh">Tap to refresh</string>
+</resources>

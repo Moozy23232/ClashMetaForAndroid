@@ -30,7 +30,7 @@ internal class ExitIpController(
     private data class Route(val running: Boolean, val network: Network, val startedAt: Long?)
     data class Observation(val running: Boolean, val result: ExitIpProbe.Result)
 
-    val refresh = ExitRefresh(scope, { supported && store.automaticExitCheck }, ::lookup, ::render)
+    val refresh = ExitRefresh(scope, { supported && dashboard.exitVisible && store.automaticExitCheck }, ::lookup, ::render)
 
     private suspend fun route(): Route? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || dashboard.pendingPowerTarget != null) return null
@@ -55,7 +55,7 @@ internal class ExitIpController(
     }
 
     fun tap() {
-        if (supported && store.automaticExitCheck) refresh.manual() else showDetails()
+        if (supported && dashboard.exitVisible && store.automaticExitCheck) refresh.manual() else showDetails()
     }
 
     fun showDetails() {

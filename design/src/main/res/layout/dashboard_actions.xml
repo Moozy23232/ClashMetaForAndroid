@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageButton
+        android:id="@+id/widget_cancel"
+        style="@style/DashboardAction"
+        android:contentDescription="@string/widget_cancel"
+        android:src="@drawable/ic_baseline_close"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/widget_reset"
+        style="@style/DashboardAction"
+        android:contentDescription="@string/widget_restore"
+        android:src="@drawable/ic_baseline_restore"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/widget_edit"
+        style="@style/DashboardAction"
+        android:contentDescription="@string/widget_edit"
+        android:src="@drawable/ic_baseline_edit" />
+</LinearLayout>

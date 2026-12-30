@@ -24,7 +24,9 @@ import com.github.kr328.clash.design.SettingsDesign
 import com.github.kr328.clash.design.ShellDesign
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.design.view.DashboardWidget
 import com.github.kr328.clash.design.view.HorizontalScrollableHost
+import com.github.kr328.clash.util.loadLocalWidgets
 import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdater
@@ -57,6 +59,7 @@ import com.github.kr328.clash.design.R as DesignR
  * entry points. Each page only refreshes while it is the selected tab.
  */
 class MainActivity : BaseActivity<ShellDesign>() {
+    private var dashboardPage: MainDesign? = null
     private var shell: ShellDesign? = null
 
     private var exitIp: ExitIpController? = null
@@ -74,6 +77,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         val dashboard = MainDesign(this).apply {
             surface.bottomOverlay = bottomOverlay
         }
+        dashboardPage = dashboard
         val profiles = ProfilesDesign(this).apply {
             setTabTitle()
             surface.bottomOverlay = bottomOverlay
@@ -104,10 +108,19 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         var runningSince: Long? = null
         suspend fun refreshRunningDuration() {
-            runningSince = if (clashRunning) withContext(Dispatchers.IO) {
-                statusClient.runtimeStatus()?.takeIf { it.running }?.startedAt
+            val vpn = dashboard.shows(DashboardWidget.Vpn)
+            val runtime = if (clashRunning && (dashboard.durationVisible || vpn)) {
+                withContext(Dispatchers.IO) { statusClient.runtimeStatus()?.takeIf { it.running } }
             } else null
+            runningSince = runtime?.startedAt
             dashboard.setRunningDuration(runningSince)
+            if (vpn) {
+                val ready = if (!clashRunning) false else runtime?.vpnReady
+                dashboard.setWidget(DashboardWidget.Vpn, ready?.let {
+                    getString(if (it) DesignR.string.widget_vpn_ready else DesignR.string.widget_vpn_idle)
+                }, getString(DesignR.string.widget_vpn_config,
+                    getString(if (uiStore.enableVpn) DesignR.string.enabled else DesignR.string.disabled)))
+            }
         }
 
         // ---- Proxy page (recreated when the group list changes) ----
@@ -241,6 +254,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         // Real group names for the dashboard strategy-group card:
         // live groups while running, offline-parsed groups while stopped.
         suspend fun refreshDashboardGroups() {
+            if (!dashboard.shows(DashboardWidget.Groups)) return
             val names = if (clashRunning) {
                 withClash {
                     queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
@@ -256,6 +270,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 ShellDesign.TAB_DASHBOARD -> {
                     dashboard.fetch(settings)
                     refreshDashboardGroups()
+                    dashboard.loadLocalWidgets()
                 }
                 ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
                 ShellDesign.TAB_PROFILES -> profiles.fetch()
@@ -268,7 +283,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
         exit.refresh.clear()
         refreshRunningDuration()
         refreshDashboardGroups()
-        ensureProxyPage(reload = false)
+        if (dashboard.shows(DashboardWidget.Groups) || shell.currentTab == ShellDesign.TAB_PROXY) {
+            ensureProxyPage(reload = false)
+        }
         profiles.fetch()
 
         launch {
@@ -293,7 +310,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
                             when (it) {
-                                Event.ActivityStart -> if (activityStarted) exit.refresh.start()
+                                Event.ActivityStart -> if (activityStarted) {
+                                    if (dashboard.exitVisible) exit.refresh.start()
+                                    if (shell.currentTab == ShellDesign.TAB_DASHBOARD) dashboard.loadLocalWidgets()
+                                }
                                 Event.ClashStart, Event.ClashStop -> {
                                     finishPowerRequest()
                                     exit.refresh.serviceChanged(clashRunning)
@@ -324,6 +344,16 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 }
                 dashboard.requests.onReceive {
                     when (it) {
+                        MainDesign.Request.DashboardChanged -> {
+                            if (!dashboard.exitVisible) exit.refresh.stop()
+                            else if (activityStarted) exit.refresh.start()
+                            refreshRunningDuration()
+                            dashboard.fetch(settings)
+                            refreshDashboardGroups()
+                            if (activityStarted) dashboard.loadLocalWidgets()
+                        }
+                        MainDesign.Request.NetworkSettings -> startActivity(NetworkSettingsActivity::class.intent)
+                        MainDesign.Request.RefreshLocalWidgets -> dashboard.loadLocalWidgets()
                         MainDesign.Request.CheckExitIp -> exit.tap()
                         MainDesign.Request.ExitIpDetails -> exit.showDetails()
                         MainDesign.Request.ToggleStatus -> {
@@ -577,10 +607,12 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 // Traffic ticker only while the dashboard tab is visible.
                 if (clashRunning &&
                     activityStarted &&
-                    shell.currentTab == ShellDesign.TAB_DASHBOARD
+                    shell.currentTab == ShellDesign.TAB_DASHBOARD &&
+                    (dashboard.durationVisible || dashboard.shows(DashboardWidget.Speed) ||
+                        dashboard.shows(DashboardWidget.Traffic))
                 ) {
                     dashboardTicker.onReceive {
-                        dashboard.setRunningDuration(runningSince)
+                        if (dashboard.durationVisible) dashboard.setRunningDuration(runningSince)
                         dashboard.fetchTraffic()
                     }
                 }
@@ -599,14 +631,11 @@ class MainActivity : BaseActivity<ShellDesign>() {
     private suspend fun MainDesign.fetch(settings: SettingsDesign) {
         setClashRunning(clashRunning)
 
-        val state = withClash {
-            queryTunnelState()
-        }
+        if (shows(DashboardWidget.Outbound)) setMode(withClash { queryTunnelState().mode })
         val providers = withClash {
             queryProviders()
         }
 
-        setMode(state.mode)
         settings.setProvidersState(clashRunning, providers.isNotEmpty())
 
         if (clashRunning)
@@ -620,8 +649,10 @@ class MainActivity : BaseActivity<ShellDesign>() {
     }
 
     private suspend fun MainDesign.fetchTraffic() {
+        val speed = shows(DashboardWidget.Speed)
+        if (!speed && !shows(DashboardWidget.Traffic)) return
         val (now, total) = withClash {
-            queryTrafficNow() to queryTrafficTotal()
+            (if (speed) queryTrafficNow() else 0L) to queryTrafficTotal()
         }
 
         setTraffic(
@@ -710,7 +741,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
         val shell = this.shell
         if (shell != null && shell.currentTab != ShellDesign.TAB_DASHBOARD) {
             shell.selectTab(ShellDesign.TAB_DASHBOARD)
-        } else {
+        } else if (dashboardPage?.cancelEditing() != true) {
             super.onBackPressed()
         }
     }

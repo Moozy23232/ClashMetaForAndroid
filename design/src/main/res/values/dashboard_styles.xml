@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_action">48dp</dimen>
+    <dimen name="widget_corner">34dp</dimen>
+    <dimen name="widget_gap">8dp</dimen>
+    <dimen name="widget_side">16dp</dimen>
+    <dimen name="widget_inner_x">20dp</dimen>
+    <dimen name="widget_inner_y">18dp</dimen>
+    <dimen name="widget_max_width">560dp</dimen>
+    <style name="DashboardAction">
+        <item name="android:layout_width">@dimen/widget_action</item>
+        <item name="android:layout_height">@dimen/widget_action</item>
+        <item name="android:padding">13dp</item>
+        <item name="android:layout_marginStart">2dp</item>
+        <item name="android:background">@drawable/bg_dash_toolbar_button</item>
+        <item name="android:tint">?attr/dashTextPrimary</item>
+    </style>
+</resources>

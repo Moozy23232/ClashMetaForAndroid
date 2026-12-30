@@ -1,0 +1,349 @@
+package com.github.kr328.clash.design.view
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.util.AttributeSet
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.util.resolveThemedColor
+import kotlin.math.roundToInt
+
+internal fun Context.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+
+internal fun Context.widgetText(size: Int, strong: Boolean = false) = TextView(this).apply {
+    textSize = size.toFloat()
+    if (strong) setTypeface(typeface, Typeface.BOLD)
+    setTextColor(resolveThemedColor(if (strong) R.attr.dashTextPrimary else R.attr.dashTextSecondary))
+}
+
+internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this).apply {
+    setImageResource(icon)
+    setColorFilter(resolveThemedColor(if (accent) R.attr.dashAccent else R.attr.dashTextPrimary))
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
+/** Apply column insets before RecyclerView measures any rows, including on the first frame. */
+class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
+    internal var header: View? = null
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val max = resources.getDimensionPixelSize(R.dimen.widget_max_width)
+        val side = maxOf(resources.getDimensionPixelSize(R.dimen.widget_side),
+            (MeasureSpec.getSize(widthSpec) - max + 1) / 2) - context.dp(6)
+        val top = header?.let {
+            it.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            maxOf(context.dp(64), it.measuredHeight - (parent as View).paddingTop)
+        } ?: paddingTop
+        if (paddingLeft != side || paddingTop != top) {
+            val manager = layoutManager as? LinearLayoutManager
+            val firstTop = manager?.findViewByPosition(0)?.top
+            if (firstTop != null && firstTop >= paddingTop) manager.scrollToPositionWithOffset(0, 0)
+            setPadding(side, top, side, paddingBottom)
+        }
+        super.onMeasure(widthSpec, heightSpec)
+    }
+}
+
+class DashboardHeader(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val title = getChildAt(0) as TextView
+        val actions = getChildAt(1)
+        measureChild(actions, widthSpec, heightSpec)
+        val width = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        val stack = title.paint.measureText(title.text.toString()) + actions.measuredWidth > width
+        orientation = if (stack) VERTICAL else HORIZONTAL
+        val params = title.layoutParams as LayoutParams
+        params.width = if (stack) MATCH_PARENT else 0
+        params.weight = if (stack) 0f else 1f
+        (actions.layoutParams as LayoutParams).gravity = if (stack) Gravity.END else Gravity.CENTER_VERTICAL
+        super.onMeasure(widthSpec, heightSpec)
+    }
+}
+
+/** Existing bound cards keep their own listeners and history as their holders move. */
+internal class DashboardBoard(
+    private val list: RecyclerView,
+    actions: View,
+    initial: DashboardLayout,
+    private val cards: Map<DashboardWidget, View>,
+    private val preview: (DashboardLayout) -> Unit,
+    private val save: (DashboardLayout) -> Unit,
+    private val settings: (DashboardLayout, (DashboardLayout) -> Unit) -> Unit,
+) {
+    private val context = list.context
+    private val edit = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_edit))
+    private val reset = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_reset))
+    private val cancel = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_cancel))
+    private val cardFocusable = cards.mapValues { it.value.isFocusable }
+    private val focusPolicy = cards.mapValues { (it.value as ViewGroup).descendantFocusability }
+    private var committed = initial
+    private var draft = initial
+    var editing = false
+        private set
+    private var available = emptyList<DashboardWidget>()
+    private val adapter = Rows()
+    private val drag = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+        override fun isLongPressDragEnabled() = false
+        override fun isItemViewSwipeEnabled() = false
+        override fun getDragDirs(rv: RecyclerView, holder: RecyclerView.ViewHolder) =
+            if (editing && holder.bindingAdapterPosition in draft.cards.indices)
+                super.getDragDirs(rv, holder) else 0
+
+        override fun canDropOver(rv: RecyclerView, current: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) =
+            editing && target.bindingAdapterPosition in draft.cards.indices
+
+        override fun onMove(rv: RecyclerView, current: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) =
+            move(current.bindingAdapterPosition, target.bindingAdapterPosition)
+
+        override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
+    }
+
+    private val touch = ItemTouchHelper(drag)
+
+    init {
+        list.layoutManager = LinearLayoutManager(context)
+        list.itemAnimator = null
+        list.adapter = adapter
+        touch.attachToRecyclerView(list)
+        edit.setOnClickListener {
+            if (editing) {
+                committed = draft
+                editing = false
+                save(committed)
+            } else {
+                editing = true
+            }
+            render()
+        }
+        reset.setOnClickListener { draft = DashboardLayout(); render(); list.scrollToPosition(0) }
+        cancel.setOnClickListener { cancel() }
+        render()
+    }
+
+    fun cancel(): Boolean {
+        if (!editing) return false
+        editing = false
+        draft = committed
+        render()
+        return true
+    }
+
+    internal fun move(from: Int, to: Int): Boolean {
+        if (!editing || from !in draft.cards.indices || to !in draft.cards.indices || from == to) return false
+        val manager = list.layoutManager as LinearLayoutManager
+        val first = manager.findFirstVisibleItemPosition()
+        val offset = manager.findViewByPosition(first)?.let { it.top - list.paddingTop }
+        draft = draft.move(from, to)
+        adapter.notifyItemMoved(from, to)
+        // Keep the viewport anchored to its slot when dragging the first visible card.
+        if (offset != null && (from == first || to == first))
+            manager.scrollToPositionWithOffset(first, offset)
+        return true
+    }
+
+    private fun showMove(anchor: View, card: DashboardWidget) {
+        val position = draft.cards.indexOf(card)
+        PopupMenu(context, anchor).apply {
+            menu.add(0, 1, 0, R.string.widget_up).isEnabled = position > 0
+            menu.add(0, 2, 1, R.string.widget_down).isEnabled = position < draft.cards.lastIndex
+            setOnMenuItemClickListener {
+                val from = draft.cards.indexOf(card)
+                val to = from + if (it.itemId == 1) -1 else 1
+                if (move(from, to)) list.scrollToPosition(to)
+                true
+            }
+            show()
+        }
+    }
+
+    private fun render() {
+        available = if (editing) DashboardWidget.entries.filterNot(draft.cards::contains) else emptyList()
+        edit.setImageResource(if (editing) R.drawable.ic_dash_check else R.drawable.ic_baseline_edit)
+        edit.contentDescription = context.getString(if (editing) R.string.widget_finish else R.string.widget_edit)
+        reset.visibility = if (editing) View.VISIBLE else View.GONE
+        cancel.visibility = reset.visibility
+        preview(draft)
+        adapter.notifyDataSetChanged()
+    }
+
+    // A vertical RecyclerView first measures rows with an unbounded height.
+    // Size the edit shield after the content, even when it's the only MATCH_PARENT child.
+    private class CardFrame(context: Context) : FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.layoutParams.height == MATCH_PARENT) child.measure(
+                    MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
+            }
+        }
+    }
+
+    private inner class Row(val box: FrameLayout) : RecyclerView.ViewHolder(box)
+
+    private inner class Rows : RecyclerView.Adapter<Row>() {
+        init { setHasStableIds(true) }
+
+        override fun getItemCount() = draft.cards.size + if (editing) 1 + available.size else 0
+        override fun getItemViewType(position: Int) = when {
+            position < draft.cards.size -> draft.cards[position].ordinal
+            position == draft.cards.size -> DashboardWidget.entries.size
+            else -> DashboardWidget.entries.size + 1 + available[position - draft.cards.size - 1].ordinal
+        }
+        override fun getItemId(position: Int) = getItemViewType(position).toLong()
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) =
+            Row(CardFrame(context).apply {
+                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            })
+
+        override fun onBindViewHolder(holder: Row, position: Int) = with(holder.box) {
+            removeAllViews()
+            val margin = context.dp(6)
+            val gap = context.dp(8)
+            val params = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            params.setMargins(margin, margin, margin, gap - margin)
+            when {
+                position < draft.cards.size -> {
+                    val key = draft.cards[position]
+                    val card = cards.getValue(key)
+                    (card.parent as? ViewGroup)?.removeView(card)
+                    addView(card, params)
+                    card.importantForAccessibility = if (editing) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    card.isFocusable = !editing && cardFocusable.getValue(key)
+                    (card as ViewGroup).descendantFocusability = if (editing) ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                        else focusPolicy.getValue(key)
+                    if (editing) addControls(holder, key)
+                }
+                position == draft.cards.size -> {
+                    val hint = context.widgetText(13).apply {
+                        setPaddingRelative(0, context.dp(8), 0, context.dp(8))
+                        text = listOfNotNull(
+                            context.getString(R.string.widget_drag),
+                            context.getString(R.string.widget_addable).takeIf { available.isNotEmpty() }
+                        ).joinToString("\n\n")
+                    }
+                    addView(hint, params)
+                }
+                else -> addView(addRow(available[position - draft.cards.size - 1]), params)
+            }
+        }
+    }
+
+    private fun addControls(holder: Row, key: DashboardWidget) = with(context) {
+        val row = holder.box
+        val title = getString(key.label)
+        // A single focusable surface blocks live power, mode and update actions while editing.
+        val cover = View(this).apply {
+            isFocusable = true
+            contentDescription = getString(R.string.widget_reorder, title)
+            setBackgroundResource(R.drawable.bg_dash_ripple_card)
+            setOnClickListener { showMove(it, key) }
+            setOnLongClickListener {
+                if (!editing || holder.bindingAdapterPosition == RecyclerView.NO_POSITION) false
+                else { touch.startDrag(holder); true }
+            }
+        }
+        row.addView(cover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val fixed = key == DashboardWidget.Status
+        val action = ImageButton(this).apply {
+            contentDescription = if (fixed) getString(R.string.widget_settings)
+                else getString(R.string.widget_remove, title)
+            setBackgroundResource(R.drawable.bg_dash_ripple_circle)
+            setImageResource(if (fixed) R.drawable.ic_baseline_settings else R.drawable.ic_widget_remove)
+            setColorFilter(resolveThemedColor(if (fixed) R.attr.dashTextPrimary else R.attr.dashAccent))
+            setPaddingRelative(dp(25), dp(5), dp(5), dp(25))
+            setOnClickListener {
+                if (!editing) return@setOnClickListener
+                if (fixed) {
+                    settings(draft) { changed ->
+                        if (editing) { draft = changed; render() }
+                    }
+                } else {
+                    draft = draft.remove(key)
+                    render()
+                }
+            }
+        }
+        val disc = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(resolveThemedColor(R.attr.dashCardInner))
+            }
+            elevation = dp(2).toFloat()
+        }
+        val corner = Gravity.TOP or Gravity.END
+        row.addView(disc, FrameLayout.LayoutParams(dp(26), dp(26), corner).apply {
+            topMargin = dp(1)
+            marginEnd = dp(1)
+        })
+        action.elevation = disc.elevation
+        row.addView(action, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+    }
+
+    private fun addRow(card: DashboardWidget) = LinearLayout(context).apply {
+        minimumHeight = context.dp(64)
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundResource(R.drawable.bg_dash_toolbar_button)
+        setPaddingRelative(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
+        addView(context.glyph(card.icon), context.dp(22), context.dp(22))
+        addView(context.widgetText(16, true).apply { setText(card.label) },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                marginStart = context.dp(12)
+                marginEnd = context.dp(8)
+            })
+        addView(context.glyph(R.drawable.ic_baseline_add, true), context.dp(22), context.dp(22))
+        isFocusable = true
+        contentDescription = context.getString(R.string.widget_add, context.getString(card.label))
+        setOnClickListener {
+            if (editing) {
+                draft = draft.add(card)
+                render()
+                list.scrollToPosition(draft.cards.lastIndex)
+            }
+        }
+    }
+}
+
+internal class DashboardMetric(context: Context, widget: DashboardWidget) : LinearLayout(context) {
+    private val value = context.widgetText(22, true)
+    private val caption = context.widgetText(13)
+
+    init {
+        orientation = VERTICAL
+        val x = resources.getDimensionPixelSize(R.dimen.widget_inner_x)
+        val y = resources.getDimensionPixelSize(R.dimen.widget_inner_y)
+        setPadding(x, y, x, y)
+        setBackgroundResource(R.drawable.bg_widget_card)
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(context.glyph(widget.icon), context.dp(18), context.dp(18))
+            addView(context.widgetText(16, true).apply { setText(widget.label) },
+                LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = context.dp(8) })
+        })
+        addView(value, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+        addView(caption, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(4) })
+        set(null, null)
+    }
+
+    fun set(text: String?, hint: String?) {
+        value.text = text ?: context.getString(R.string.unavailable)
+        caption.text = hint
+        caption.visibility = if (hint.isNullOrEmpty()) GONE else VISIBLE
+    }
+}

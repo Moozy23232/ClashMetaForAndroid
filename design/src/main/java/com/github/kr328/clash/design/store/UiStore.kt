@@ -16,6 +16,11 @@ class UiStore(context: Context) {
             .asStoreProvider()
     )
 
+    var dashboardLayout: String by store.string(
+        key = "dashboard_layout_v1",
+        defaultValue = ""
+    )
+
     var automaticExitCheck: Boolean by store.boolean(
         key = "automatic_exit_check",
         defaultValue = false
