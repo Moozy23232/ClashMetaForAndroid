@@ -8,10 +8,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Bundle
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.common.compat.getDrawableCompat
 
@@ -29,7 +31,7 @@ class ProxyView(
 
     var state: ProxyViewState? = null
 
-    /** Invoked when the delay pill (not the card body) is tapped. */
+    /** Tapping the latency area is independent of node selection. */
     var onDelayClick: (() -> Unit)? = null
 
     // Draw objects belong to recycled holders, not to every proxy model.
@@ -38,10 +40,12 @@ class ProxyView(
     private val textMetrics = Paint.FontMetrics()
     private val cardPath = Path()
     private val checkPath = Path()
-    private val delayPillRect = RectF()
+    private val bolt = Path()
+    private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val latencyRect = RectF()
     private val delayHitRect = RectF()
-    private var delayPillVisible = false
-    private var touchStartedOnPill = false
+    private var latencyVisible = false
+    private var testingTouch = false
 
     constructor(context: Context) : this(context, ProxyViewConfig(context, 2))
 
@@ -59,7 +63,7 @@ class ProxyView(
                 throw IllegalArgumentException("invalid measure spec")
         }
 
-        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.typeface = Typeface.DEFAULT
         textPaint.textSize = config.textSize
         textPaint.getFontMetrics(textMetrics)
         val titleHeight = textMetrics.descent - textMetrics.ascent
@@ -67,7 +71,9 @@ class ProxyView(
         textPaint.textSize = config.subtitleTextSize
         textPaint.getFontMetrics(textMetrics)
         val subtitleHeight = textMetrics.descent - textMetrics.ascent
-        val pillHeight = 22f * density
+        textPaint.typeface = medium
+        textPaint.textSize = config.delayTextSize
+        val latencyHeight = maxOf(22f * density, textPaint.descent() - textPaint.ascent())
         val rowGap = (if (config.proxyLine == 1) 2f else 6f) * density
         val verticalPadding = (if (config.proxyLine == 1) 6f else 10f) * density
 
@@ -75,7 +81,7 @@ class ProxyView(
                 verticalPadding * 2 +
                 titleHeight +
                 rowGap +
-                maxOf(subtitleHeight, pillHeight)).toInt()
+                maxOf(subtitleHeight, latencyHeight)).toInt()
 
         val height = when (MeasureSpec.getMode(heightMeasureSpec)) {
             MeasureSpec.UNSPECIFIED ->
@@ -89,27 +95,47 @@ class ProxyView(
         setMeasuredDimension(width, height)
     }
 
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val model = state ?: return
+        info.isSelected = model.selected
+        if (contentDescription.isNullOrEmpty())
+            info.contentDescription = listOf(model.title, model.subtitle, model.delayText).joinToString(", ")
+        if (onDelayClick != null)
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.url_test_view,
+                context.getString(R.string.delay_test)))
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (action == R.id.url_test_view) {
+            val test = onDelayClick ?: return false
+            test()
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
-        // Generous hit area around the pill so it is easy to tap.
+        // Generous hit area around the latency label so it is easy to tap.
         val hit = delayHitRect.apply {
-            set(delayPillRect)
-            inset(-10f * density, -10f * density)
+            set(latencyRect)
+            inset(-maxOf(10f * density, (48f * density - width()) / 2), -13f * density)
         }
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                touchStartedOnPill = delayPillVisible &&
+                testingTouch = latencyVisible &&
                         onDelayClick != null &&
                         hit.contains(event.x, event.y)
-                if (touchStartedOnPill) {
+                if (testingTouch) {
                     // Consume so the card itself is not selected/pressed.
                     return true
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (touchStartedOnPill) {
-                    touchStartedOnPill = false
+                if (testingTouch) {
+                    testingTouch = false
                     if (hit.contains(event.x, event.y)) {
                         onDelayClick?.invoke()
                     }
@@ -117,7 +143,7 @@ class ProxyView(
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
-                touchStartedOnPill = false
+                testingTouch = false
             }
         }
 
@@ -141,39 +167,13 @@ class ProxyView(
         paint.color = state.background
         paint.style = Paint.Style.FILL
 
-        // Draw a flat card with a fine border rather than a blur shadow
-        // on every scrolling node. Keep the clipping local to this view.
         val save = canvas.save()
-        canvas.apply {
-            run {
-                val path = cardPath
-
-                path.reset()
-
-                path.addRoundRect(
-                    state.config.layoutPadding,
-                    state.config.layoutPadding,
-                    width - state.config.layoutPadding,
-                    height - state.config.layoutPadding,
-                    state.config.cardRadius,
-                    state.config.cardRadius,
-                    Path.Direction.CW,
-                )
-
-                drawPath(path, paint)
-
-                if (!state.selected) {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = resources.displayMetrics.density
-                    paint.color = state.config.cardStroke
-                    drawPath(path, paint)
-                    paint.style = Paint.Style.FILL
-                }
-
-                clipPath(path)
-            }
-        }
-
+        val pad = state.config.layoutPadding
+        val radius = state.config.cardRadius
+        cardPath.rewind()
+        cardPath.addRoundRect(pad, pad, width - pad, height - pad, radius, radius, Path.Direction.CW)
+        canvas.drawPath(cardPath, paint)
+        canvas.clipPath(cardPath)
         super.draw(canvas)
         canvas.restoreToCount(save)
     }
@@ -196,31 +196,27 @@ class ProxyView(
         val top = pad + verticalPadding
         val bottom = height - pad - verticalPadding
 
-        // Delay pill metrics (FlClash: delay graded <600 good, >=600 warn,
-        // unknown/testing neutral). Pill is always shown so it can be
-        // tapped to test this single node.
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val unknown = !state.testing && state.delay !in 1..Short.MAX_VALUE
         textPaint.textSize = config.delayTextSize
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        val delayText = state.delayText.ifEmpty { "—" }
-        val delayTextWidth = textPaint.measureText(delayText)
-        val pillHeight = 22f * density
-        val pillWidth = delayTextWidth + 18f * density
-        val pillRight = right
-        val pillBottom = bottom
-        val pillTop = pillBottom - pillHeight
-        val pillLeft = pillRight - pillWidth
-        delayPillRect.set(pillLeft, pillTop, pillRight, pillBottom)
-        delayPillVisible = true
+        textPaint.typeface = medium
+        val delayText = state.delayText
+        val delayWidth = if (unknown) 18f * density else textPaint.measureText(delayText)
+        val latencyHeight = maxOf(22f * density, textPaint.descent() - textPaint.ascent())
+        val latencyWidth = delayWidth.coerceAtMost((right - left).coerceAtLeast(0f))
+        val latencyLeft = if (rtl) left else right - latencyWidth
+        latencyRect.set(latencyLeft, bottom - latencyHeight, latencyLeft + latencyWidth, bottom)
+        latencyVisible = true
 
         val badgeSize = if (state.selected) 18f * density else 0f
         val titleMaxWidth = (right - left -
                 if (state.selected) badgeSize + 8f * density else 0f)
             .coerceAtLeast(0f)
-        val subtitleMaxWidth = (pillLeft - 8f * density - left).coerceAtLeast(0f)
+        val subtitleMaxWidth = (right - left - latencyWidth - 6f * density).coerceAtLeast(0f)
 
         // Title: single line, ellipsized, never under the check badge.
         textPaint.textSize = config.textSize
-        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.typeface = Typeface.DEFAULT
         val title = TextUtils.ellipsize(
             state.title, textPaint, titleMaxWidth, TextUtils.TruncateAt.END
         ).toString()
@@ -228,10 +224,12 @@ class ProxyView(
         val titleHeight = textMetrics.descent - textMetrics.ascent
         val titleBaseline = top - textMetrics.ascent
         textPaint.color = state.controls
-        canvas.drawText(title, left, titleBaseline, textPaint)
+        textPaint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+        val start = if (rtl) right else left
+        canvas.drawText(title, start, titleBaseline, textPaint)
 
-        // Second row: subtitle and delay pill share one centre line.
-        val rowCenterY = pillTop + pillHeight / 2
+        // Second row: subtitle and latency share one centre line.
+        val rowCenterY = latencyRect.centerY()
         textPaint.textSize = config.subtitleTextSize
         textPaint.typeface = Typeface.DEFAULT
         val subtitle = TextUtils.ellipsize(
@@ -250,11 +248,11 @@ class ProxyView(
         } else {
             config.unselectedSubtitle
         }
-        canvas.drawText(subtitle, left, subtitleBaseline, textPaint)
+        canvas.drawText(subtitle, start, subtitleBaseline, textPaint)
 
         // Selected check badge, top-end, centred on the title row.
         if (state.selected) {
-            val cx = right - badgeSize / 2
+            val cx = if (rtl) left + badgeSize / 2 else right - badgeSize / 2
             val cy = top + titleHeight / 2
             paint.reset()
             paint.isAntiAlias = true
@@ -275,37 +273,34 @@ class ProxyView(
             paint.style = Paint.Style.FILL
         }
 
-        // Delay pill, bottom-end, centred on the subtitle row.
         val delayColor = when {
             state.selected -> config.selectedControl
-            state.testing -> config.unselectedSubtitle
-            state.delay in 1 until 600 -> config.delayGood
-            state.delay >= 600 -> config.delayWarn
-            else -> config.delayBad
+            state.testing || state.delay == 0 -> config.unselectedSubtitle
+            unknown -> config.delayBad
+            state.delay < 600 -> config.delayGood
+            else -> config.delayWarn
         }
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.color = Color.argb(
-            0x26,
-            Color.red(delayColor),
-            Color.green(delayColor),
-            Color.blue(delayColor)
-        )
-        canvas.drawRoundRect(
-            delayPillRect,
-            pillHeight / 2,
-            pillHeight / 2,
-            paint
-        )
-        textPaint.textSize = config.delayTextSize
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.color = delayColor
-        textPaint.getFontMetrics(textMetrics)
-        canvas.drawText(
-            delayText,
-            pillLeft + (pillWidth - delayTextWidth) / 2,
-            rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2,
-            textPaint
-        )
+        if (unknown) {
+            val cx = latencyRect.centerX()
+            bolt.rewind()
+            bolt.moveTo(cx + 3 * density, rowCenterY - 8 * density)
+            bolt.lineTo(cx - 6 * density, rowCenterY + density)
+            bolt.lineTo(cx - density, rowCenterY + density)
+            bolt.lineTo(cx - 3 * density, rowCenterY + 8 * density)
+            bolt.lineTo(cx + 6 * density, rowCenterY - density)
+            bolt.lineTo(cx + density, rowCenterY - density)
+            bolt.close()
+            paint.color = delayColor
+            canvas.drawPath(bolt, paint)
+        } else {
+            textPaint.textSize = config.delayTextSize
+            textPaint.typeface = medium
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.color = delayColor
+            textPaint.getFontMetrics(textMetrics)
+            canvas.drawText(TextUtils.ellipsize(delayText, textPaint, latencyWidth + 0.5f,
+                TextUtils.TruncateAt.END).toString(), latencyRect.centerX(),
+                rowCenterY - (textMetrics.ascent + textMetrics.descent) / 2, textPaint)
+        }
     }
 }

@@ -18,13 +18,13 @@ class ProxyViewState(
         private set
     val delay: Int = proxy.delay
     private val measuredDelayText =
-        if (delay in 1..Short.MAX_VALUE) delay.toString() else "\u2014"
+        if (delay in 1..Short.MAX_VALUE) "$delay ms" else "\u2014"
     var delayText: String = measuredDelayText
         private set
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 
-    /** Single-node delay test in flight; pill shows an ellipsis. */
+    /** Single-node delay test in flight; latency label shows an ellipsis. */
     var testing: Boolean = false
         set(value) {
             if (field != value) {

@@ -8,6 +8,8 @@
 
     <!-- Dashboard (FlClash-style main screen) -->
     <attr name="dashBackground" format="color" />
+    <attr name="dashGroupSurface" format="color" />
+    <attr name="dashNodeSurface" format="color" />
     <attr name="dashCard" format="color" />
     <attr name="dashCardInner" format="color" />
     <attr name="dashCardStroke" format="color" />

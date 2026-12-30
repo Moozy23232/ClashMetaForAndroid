@@ -34,6 +34,8 @@
     <color name="dash_light_delay_bad">#FFD93025</color>
 
     <color name="dash_dark_background">#FF161212</color>
+    <color name="proxy_dark_group">#FF292423</color>
+    <color name="proxy_dark_node">#FF35302F</color>
     <color name="dash_dark_card">#FF2A2321</color>
     <color name="dash_dark_card_inner">#FF3A3230</color>
     <color name="dash_dark_card_stroke">#FF3A3230</color>

@@ -6,7 +6,7 @@ import com.github.kr328.clash.design.util.getPixels
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.resolveThemedResourceId
 
-class ProxyViewConfig(val context: Context, var proxyLine: Int) {
+class ProxyViewConfig(val context: Context, var proxyLine: Int, nested: Boolean = true) {
     /** Keep the saved column preference. Allow a wider cell for large accessibility text. */
     fun spanSize(contentWidth: Int): Int {
         val preferred = proxyLine.coerceIn(1, 3)
@@ -16,7 +16,7 @@ class ProxyViewConfig(val context: Context, var proxyLine: Int) {
         return 6 / (contentWidth / minimum).toInt().coerceIn(1, preferred)
     }
 
-    private val colorSurface = context.resolveThemedColor(R.attr.dashCard)
+    val groupSurface = context.resolveThemedColor(R.attr.dashGroupSurface)
 
     val clickableBackground =
         context.resolveThemedResourceId(android.R.attr.selectableItemBackground)
@@ -26,12 +26,10 @@ class ProxyViewConfig(val context: Context, var proxyLine: Int) {
 
     val unselectedControl = context.resolveThemedColor(R.attr.dashTextPrimary)
     val unselectedSubtitle = context.resolveThemedColor(R.attr.dashTextSecondary)
-    val cardStroke = context.resolveThemedColor(R.attr.dashCardStroke)
     val delayGood = context.resolveThemedColor(R.attr.dashDelayGood)
     val delayWarn = context.resolveThemedColor(R.attr.dashDelayWarn)
     val delayBad = context.resolveThemedColor(R.attr.dashDelayBad)
-    val unselectedBackground: Int
-        get() = colorSurface
+    val unselectedBackground = if (nested) context.resolveThemedColor(R.attr.dashNodeSurface) else groupSurface
 
     val layoutPadding = context.getPixels(R.dimen.proxy_layout_padding).toFloat()
     private val grid2ContentPadding = context.getPixels(R.dimen.proxy_content_padding).toFloat()

@@ -26,6 +26,8 @@
         <item name="android:textColor">?attr/colorControlNormal</item>
         <item name="android:windowBackground">@color/dash_light_background</item>
         <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashGroupSurface">@color/dash_light_card</item>
+        <item name="dashNodeSurface">@color/dash_light_card_inner</item>
         <item name="dashCard">@color/dash_light_card</item>
         <item name="dashCardInner">@color/dash_light_card_inner</item>
         <item name="dashCardStroke">@color/dash_light_card_stroke</item>
@@ -75,6 +77,8 @@
         <item name="colorClashStopped">?attr/colorSurface</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
         <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashGroupSurface">@color/proxy_dark_group</item>
+        <item name="dashNodeSurface">@color/proxy_dark_node</item>
         <item name="dashCard">@color/dash_dark_card</item>
         <item name="dashCardInner">@color/dash_dark_card_inner</item>
         <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
@@ -132,6 +136,8 @@
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
         <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashGroupSurface">@color/dash_light_card</item>
+        <item name="dashNodeSurface">@color/dash_light_card_inner</item>
         <item name="dashCard">@color/dash_light_card</item>
         <item name="dashCardInner">@color/dash_light_card_inner</item>
         <item name="dashCardStroke">@color/dash_light_card_stroke</item>
@@ -179,6 +185,8 @@
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
         <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashGroupSurface">@color/proxy_dark_group</item>
+        <item name="dashNodeSurface">@color/proxy_dark_node</item>
         <item name="dashCard">@color/dash_dark_card</item>
         <item name="dashCardInner">@color/dash_dark_card_inner</item>
         <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
@@ -222,6 +230,8 @@
         <item name="android:spotShadowAlpha">0.08</item>
 
         <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashGroupSurface">@color/dash_light_card</item>
+        <item name="dashNodeSurface">@color/dash_light_card_inner</item>
         <item name="dashCard">@color/dash_light_card</item>
         <item name="dashCardInner">@color/dash_light_card_inner</item>
         <item name="dashCardStroke">@color/dash_light_card_stroke</item>
@@ -271,6 +281,8 @@
         <item name="android:spotShadowAlpha">0.08</item>
 
         <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashGroupSurface">@color/proxy_dark_group</item>
+        <item name="dashNodeSurface">@color/proxy_dark_node</item>
         <item name="dashCard">@color/dash_dark_card</item>
         <item name="dashCardInner">@color/dash_dark_card_inner</item>
         <item name="dashCardStroke">@color/dash_dark_card_stroke</item>

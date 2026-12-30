@@ -6,8 +6,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -105,7 +107,7 @@ class ProxySearchTest {
         if (offline) view(R.id.offline_view).visibility = View.VISIBLE
         results = view(R.id.search_results) as ProxySearchResults
         bar = view(R.id.search_bar) as ProxySearchBar
-        config = ProxyViewConfig(ctx, 2)
+        config = ProxyViewConfig(ctx, 2, nested = grouped)
         bar.attach(screen, scope, config, 5, grouped, offline, { 4 },
             { i, name -> originalLocated = i == 4 && name == "US West 02"; originalLocated },
             { i, name -> clicks.add(i to name) }, { i, name -> tests.add(i to name) },
@@ -193,6 +195,102 @@ class ProxySearchTest {
             flush()
             assertTrue(view(R.id.grouped_view).isShown)
             assertFalse(results.isShown)
+        }
+    }
+
+    private fun checkStrip(strip: TabLayout) {
+        val chips = (0 until strip.tabCount).map { strip.getTabAt(it)!!.customView as TextView }
+        assertTrue(chips.size >= 2)
+        for (chip in chips) {
+            val hit = chip.parent as View
+            assertEquals(40, chip.height)
+            assertTrue(hit.height >= 48)
+            assertEquals(4, chip.left)
+            assertEquals(4, hit.width - chip.right)
+            assertTrue(chip.width in 1 until strip.width)
+            assertEquals(1, chip.lineCount)
+            assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f,
+                chip.resources.displayMetrics), chip.textSize, 1f)
+        }
+        val bounds = chips.map { chip ->
+            val hit = chip.parent as View
+            hit.left + chip.left to hit.left + chip.right
+        }.sortedBy { it.first }
+        bounds.zipWithNext { a, b -> assertEquals(8, b.first - a.second) }
+    }
+
+    @Test fun bothStripsKeepIntrinsicPillsAndFullSizeHits() {
+        for (rtl in listOf(false, true)) for (dark in listOf(false, true)) {
+            open(false, 320, 2f, rtl, offline = true, dark = dark)
+            input.setText("US")
+            flush()
+            checkStrip(results.getChildAt(0) as TabLayout)
+            bar.dismiss()
+            val strip = view(R.id.tab_layout_view) as TabLayout
+            for (title in listOf("Alpha Network", "自动选择", "Long group name ".repeat(9))) {
+                val chip = LayoutInflater.from(strip.context).inflate(R.layout.item_dash_tab, strip, false) as TextView
+                chip.text = title
+                strip.addTab(strip.newTab().setText(title).setCustomView(chip), false)
+            }
+            flush()
+            checkStrip(strip)
+            assertTrue(strip.canScrollHorizontally(-1) || strip.canScrollHorizontally(1))
+            (strip.getTabAt(2)!!.customView!!.parent as View).performClick()
+            flush()
+            assertEquals(2, strip.selectedTabPosition)
+            assertTrue(view(R.id.offline_view).isShown)
+            assertEquals(view(R.id.header_frame).height, view(R.id.header_glass).height)
+        }
+    }
+
+    @Test fun nestedRowsShareOneSurfaceAndKeepSelectionSeparateFromLatency() {
+        for (rtl in listOf(false, true)) for (dark in listOf(false, true)) {
+            open(true, rtl = rtl, dark = dark)
+            source(1, "Streaming", "US East", 5)
+            input.setText("US")
+            flush()
+            val list = results.getChildAt(0) as RecyclerView
+            val adapter = list.adapter as GroupedProxyAdapter
+            assertEquals(1, list.itemDecorationCount)
+            val image = Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
+            list.draw(Canvas(image))
+            val first = list.findViewHolderForAdapterPosition(1)!!.itemView as ProxyView
+            val selected = list.findViewHolderForAdapterPosition(2)!!.itemView as ProxyView
+            val nextHeader = list.findViewHolderForAdapterPosition(6)!!.itemView
+            val x = first.left + first.width / 2
+            assertTrue(config.groupSurface != config.unselectedBackground)
+            assertEquals(config.groupSurface, image.getPixel(x, first.top))
+            assertEquals(config.unselectedBackground, image.getPixel(x, first.top + 6))
+            assertEquals(config.groupSurface, image.getPixel(x, first.bottom))
+            assertEquals(config.groupSurface, image.getPixel(x, nextHeader.top - 8))
+            assertTrue(config.groupSurface != image.getPixel(x, nextHeader.top))
+            val info = selected.createAccessibilityNodeInfo()
+            assertTrue(info.isSelected)
+            assertTrue(info.actionList.any { it.id == R.id.url_test_view })
+            val before = tests.size
+            val hit = (if (rtl) 25 else first.width - 25).toFloat()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0L, 0L, action, hit, first.height - 26f, 0)
+                assertTrue(first.dispatchTouchEvent(event))
+                event.recycle()
+            }
+            assertEquals(before + 1, tests.size)
+            assertEquals(1 to "US East 01", tests.last())
+            assertTrue(clicks.isEmpty())
+            assertTrue(selected.performAccessibilityAction(R.id.url_test_view, null))
+            assertEquals(1 to "US East 02", tests.last())
+            assertEquals(before + 2, tests.size)
+            adapter.toggle(0)
+            flush()
+            image.eraseColor(0)
+            list.draw(Canvas(image))
+            val folded = list.findViewHolderForAdapterPosition(0)!!.itemView
+            assertEquals(1, adapter.headerPosition(1))
+            assertTrue(config.groupSurface != image.getPixel(x, folded.bottom - 1))
+            assertTrue(config.groupSurface != image.getPixel(list.paddingLeft + 6, folded.bottom - 7))
+            assertEquals(config.groupSurface, image.getPixel(x, folded.bottom - 7))
+            image.recycle()
+            bar.dismiss()
         }
     }
 

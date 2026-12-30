@@ -177,8 +177,10 @@
                 app:tabIndicatorHeight="0dp"
                 app:tabMinWidth="0dp"
                 app:tabMode="scrollable"
-                app:tabPaddingStart="0dp"
-                app:tabPaddingEnd="0dp"
+                app:tabPaddingTop="6dp"
+                app:tabPaddingBottom="6dp"
+                app:tabPaddingStart="4dp"
+                app:tabPaddingEnd="4dp"
                 app:tabRippleColor="@android:color/transparent" />
 
             <TextView
