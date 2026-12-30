@@ -7,7 +7,12 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.design.databinding.DesignMainBinding
+import android.widget.TextView
+import com.github.kr328.clash.design.util.applyDashHeaderScrim
+import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.toBytesString
+import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import java.util.Locale
@@ -21,7 +26,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         ToggleStatus,
         PatchModeRule,
         PatchModeGlobal,
-        PatchModeDirect
+        PatchModeDirect,
+        OpenProfiles,
+        OpenProxy,
+        RefreshProfile
     }
 
     private val binding = DesignMainBinding
@@ -30,9 +38,99 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     override val root: View
         get() = binding.root
 
-    suspend fun setProfileName(name: String?) {
+    /**
+     * FlClash-style profile card from the real active profile.
+     * Rows without real data (no subscription info / no expiry) are
+     * hidden instead of showing invented values.
+     */
+    suspend fun setActiveProfile(profile: Profile?) {
         withContext(Dispatchers.Main) {
-            binding.profileName = name
+            binding.profileName = profile?.name
+            binding.canRefreshProfile =
+                profile != null && profile.imported &&
+                    profile.type != Profile.Type.File
+
+            val updated = if (profile != null && profile.updatedAt > 0) {
+                context.getString(
+                    R.string.dash_format_updated,
+                    (System.currentTimeMillis() - profile.updatedAt)
+                        .coerceAtLeast(0)
+                        .elapsedIntervalString(context)
+                )
+            } else {
+                null
+            }
+            val expire = if (profile != null && profile.expire > 0) {
+                val remaining = profile.expire - System.currentTimeMillis()
+                if (remaining < 0) {
+                    context.getString(R.string.dash_expired)
+                } else {
+                    val days = (remaining + 86_399_999L) / 86_400_000L
+                    context.getString(
+                        R.string.dash_format_expire_days,
+                        days.toInt()
+                    )
+                }
+            } else {
+                null
+            }
+            binding.profileUpdated = updated
+            binding.profileExpire = expire
+            binding.hasProfileMeta = updated != null || expire != null
+
+            val used = (profile?.upload ?: 0L) + (profile?.download ?: 0L)
+            val total = profile?.total ?: 0L
+            if (total > 1) {
+                val percent = (used * 100 / total).coerceIn(0, 100)
+                binding.hasProfileUsage = true
+                binding.profileUsedPercent = context.getString(
+                    R.string.dash_format_used_percent,
+                    percent.toInt()
+                )
+                binding.profileUsage =
+                    used.toBytesString() + " / " + total.toBytesString()
+                binding.profileProgress =
+                    (used * 1000 / total).coerceIn(0, 1000).toInt()
+            } else {
+                binding.hasProfileUsage = false
+                binding.profileUsedPercent = null
+                binding.profileUsage = null
+                binding.profileProgress = 0
+            }
+        }
+    }
+
+    /** Strategy-group card: real group count + first-letter chips. */
+    suspend fun setProxyGroups(names: List<String>) {
+        withContext(Dispatchers.Main) {
+            binding.hasProxyGroups = names.isNotEmpty()
+            binding.proxyGroupCount = names.size.toString()
+
+            val container = binding.groupChips
+            container.removeAllViews()
+            val density = context.resources.displayMetrics.density
+            // Cap chips so a long group list cannot overflow the card;
+            // the count above still shows the real total.
+            names.take(6).forEachIndexed { index, name ->
+                val chip = TextView(context).apply {
+                    text = name.trim().firstOrNull()?.toString() ?: "?"
+                    textSize = 15f
+                    setTextColor(
+                        context.resolveThemedColor(R.attr.dashTextPrimary)
+                    )
+                    gravity = android.view.Gravity.CENTER
+                    includeFontPadding = false
+                    setBackgroundResource(R.drawable.bg_dash_chip_unselected)
+                }
+                val size = (44 * density).toInt()
+                val params = android.widget.LinearLayout.LayoutParams(
+                    size, size
+                ).apply {
+                    // Slight overlap, like the FlClash stacked chips.
+                    if (index > 0) marginStart = (-10 * density).toInt()
+                }
+                container.addView(chip, params)
+            }
         }
     }
 
@@ -147,6 +245,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     init {
         binding.self = this
+        binding.dashHeader.applyDashHeaderScrim()
+        binding.hasProfileMeta = false
+        binding.hasProfileUsage = false
+        binding.canRefreshProfile = false
+        binding.hasProxyGroups = false
+        binding.proxyGroupCount = "0"
+        binding.profileProgress = 0
 
         // Strictly circular power button: clip content and the foreground
         // ripple to the 88dp visual circle inside the 96dp touch box
@@ -188,6 +293,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             binding.statusCard,
             binding.speedCard,
             binding.modeCard,
+            binding.profileCard,
+            binding.groupsCard,
         )
         val rise = 18f * context.resources.displayMetrics.density
         cards.forEach { card ->
