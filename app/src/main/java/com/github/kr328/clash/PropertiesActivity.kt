@@ -15,7 +15,7 @@ import kotlinx.coroutines.selects.select
 import com.github.kr328.clash.design.R
 
 class PropertiesActivity : BaseActivity<PropertiesDesign>() {
-    private var canceled: Boolean = false
+    private var releasing: Boolean = false
     private lateinit var original: Profile
 
     override suspend fun main() {
@@ -26,12 +26,12 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
 
         original = withProfile { queryByUUID(uuid) } ?: return finish()
 
-        design.profile = original
+        design.bind(original)
 
         setContentDesign(design)
 
         defer {
-            canceled = true
+            releasing = true
 
             withProfile { release(uuid) }
         }
@@ -41,9 +41,9 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
                 events.onReceive {
                     when (it) {
                         Event.ActivityStop -> {
-                            val profile = design.profile
+                            val profile = design.draft()
 
-                            if (!canceled && profile != original) {
+                            if (!releasing && profile != null && profile != original) {
                                 withProfile {
                                     patch(profile.uuid, profile.name, profile.source, profile.interval, profile.ageSecretKey)
                                 }
@@ -60,8 +60,8 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
                         PropertiesDesign.Request.BrowseFiles -> {
                             startActivity(FilesActivity::class.intent.setUUID(uuid))
                         }
-                        PropertiesDesign.Request.Commit -> {
-                            design.verifyAndCommit()
+                        is PropertiesDesign.Request.Commit -> {
+                            design.verifyAndCommit(it.profile)
                         }
                     }
                 }
@@ -73,14 +73,16 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
         design?.apply {
             launch {
                 if (!progressing) {
-                    if (original == profile || requestExitWithoutSaving())
+                    if (!dirty || requestExitWithoutSaving()) {
+                        releasing = true
                         finish()
+                    }
                 }
             }
         } ?: return super.onBackPressed()
     }
 
-    private suspend fun PropertiesDesign.verifyAndCommit() {
+    private suspend fun PropertiesDesign.verifyAndCommit(profile: Profile) {
         when {
             profile.name.isBlank() -> {
                 showToast(R.string.empty_name, ToastDuration.Long)
@@ -104,6 +106,7 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
                         }
                     }
 
+                    releasing = true
                     setResult(RESULT_OK)
 
                     finish()
