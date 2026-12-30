@@ -80,12 +80,14 @@ fun PreferenceScreen.addElement(preference: Preference) {
 // Override screens already own a local ConfigurationOverride. Its field reads must
 // finish before measuring the first frame, especially when opening a DNS anchor.
 // SharedPreferences and cross-process providers still run on IO.
-internal fun <T> PreferenceScreen.bindValue(value: KMutableProperty0<T>, bind: (T) -> Unit) {
-    if (editsSnapshot) bind(value.get())
-    else launch(Dispatchers.Main) { bind(withContext(Dispatchers.IO) { value.get() }) }
+internal fun <T> PreferenceScreen.bindValue(read: () -> T, bind: (T) -> Unit) {
+    if (editsSnapshot) bind(read())
+    else launch(Dispatchers.Main) { bind(withContext(Dispatchers.IO) { read() }) }
 }
 
+internal suspend fun <T> PreferenceScreen.editValue(edit: () -> T): T =
+    if (editsSnapshot) edit() else withContext(Dispatchers.IO) { edit() }
+
 internal suspend fun <T> PreferenceScreen.saveValue(value: KMutableProperty0<T>, next: T) {
-    if (editsSnapshot) value.set(next)
-    else withContext(Dispatchers.IO) { value.set(next) }
+    editValue { value.set(next) }
 }

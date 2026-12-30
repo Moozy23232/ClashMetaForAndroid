@@ -58,8 +58,8 @@ fun <T> PreferenceScreen.editableText(
 
     impl.configure()
 
-    bindValue(value) { initial ->
-        impl.text = adapter.from(initial)
+    bindValue({ adapter.from(value.get()) }) { initial ->
+        impl.text = initial
         impl.clicked {
             this@editableText.launch(Dispatchers.Main) {
                 val text = context.requestModelTextInput(
@@ -69,10 +69,11 @@ fun <T> PreferenceScreen.editableText(
                     hint = impl.title,
                 )
 
-                val newValue = adapter.to(text)
-                saveValue(value, newValue)
-
-                impl.text = adapter.from(newValue)
+                impl.text = editValue {
+                    val newValue = adapter.to(text)
+                    value.set(newValue)
+                    adapter.from(newValue)
+                }
             }
         }
     }

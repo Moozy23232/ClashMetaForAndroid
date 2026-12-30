@@ -19,6 +19,10 @@ import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.ConfigurationOverride
 import com.github.kr328.clash.design.OverrideSettingsDesign
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.preference.NullableTextAdapter
+import com.github.kr328.clash.design.preference.editableText
+import com.github.kr328.clash.design.preference.preferenceScreen
+import com.github.kr328.clash.design.util.applyTabTitle
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.*
@@ -32,6 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowApplication
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -170,5 +175,66 @@ class OverrideSettingsTest {
         edit(AlertDialog.BUTTON_NEUTRAL)
         assertNull(config.httpPort)
         assertEquals(activity.getString(R.string.dont_modify), field.child<TextView>(R.id.summary_view).text)
+    }
+
+    @Test fun embeddedTabsRestoreTheSameFadeAfterStandaloneSetup() {
+        open(true)
+        flush()
+        val bar = root.child<ActivityBarLayout>(R.id.activity_bar_layout)
+        for (id in listOf(R.string.profiles, R.string.dash_tools, R.string.proxy)) {
+            bar.applyTabTitle(activity, id)
+            val image = Bitmap.createBitmap(bar.width, bar.height, Bitmap.Config.ARGB_8888)
+            bar.background.setBounds(0, 0, bar.width, bar.height)
+            bar.background.draw(Canvas(image))
+            assertTrue(Color.alpha(image.getPixel(0, 0)) > 240)
+            assertTrue(Color.alpha(image.getPixel(0, bar.height - 1)) < 20)
+            image.recycle()
+        }
+    }
+
+    @Test fun persistedTextReadsAndConvertsOffMainThroughTheRealEditor() {
+        open(false)
+        val main = Looper.getMainLooper().thread
+        val calls = ConcurrentLinkedQueue<String>()
+        fun record(operation: String) {
+            calls.add(if (Thread.currentThread() === main) "main-$operation" else operation)
+        }
+        val stored = object {
+            var port = "8080"
+                get() { record("get"); return field }
+                set(value) { record("set"); field = value }
+        }
+        val converter = object : NullableTextAdapter<String> {
+            override fun from(value: String): String {
+                record("from")
+                return value
+            }
+            override fun to(text: String?): String {
+                record("to")
+                return text.orEmpty()
+            }
+        }
+        val persisted = screen.preferenceScreen(activity) {
+            editableText(stored::port, converter, R.string.http_port)
+        }
+        activity.setContentView(persisted.root)
+        val field = all(persisted.root).filterIsInstance<SettingsSection>().single().getChildAt(0)
+        fun awaitText(expected: String) {
+            val summary = field.child<TextView>(R.id.summary_view)
+            repeat(150) {
+                flush()
+                if (summary.text.toString() == expected) return
+                Thread.sleep(5)
+            }
+            assertEquals(expected, summary.text.toString())
+        }
+        awaitText("8080")
+        field.performClick()
+        flush()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        checkNotNull(dialog.findViewById<EditText>(R.id.text_field)).setText("8090")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        awaitText("8090")
+        assertEquals(listOf("get", "from", "to", "set", "from"), calls.toList())
     }
 }
