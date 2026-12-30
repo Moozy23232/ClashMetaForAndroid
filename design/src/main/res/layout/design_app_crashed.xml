@@ -10,7 +10,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <com.github.kr328.clash.design.view.ObservableScrollView
             android:id="@+id/scroll_root"
@@ -25,8 +26,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:lineSpacingMultiplier="1.5"
-                android:paddingHorizontal="@dimen/logcat_padding_horizontal"
-                android:paddingVertical="@dimen/logcat_padding_vertical"
+                android:paddingStart="@dimen/logcat_padding_horizontal"
+                android:paddingEnd="@dimen/logcat_padding_horizontal"
+                android:paddingTop="@dimen/logcat_padding_vertical"
+                android:paddingBottom="@dimen/logcat_padding_vertical"
+                android:fontFamily="monospace"
+                android:textColor="?attr/dashTextPrimary"
                 android:textIsSelectable="true" />
         </com.github.kr328.clash.design.view.ObservableScrollView>
 

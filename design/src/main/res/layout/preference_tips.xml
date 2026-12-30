@@ -1,23 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layout xmlns:android="http://schemas.android.com/apk/res/android">
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
+        android:background="@drawable/bg_dash_form_input"
         android:orientation="horizontal"
-        android:paddingVertical="@dimen/item_padding_vertical">
+        android:paddingTop="@dimen/item_padding_vertical"
+        android:paddingBottom="@dimen/item_padding_vertical">
 
         <View
             android:layout_width="@dimen/tips_icon_size"
             android:layout_height="@dimen/tips_icon_size"
-            android:layout_marginHorizontal="@dimen/tips_icon_margin"
-            android:background="@drawable/ic_outline_info" />
+            android:layout_marginStart="@dimen/tips_icon_margin"
+            android:layout_marginEnd="@dimen/tips_icon_margin"
+            android:background="@drawable/ic_outline_info"
+            android:backgroundTint="?attr/dashAccent" />
 
         <TextView
             android:id="@+id/tips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="@dimen/item_tailing_margin"
-            android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+            android:textAppearance="@style/DashRowSummary" />
     </LinearLayout>
 </layout>

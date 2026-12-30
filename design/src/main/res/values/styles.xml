@@ -15,4 +15,38 @@
         <item name="colorControlNormal">@color/color_error</item>
         <item name="android:textColor">@color/color_error</item>
     </style>
+
+    <style name="DashShapeSmall" parent="ShapeAppearance.MaterialComponents.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="DashShapeMedium" parent="ShapeAppearance.MaterialComponents.MediumComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="DashShapeLarge" parent="ShapeAppearance.MaterialComponents.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+    <style name="DashPopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_dash_popup</item>
+    </style>
+    <style name="DashRowTitle" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="DashRowSummary" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">?attr/dashTextSecondary</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="DashRowCaption" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">?attr/dashTextSecondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="DashSectionTitle" parent="TextAppearance.MaterialComponents.Subtitle2">
+        <item name="android:textColor">?attr/dashTextSecondary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
 </resources>

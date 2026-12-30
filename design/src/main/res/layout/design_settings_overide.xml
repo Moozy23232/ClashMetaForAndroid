@@ -48,13 +48,13 @@
 
                 <ImageView
                     android:id="@+id/clear_view"
-                    android:layout_width="@dimen/item_tailing_component_size"
-                    android:layout_height="@dimen/item_tailing_component_size"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:layout_gravity="end|center_vertical"
-                    android:layout_marginStart="@dimen/item_tailing_margin"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_dash_toolbar_button"
                     android:clickable="true"
                     android:contentDescription="@string/reset"
                     android:focusable="true"

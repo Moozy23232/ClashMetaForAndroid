@@ -2,6 +2,9 @@ package com.github.kr328.clash
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
@@ -25,16 +28,22 @@ import com.github.kr328.clash.design.ShellDesign
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.view.HorizontalScrollableHost
+import com.github.kr328.clash.remote.StatusClient
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.AppUpdater
+import com.github.kr328.clash.util.ExitIpProbe
 import com.github.kr328.clash.util.OfflineGroup
 import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -42,8 +51,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.withTimeout
 import com.github.kr328.clash.design.R as DesignR
 
 /**
@@ -79,6 +87,95 @@ class MainActivity : BaseActivity<ShellDesign>() {
         shell.setPageView(ShellDesign.TAB_TOOLS, settings.root)
 
         setContentDesign(shell)
+
+        // Only a deliberate tap queries IPQuery. The current route is checked
+        // before/after; we never change a selector or force the physical network.
+        val connections = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val statusClient = StatusClient(this)
+        data class ExitRoute(val running: Boolean, val network: Network, val startedAt: Long?)
+        suspend fun exitRoute(): ExitRoute? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+            val status = withContext(Dispatchers.IO) { statusClient.runtimeStatus() } ?: return null
+            if (!activityStarted || shell.currentTab != ShellDesign.TAB_DASHBOARD) return null
+            val network = connections?.activeNetwork ?: return null
+            val caps = connections.getNetworkCapabilities(network) ?: return null
+            val ownerMatches = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                caps.ownerUid == android.os.Process.myUid()
+            if (!ExitIpProbe.routeAllowed(
+                    clashRunning, status.running, status.vpnReady,
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN), ownerMatches
+                )
+            ) return null
+            return ExitRoute(status.running, network, status.startedAt)
+        }
+        var exitProbe: Job? = null
+        var exitGeneration = 0L
+        fun invalidateExitProbe() {
+            exitGeneration++
+            exitProbe?.cancel()
+            exitProbe = null
+            dashboard.setExitProbe(detail = getString(
+                if (clashRunning) DesignR.string.exit_probe_notice else DesignR.string.exit_probe_system_notice
+            ))
+        }
+        fun checkExitProbe() {
+            invalidateExitProbe()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_unsupported))
+                return
+            }
+            val generation = exitGeneration
+            dashboard.setExitProbe(title = getString(DesignR.string.exit_probe_checking), checking = true)
+            exitProbe = launch {
+                try {
+                    val route = exitRoute()
+                    if (route == null) {
+                        dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_unavailable))
+                        return@launch
+                    }
+                    val info = withTimeout(12_000L) { ExitIpProbe.query(route.network) }
+                    if (!isActive || generation != exitGeneration) return@launch
+                    if (route != exitRoute()) {
+                        invalidateExitProbe()
+                        return@launch
+                    }
+                    val type = getString(when (info.type) {
+                        ExitIpProbe.Type.RESIDENTIAL -> DesignR.string.exit_probe_residential
+                        ExitIpProbe.Type.HOSTING -> DesignR.string.exit_probe_hosting
+                        ExitIpProbe.Type.MOBILE -> DesignR.string.exit_probe_mobile
+                        ExitIpProbe.Type.UNKNOWN -> DesignR.string.exit_probe_unknown
+                    })
+                    val quality = getString(when {
+                        info.score == null -> DesignR.string.exit_probe_quality_unknown
+                        info.score >= 80 -> DesignR.string.exit_probe_quality_good
+                        info.score >= 50 -> DesignR.string.exit_probe_quality_normal
+                        else -> DesignR.string.exit_probe_quality_risky
+                    })
+                    val flag = info.country?.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }?.joinToString("")
+                    val scope = getString(if (route.running) DesignR.string.exit_probe_scope_vpn else DesignR.string.exit_probe_scope_system)
+                    val org = info.organization?.let { getString(DesignR.string.exit_probe_organization, it) }
+                        ?: getString(DesignR.string.exit_probe_org_unknown)
+                    dashboard.setExitProbe(
+                        title = listOfNotNull(flag, info.ip).joinToString(" "),
+                        detail = listOf(scope, org, getString(DesignR.string.exit_probe_estimate)).joinToString("\n"),
+                        type = type, quality = quality, score = info.score
+                    )
+                } catch (_: TimeoutCancellationException) {
+                    if (generation == exitGeneration) dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_failed))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (isActive && generation == exitGeneration) dashboard.setExitProbe(detail = getString(DesignR.string.exit_probe_failed))
+                }
+            }
+        }
+        var runningSince: Long? = null
+        suspend fun refreshRunningDuration() {
+            runningSince = if (clashRunning) withContext(Dispatchers.IO) {
+                statusClient.runtimeStatus()?.takeIf { it.running }?.startedAt
+            } else null
+            dashboard.setRunningDuration(runningSince)
+        }
 
         // ---- Proxy page (recreated when the group list changes) ----
         val proxyRequests = Channel<ProxyDesign.Request>(Channel.UNLIMITED)
@@ -235,6 +332,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
         }
 
         dashboard.fetch(settings)
+        invalidateExitProbe()
+        refreshRunningDuration()
         refreshDashboardGroups()
         ensureProxyPage(reload = false)
         profiles.fetch()
@@ -253,6 +352,8 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> {
+                            invalidateExitProbe()
+                            refreshRunningDuration()
                             offlineCacheKey = null
                             offlineCache = emptyList()
                             dashboard.fetch(settings)
@@ -264,15 +365,19 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 profiles.fetch()
                             }
                         }
+                        Event.ActivityStop -> invalidateExitProbe()
                         else -> Unit
                     }
                 }
                 shell.tabChanges.onReceive {
+                    if (it != ShellDesign.TAB_DASHBOARD && exitProbe?.isActive == true) invalidateExitProbe()
                     onTabSelected(it)
                 }
                 dashboard.requests.onReceive {
                     when (it) {
+                        MainDesign.Request.CheckExitIp -> checkExitProbe()
                         MainDesign.Request.ToggleStatus -> {
+                            invalidateExitProbe()
                             if (clashRunning)
                                 stopClashService()
                             else
@@ -303,6 +408,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
 
                             if (clashRunning) {
+                                invalidateExitProbe()
                                 withClash {
                                     val o = queryOverride(Clash.OverrideSlot.Session)
 
@@ -377,6 +483,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         is ProxyDesign.Request.Select -> {
                             if (proxyOffline) return@onReceive
                             if (request.index in names.indices) {
+                                invalidateExitProbe()
                                 withClash {
                                     patchSelector(names[request.index], request.name)
 
@@ -416,6 +523,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {
+                            invalidateExitProbe()
                             design.showModeSwitchTips()
 
                             withClash {
@@ -456,6 +564,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 PropertiesActivity::class.intent.setUUID(it.profile.uuid)
                             )
                         is ProfilesDesign.Request.Active -> {
+                            invalidateExitProbe()
                             withProfile {
                                 if (it.profile.imported)
                                     setActive(it.profile)
@@ -507,6 +616,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                     shell.currentTab == ShellDesign.TAB_DASHBOARD
                 ) {
                     dashboardTicker.onReceive {
+                        dashboard.setRunningDuration(runningSince)
                         dashboard.fetchTraffic()
                     }
                 }

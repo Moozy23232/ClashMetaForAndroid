@@ -19,7 +19,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <include
             android:id="@+id/main_list"
@@ -47,13 +48,13 @@
 
                 <ImageView
                     android:id="@+id/new_view"
-                    android:layout_width="@dimen/item_tailing_component_size"
-                    android:layout_height="@dimen/item_tailing_component_size"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:layout_gravity="end|center_vertical"
-                    android:layout_marginStart="@dimen/item_tailing_margin"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_dash_toolbar_button"
                     android:clickable="true"
                     android:contentDescription="@string/_new"
                     android:focusable="true"

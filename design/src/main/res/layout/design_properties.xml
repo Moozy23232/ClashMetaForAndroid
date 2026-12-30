@@ -20,7 +20,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <com.github.kr328.clash.design.view.ObservableScrollView
             android:id="@+id/scroll_root"
@@ -32,6 +33,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingStart="@dimen/dash_page_padding"
+                android:paddingEnd="@dimen/dash_page_padding"
                 android:paddingTop="@{(float) self.surface.insets.top + @dimen/toolbar_height}"
                 android:paddingBottom="@{self.surface.insets.bottom}">
 
@@ -40,12 +43,14 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingVertical="@dimen/item_padding_vertical">
+                    android:paddingTop="@dimen/item_padding_vertical"
+                    android:paddingBottom="@dimen/item_padding_vertical">
 
                     <View
                         android:layout_width="@dimen/tips_icon_size"
                         android:layout_height="@dimen/tips_icon_size"
-                        android:layout_marginHorizontal="@dimen/tips_icon_margin"
+                        android:layout_marginStart="@dimen/tips_icon_margin"
+                        android:layout_marginEnd="@dimen/tips_icon_margin"
                         android:background="@drawable/ic_outline_info" />
 
                     <TextView
@@ -53,13 +58,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="@dimen/item_tailing_margin"
-                        android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+                        android:textAppearance="@style/DashRowSummary" />
                 </LinearLayout>
 
                 <com.github.kr328.clash.design.view.ActionTextField
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="@dimen/properties_element_margin_vertical"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
                     android:onClick="@{() -> self.inputName()}"
                     app:icon="@drawable/ic_outline_label"
                     app:placeholder="@string/profile_name"
@@ -69,7 +75,8 @@
                 <com.github.kr328.clash.design.view.ActionTextField
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="@dimen/properties_element_margin_vertical"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
                     android:onClick="@{() -> self.inputUrl()}"
                     app:enabled="@{profile.type != Type.File}"
                     app:icon="@drawable/ic_outline_inbox"
@@ -80,7 +87,8 @@
                 <com.github.kr328.clash.design.view.ActionTextField
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="@dimen/properties_element_margin_vertical"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
                     android:onClick="@{() -> self.inputAgeSecretKey()}"
                     app:icon="@drawable/ic_baseline_key"
                     app:placeholder="@string/age_secret_key_hint"
@@ -90,7 +98,8 @@
                 <com.github.kr328.clash.design.view.ActionTextField
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="@dimen/properties_element_margin_vertical"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
                     android:onClick="@{() -> self.inputInterval()}"
                     app:enabled="@{profile.type != Type.File}"
                     app:icon="@drawable/ic_outline_update"
@@ -101,7 +110,8 @@
                 <com.github.kr328.clash.design.view.ActionLabel
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="@dimen/properties_element_margin_vertical"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
                     android:onClick="@{() -> self.requestBrowseFiles()}"
                     app:icon="@drawable/ic_outline_folder"
                     app:subtext="@string/browse_configuration_providers"
@@ -143,10 +153,10 @@
                         android:visibility="@{processing ? View.VISIBLE : View.GONE}" />
 
                     <ImageView
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:layout_gravity="end|center_vertical"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="@drawable/bg_dash_toolbar_button"
                         android:clickable="true"
                         android:contentDescription="@string/save"
                         android:focusable="true"

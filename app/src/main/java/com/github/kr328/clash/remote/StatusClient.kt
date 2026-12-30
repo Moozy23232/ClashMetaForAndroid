@@ -31,4 +31,24 @@ class StatusClient(private val context: Context) {
             null
         }
     }
+
+    data class RuntimeStatus(
+        val running: Boolean,
+        val vpnReady: Boolean,
+        val startedAt: Long?,
+    )
+
+    fun runtimeStatus(): RuntimeStatus? = try {
+        context.contentResolver.call(uri, StatusProvider.METHOD_RUNTIME_STATUS, null, null)
+            ?.takeIf { it.containsKey("running") }
+            ?.let { status ->
+                RuntimeStatus(
+                    status.getBoolean("running"),
+                    status.getBoolean("vpnReady"),
+                    status.getLong("runningSinceElapsed", -1L).takeIf { it >= 0 },
+                )
+            }
+    } catch (_: Exception) {
+        null
+    }
 }

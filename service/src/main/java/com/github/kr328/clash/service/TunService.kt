@@ -45,6 +45,7 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
 
         try {
             tun.open()
+            StatusProvider.vpnReady = true
 
             while (isActive) {
                 val quit = select<Boolean> {
@@ -72,6 +73,7 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
 
             reason = e.message
         } finally {
+            StatusProvider.vpnReady = false
             withContext(NonCancellable) {
                 tun.close()
 

@@ -1,6 +1,12 @@
 package com.github.kr328.clash.design
 
 import android.content.Context
+import android.content.Intent
+import android.app.NotificationManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import com.github.kr328.clash.service.clash.module.StaticNotificationModule
 import android.view.View
 import com.github.kr328.clash.design.databinding.DesignSettingsCommonBinding
 import com.github.kr328.clash.design.model.Behavior
@@ -90,6 +96,16 @@ class AppSettingsDesign(
 
             category(R.string.service)
 
+            clickable(
+                title = R.string.service_notification_settings,
+                icon = R.drawable.ic_baseline_domain,
+                summary = R.string.service_notification_settings_desc
+            ) {
+                clicked {
+                    openNotificationSettings(context)
+                }
+            }
+
             switch(
                 value = srvStore::dynamicNotification,
                 icon = R.drawable.ic_baseline_domain,
@@ -101,5 +117,36 @@ class AppSettingsDesign(
         }
 
         binding.content.addView(screen.root)
+    }
+
+    private fun openNotificationSettings(context: Context) {
+        // Channel settings are only available once the service has created it.
+        val detail = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val channel = StaticNotificationModule.CHANNEL_ID
+            val settings = if (manager?.getNotificationChannel(channel) != null) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            }
+            settings.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            if (openSettings(context, settings)) return
+        }
+        if (!openSettings(context, detail)) {
+            android.widget.Toast.makeText(context, R.string.notification_settings_unavailable,
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSettings(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent)
+        true
+    } catch (_: android.content.ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }

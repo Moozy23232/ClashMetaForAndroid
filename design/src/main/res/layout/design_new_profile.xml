@@ -11,7 +11,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <include
             android:id="@+id/main_list"

@@ -12,7 +12,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -40,13 +41,13 @@
 
                     <ImageView
                         android:id="@+id/delete_view"
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:layout_alignParentEnd="true"
                         android:layout_centerVertical="true"
                         android:layout_gravity="end|center_vertical"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_dash_toolbar_button"
                         android:clickable="true"
                         android:contentDescription="@string/delete_all_logs"
                         android:focusable="true"
@@ -60,6 +61,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:onClick="@{() -> self.requests.offer(Request.StartLogcat.INSTANCE)}"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
                 app:icon="@drawable/ic_baseline_adb"
                 app:subtext="@string/tap_to_start"
                 app:text="@string/clash_logcat" />
@@ -67,16 +70,17 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="?attr/colorControlHighlight" />
+                android:background="?attr/dashCardStroke" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingVertical="@dimen/item_padding_vertical"
-                android:paddingStart="@{@dimen/item_header_component_size + @dimen/item_header_margin * 2}"
+                android:paddingTop="@dimen/item_padding_vertical"
+                android:paddingBottom="@dimen/item_padding_vertical"
+                android:paddingStart="18dp"
                 android:paddingEnd="@dimen/item_tailing_margin"
                 android:text="@string/history"
-                android:textColor="?attr/colorControlActivated" />
+                android:textAppearance="@style/DashSectionTitle" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler_list"

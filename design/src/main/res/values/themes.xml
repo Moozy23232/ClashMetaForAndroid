@@ -13,9 +13,9 @@
         <item name="paddingBottomSystemWindowInsets">false</item>
         <item name="paddingLeftSystemWindowInsets">false</item>
 
-        <item name="colorPrimary">@color/color_clash_light</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorPrimary">@color/dash_light_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorControlNormal">@color/dash_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
 
@@ -24,7 +24,33 @@
         <item name="colorOnSecondary">?attr/colorOnPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
-        <item name="android:windowBackground">@color/color_light_background</item>
+        <item name="android:windowBackground">@color/dash_light_background</item>
+        <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashCard">@color/dash_light_card</item>
+        <item name="dashCardInner">@color/dash_light_card_inner</item>
+        <item name="dashCardStroke">@color/dash_light_card_stroke</item>
+        <item name="dashNav">@color/dash_light_nav</item>
+        <item name="dashNavGlass">@color/dash_light_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_light_nav_stroke</item>
+        <item name="dashNavSelected">@color/dash_light_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_light_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_light_text_secondary</item>
+        <item name="dashAccent">@color/dash_light_accent</item>
+        <item name="dashAccentSoft">@color/dash_light_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_light_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_light_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_light_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
+        <item name="android:colorBackground">@color/dash_light_background</item>
+        <item name="colorSurface">@color/dash_light_card</item>
+        <item name="colorOnSurface">@color/dash_light_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_light_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppFullScreenDialogDarkBase" parent="Theme.MaterialComponents.Dialog">
@@ -36,11 +62,11 @@
         <item name="paddingBottomSystemWindowInsets">false</item>
         <item name="paddingLeftSystemWindowInsets">false</item>
 
-        <item name="colorPrimary">@color/color_clash_dark</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSurface">@color/color_dark_surface</item>
+        <item name="colorPrimary">@color/dash_dark_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorSurface">@color/dash_dark_card</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
-        <item name="android:windowBackground">@color/color_dark_background</item>
+        <item name="android:windowBackground">@color/dash_dark_background</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -48,6 +74,32 @@
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="colorClashStopped">?attr/colorSurface</item>
         <item name="android:textColor">?attr/colorControlNormal</item>
+        <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashCard">@color/dash_dark_card</item>
+        <item name="dashCardInner">@color/dash_dark_card_inner</item>
+        <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
+        <item name="dashNav">@color/dash_dark_nav</item>
+        <item name="dashNavGlass">@color/dash_dark_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_dark_nav_stroke</item>
+        <item name="dashNavSelected">@color/dash_dark_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_dark_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_dark_text_secondary</item>
+        <item name="dashAccent">@color/dash_dark_accent</item>
+        <item name="dashAccentSoft">@color/dash_dark_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_dark_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_dark_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_dark_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
+        <item name="android:colorBackground">@color/dash_dark_background</item>
+        <item name="colorOnSurface">@color/dash_dark_text_primary</item>
+        <item name="colorControlNormal">@color/dash_dark_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_dark_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppFullScreenDialogLight" parent="AppFullScreenDialogLightBase">
@@ -66,9 +118,9 @@
         <item name="paddingBottomSystemWindowInsets">false</item>
         <item name="paddingLeftSystemWindowInsets">false</item>
 
-        <item name="colorPrimary">@color/color_clash_light</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorPrimary">@color/dash_light_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorControlNormal">@color/dash_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
 
@@ -79,6 +131,32 @@
         <item name="android:textColor">?attr/colorControlNormal</item>
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
+        <item name="dashBackground">@color/dash_light_background</item>
+        <item name="dashCard">@color/dash_light_card</item>
+        <item name="dashCardInner">@color/dash_light_card_inner</item>
+        <item name="dashCardStroke">@color/dash_light_card_stroke</item>
+        <item name="dashNav">@color/dash_light_nav</item>
+        <item name="dashNavGlass">@color/dash_light_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_light_nav_stroke</item>
+        <item name="dashNavSelected">@color/dash_light_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_light_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_light_text_secondary</item>
+        <item name="dashAccent">@color/dash_light_accent</item>
+        <item name="dashAccentSoft">@color/dash_light_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_light_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_light_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_light_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
+        <item name="android:colorBackground">@color/dash_light_background</item>
+        <item name="colorSurface">@color/dash_light_card</item>
+        <item name="colorOnSurface">@color/dash_light_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_light_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppBottomSheetDialogDarkBase" parent="Theme.MaterialComponents.BottomSheetDialog">
@@ -87,9 +165,9 @@
         <item name="paddingBottomSystemWindowInsets">false</item>
         <item name="paddingLeftSystemWindowInsets">false</item>
 
-        <item name="colorPrimary">@color/color_clash_dark</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSurface">@color/color_dark_surface</item>
+        <item name="colorPrimary">@color/dash_dark_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorSurface">@color/dash_dark_card</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
@@ -100,6 +178,32 @@
         <item name="android:textColor">?attr/colorControlNormal</item>
 
         <item name="bottomSheetStyle">@style/AppBottomSheetStyle</item>
+        <item name="dashBackground">@color/dash_dark_background</item>
+        <item name="dashCard">@color/dash_dark_card</item>
+        <item name="dashCardInner">@color/dash_dark_card_inner</item>
+        <item name="dashCardStroke">@color/dash_dark_card_stroke</item>
+        <item name="dashNav">@color/dash_dark_nav</item>
+        <item name="dashNavGlass">@color/dash_dark_nav_glass</item>
+        <item name="dashNavStroke">@color/dash_dark_nav_stroke</item>
+        <item name="dashNavSelected">@color/dash_dark_nav_selected</item>
+        <item name="dashTextPrimary">@color/dash_dark_text_primary</item>
+        <item name="dashTextSecondary">@color/dash_dark_text_secondary</item>
+        <item name="dashAccent">@color/dash_dark_accent</item>
+        <item name="dashAccentSoft">@color/dash_dark_accent_soft</item>
+        <item name="dashDelayGood">@color/dash_dark_delay_good</item>
+        <item name="dashDelayWarn">@color/dash_dark_delay_warn</item>
+        <item name="dashDelayBad">@color/dash_dark_delay_bad</item>
+        <item name="dashOnAccentColor">@color/dash_on_accent</item>
+        <item name="android:colorBackground">@color/dash_dark_background</item>
+        <item name="colorOnSurface">@color/dash_dark_text_primary</item>
+        <item name="colorControlNormal">@color/dash_dark_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_dark_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppBottomSheetDialogLight" parent="AppBottomSheetDialogLightBase">
@@ -113,7 +217,7 @@
     </style>
 
     <style name="AppThemeLightBase" parent="Theme.MaterialComponents.Light.NoActionBar">
-        <item name="android:windowBackground">@color/color_light_background</item>
+        <item name="android:windowBackground">@color/dash_light_background</item>
         <item name="android:ambientShadowAlpha">0.08</item>
         <item name="android:spotShadowAlpha">0.08</item>
 
@@ -134,9 +238,9 @@
         <item name="dashDelayBad">@color/dash_light_delay_bad</item>
         <item name="dashOnAccentColor">@color/dash_on_accent</item>
 
-        <item name="colorPrimary">@color/color_clash_light</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorControlNormal">@android:color/black</item>
+        <item name="colorPrimary">@color/dash_light_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorControlNormal">@color/dash_light_text_primary</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
 
@@ -149,10 +253,20 @@
 
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogLight</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogLight</item>
+        <item name="android:colorBackground">@color/dash_light_background</item>
+        <item name="colorSurface">@color/dash_light_card</item>
+        <item name="colorOnSurface">@color/dash_light_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_light_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppThemeDarkBase" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="android:windowBackground">@color/color_dark_background</item>
+        <item name="android:windowBackground">@color/dash_dark_background</item>
         <item name="android:ambientShadowAlpha">0.08</item>
         <item name="android:spotShadowAlpha">0.08</item>
 
@@ -173,10 +287,10 @@
         <item name="dashDelayBad">@color/dash_dark_delay_bad</item>
         <item name="dashOnAccentColor">@color/dash_on_accent</item>
 
-        <item name="colorPrimary">@color/color_clash_dark</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSurface">@color/color_dark_surface</item>
-        <item name="colorControlNormal">@android:color/white</item>
+        <item name="colorPrimary">@color/dash_dark_accent</item>
+        <item name="colorOnPrimary">@color/material_on_coral</item>
+        <item name="colorSurface">@color/dash_dark_card</item>
+        <item name="colorControlNormal">@color/dash_dark_text_primary</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
@@ -189,6 +303,15 @@
 
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogDark</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogDark</item>
+        <item name="android:colorBackground">@color/dash_dark_background</item>
+        <item name="colorOnSurface">@color/dash_dark_text_primary</item>
+        <item name="android:textColorPrimary">@color/dash_dark_text_primary</item>
+        <item name="android:textColorSecondary">@color/dash_dark_text_secondary</item>
+        <item name="colorControlHighlight">@color/dash_press_overlay</item>
+        <item name="shapeAppearanceSmallComponent">@style/DashShapeSmall</item>
+        <item name="shapeAppearanceMediumComponent">@style/DashShapeMedium</item>
+        <item name="shapeAppearanceLargeComponent">@style/DashShapeLarge</item>
+        <item name="popupMenuStyle">@style/DashPopupMenu</item>
     </style>
 
     <style name="AppThemeLight" parent="AppThemeLightBase">

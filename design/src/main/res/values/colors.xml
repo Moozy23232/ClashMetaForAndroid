@@ -50,8 +50,10 @@
     <color name="dash_dark_delay_bad">#FFFF8A80</color>
 
     <color name="dash_accent_coral">#FFFF6B5E</color>
+    <color name="material_on_coral">#FF161212</color>
     <color name="dash_on_accent">#FFFFFFFF</color>
     <color name="dash_pill_running_bg">#FF7ED491</color>
     <color name="dash_pill_running_text">#FF14301B</color>
     <color name="dash_pill_running_dot">#FF1E7A34</color>
+    <color name="dash_press_overlay">#1AE8503F</color>
 </resources>

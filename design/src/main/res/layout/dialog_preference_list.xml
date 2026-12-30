@@ -26,10 +26,13 @@
                 android:layout_alignTop="@id/new_view"
                 android:layout_alignBottom="@id/new_view"
                 android:layout_alignParentStart="true"
-                android:layout_marginHorizontal="@dimen/item_header_margin"
+                android:layout_marginStart="@dimen/item_header_margin"
+                android:layout_marginEnd="@dimen/item_header_margin"
                 android:layout_toStartOf="@id/new_view"
                 android:gravity="center_vertical"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6" />
+                android:textColor="?attr/dashTextPrimary"
+                android:textSize="23sp"
+                android:textStyle="bold" />
 
             <ImageView
                 android:id="@+id/new_view"
@@ -37,7 +40,7 @@
                 android:layout_height="@dimen/item_tailing_component_size"
                 android:layout_alignParentEnd="true"
                 android:layout_margin="@dimen/item_tailing_margin"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/bg_dash_toolbar_button"
                 android:clickable="true"
                 android:contentDescription="@string/_new"
                 android:focusable="true"

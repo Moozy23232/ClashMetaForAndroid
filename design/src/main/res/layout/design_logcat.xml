@@ -15,7 +15,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="@{self.surface.insets.start}"
-        android:paddingEnd="@{self.surface.insets.end}">
+        android:paddingEnd="@{self.surface.insets.end}"
+        android:background="?attr/dashBackground">
 
         <com.github.kr328.clash.design.view.AppRecyclerView
             android:id="@+id/recycler_list"
@@ -57,10 +58,10 @@
                         android:visibility="@{streaming ? View.GONE : View.VISIBLE}">
 
                         <ImageView
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
-                            android:layout_marginStart="@dimen/item_tailing_margin"
-                            android:background="?selectableItemBackgroundBorderless"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_dash_toolbar_button"
                             android:clickable="true"
                             android:contentDescription="@string/delete"
                             android:focusable="true"
@@ -69,10 +70,10 @@
                             android:src="@drawable/ic_baseline_delete" />
 
                         <ImageView
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
-                            android:layout_marginStart="@dimen/item_tailing_margin"
-                            android:background="?selectableItemBackgroundBorderless"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_dash_toolbar_button"
                             android:clickable="true"
                             android:contentDescription="@string/export"
                             android:focusable="true"
@@ -82,11 +83,11 @@
                     </LinearLayout>
 
                     <ImageView
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:layout_gravity="end"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:background="?selectableItemBackgroundBorderless"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_dash_toolbar_button"
                         android:clickable="true"
                         android:contentDescription="@string/close"
                         android:focusable="true"

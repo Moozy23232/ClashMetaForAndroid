@@ -6,7 +6,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.databinding.AdapterAppBinding
 import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.util.layoutInflater
-import com.github.kr328.clash.design.util.root
 
 class AppAdapter(
     private val context: Context,
@@ -23,7 +22,7 @@ class AppAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         return Holder(
             AdapterAppBinding
-                .inflate(context.layoutInflater, context.root, false)
+                .inflate(context.layoutInflater, parent, false)
         )
     }
 
