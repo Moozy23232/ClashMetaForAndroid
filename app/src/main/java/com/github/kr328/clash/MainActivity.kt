@@ -68,17 +68,28 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     ToastDuration.Long
                                 )
                         }
-                        is MainDesign.Request.PatchMode -> {
+                        MainDesign.Request.PatchModeRule,
+                        MainDesign.Request.PatchModeGlobal,
+                        MainDesign.Request.PatchModeDirect -> {
+                            val mode = when (it) {
+                                MainDesign.Request.PatchModeGlobal ->
+                                    com.github.kr328.clash.core.model.TunnelState.Mode.Global
+                                MainDesign.Request.PatchModeDirect ->
+                                    com.github.kr328.clash.core.model.TunnelState.Mode.Direct
+                                else ->
+                                    com.github.kr328.clash.core.model.TunnelState.Mode.Rule
+                            }
+
                             if (clashRunning) {
                                 withClash {
                                     val o = queryOverride(Clash.OverrideSlot.Session)
 
-                                    o.mode = it.mode
+                                    o.mode = mode
 
                                     patchOverride(Clash.OverrideSlot.Session, o)
                                 }
 
-                                design.setMode(it.mode)
+                                design.setMode(mode)
                             } else {
                                 design.showToast(
                                     DesignR.string.dash_requires_running,
