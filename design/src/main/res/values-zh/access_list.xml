@@ -5,4 +5,5 @@
     <string name="access_count">已选 %1$d 项</string>
     <string name="access_select_results">选中所有搜索结果</string>
     <string name="access_clear_results">取消选中所有搜索结果</string>
+    <string name="access_all_hint">允许所有应用。仅在「网络」中选择允许或排除指定应用后，列表才生效。</string>
 </resources>

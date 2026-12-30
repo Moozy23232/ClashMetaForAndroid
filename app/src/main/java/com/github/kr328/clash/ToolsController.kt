@@ -66,6 +66,8 @@ internal class ToolsController(
         leave()
         if (!visible()) return
         val started = running()
+        // System settings are available even if the remote service is still connecting.
+        settings.refreshDevice(ui.darkMode)
         refreshJob = activity.launch {
             val state = try {
                 withClash {
@@ -75,7 +77,6 @@ internal class ToolsController(
                         stack = service.tunStackMode,
                         access = service.accessControlMode,
                         dns = queryOverride(Clash.OverrideSlot.Persist).dns.enable,
-                        darkMode = ui.darkMode,
                         showSpeed = service.dynamicNotification,
                         traffic = if (started) queryTrafficTotal() else null,
                         providers = if (started) queryProviders().size else 0,

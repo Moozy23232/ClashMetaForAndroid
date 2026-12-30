@@ -56,7 +56,7 @@ internal class AccessList(
         list.layoutManager = manager
         list.adapter = rows
         view<TextView>(R.id.access_mode).setText(when (mode) {
-            AccessControlMode.AcceptAll -> R.string.allow_all_apps
+            AccessControlMode.AcceptAll -> R.string.access_all_hint
             AccessControlMode.AcceptSelected -> R.string.allow_selected_apps
             AccessControlMode.DenySelected -> R.string.deny_selected_apps
         })

@@ -40,7 +40,6 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
         val stack: String,
         val access: AccessControlMode,
         val dns: Boolean?,
-        val darkMode: DarkMode,
         val showSpeed: Boolean,
         val traffic: Long?,
         val providers: Int,
@@ -116,14 +115,6 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
             values.traffic == null -> context.getString(R.string.unavailable)
             else -> context.getString(R.string.tools_run_usage, values.traffic.trafficTotal())
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            val locale = context.getSystemService(LocaleManager::class.java)?.applicationLocales
-                ?.takeUnless { it.isEmpty }?.get(0)
-            binding.toolLanguage.subtitle = locale?.getDisplayName(locale)
-                ?: context.getString(R.string.tools_default)
-        }
-        binding.toolTheme.subtitle = themeLabel(values.darkMode)
-        binding.toolNotifications.subtitle = context.getString(notificationStatus())
         binding.toolSpeed.apply {
             switchView.isChecked = values.showSpeed
             switchView.isEnabled = !values.running
@@ -131,6 +122,17 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
             summaryView.setText(R.string.tools_when_stopped)
             summaryView.visibility = if (values.running) View.VISIBLE else View.GONE
         }
+    }
+
+    fun refreshDevice(mode: DarkMode) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val locale = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+                ?.takeUnless { it.isEmpty }?.get(0)
+            binding.toolLanguage.subtitle = locale?.getDisplayName(locale)
+                ?: context.getString(R.string.tools_default)
+        }
+        binding.toolTheme.subtitle = themeLabel(mode)
+        binding.toolNotifications.subtitle = context.getString(notificationStatus())
     }
 
     private fun notificationStatus(): Int {

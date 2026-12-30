@@ -133,6 +133,25 @@ class AccessListTest {
         assertTrue(content.dismiss())
     }
 
+    @Test fun allowAllCanEditTheListAndExplainsWhenItWillApply() {
+        for (dark in listOf(true, false)) {
+            val ctx = context(2f, dark)
+            val root = LayoutInflater.from(ctx).inflate(R.layout.design_access_control, null)
+            val chosen = mutableSetOf<String>()
+            val content = AccessList(root, scope, chosen, AccessControlMode.AcceptAll, Dispatchers.Unconfined)
+            content.submit(samples)
+            show(root, 320, rtl = !dark)
+            val list = root.child<RecyclerView>(R.id.recycler_list)
+            val mode = root.child<TextView>(R.id.access_mode)
+            assertEquals(ctx.getString(R.string.access_all_hint), mode.text)
+            assertTrue(mode.height >= mode.layout.height)
+            assertTrue(list.childCount > 0 && list.bottom <= root.child<View>(R.id.access_status).top)
+            list.getChildAt(0).performClick()
+            assertEquals(1, chosen.size)
+            assertEquals(ctx.getString(R.string.access_all_hint), mode.text)
+        }
+    }
+
     @Test fun virtualizedRowsHaveReadableLabelsStateAndUnobstructedActions() {
         for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1.3f)) {
             for (dark in listOf(true, false)) for (rtl in listOf(false, true)) {

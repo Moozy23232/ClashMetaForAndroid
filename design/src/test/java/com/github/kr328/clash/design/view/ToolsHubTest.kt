@@ -83,14 +83,16 @@ class ToolsHubTest {
 
     private val values = SettingsDesign.Values(
         true, true, "mixed", AccessControlMode.AcceptSelected, false,
-        DarkMode.Auto, true, (512L shl 32) or 1024L, 2
+        true, (512L shl 32) or 1024L, 2
     )
 
     @Test fun entryRowsForwardExactlyOneActionIncludingAfterRefresh() {
         val ctx = context(1f, true)
         val hub = SettingsDesign(ctx)
         hub.setTabTitle()
+        hub.refreshDevice(DarkMode.Auto)
         hub.refresh(values)
+        hub.refreshDevice(DarkMode.Auto)
         hub.refresh(values)
         show(hub.root, 390)
         val destinations = listOf(
@@ -130,7 +132,8 @@ class ToolsHubTest {
         fun detail(id: Int) = hub.root.required<View>(id).required<TextView>(R.id.summary_view).text
         assertEquals(ctx.getString(R.string.allow_selected_apps), detail(R.id.tool_access))
         assertTrue(detail(R.id.tool_dns).contains(ctx.getString(R.string.disabled)))
-        hub.refresh(values.copy(running = false, showSpeed = false, dns = null, darkMode = DarkMode.ForceLight))
+        hub.refreshDevice(DarkMode.ForceLight)
+        hub.refresh(values.copy(running = false, showSpeed = false, dns = null))
         flush()
         assertFalse(hub.root.required<View>(R.id.tool_open_providers).isShown)
         assertEquals(ctx.getString(R.string.stopped), detail(R.id.tool_traffic))
@@ -148,6 +151,9 @@ class ToolsHubTest {
         flush()
         assertFalse(speed.isEnabled)
         assertEquals(ctx.getString(R.string.unavailable), detail(R.id.tool_dns))
+        assertEquals(ctx.getString(R.string.always_light), detail(R.id.tool_theme))
+        assertTrue(detail(R.id.tool_notifications).isNotBlank())
+        hub.refreshDevice(DarkMode.Auto)
         hub.refresh(values)
         flush()
         assertEquals(ctx.getString(R.string.tools_when_stopped), detail(R.id.tool_speed))
@@ -226,6 +232,7 @@ class ToolsHubTest {
                 hub.setTabTitle()
                 hub.setBuildInfo("Alpha · 2026-09-01 · abc1234")
                 hub.setUpdateAvailable(true)
+                hub.refreshDevice(DarkMode.Auto)
                 hub.refresh(values)
                 val root = hub.root
                 show(root, width, rtl)
