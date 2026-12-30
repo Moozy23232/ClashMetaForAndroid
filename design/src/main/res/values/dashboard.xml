@@ -17,7 +17,7 @@
     <string name="widget_service">Service status</string>
     <string name="widget_local">Local network IP</string>
     <string name="widget_memory">Memory usage</string>
-    <string name="widget_pss">App UI process · PSS</string>
+    <string name="widget_pss">UI process PSS only · excludes VPN and core</string>
     <string name="widget_traffic">Session traffic</string>
     <string name="widget_traffic_count">↑ %1$s    ↓ %2$s</string>
     <string name="widget_vpn_ready">VPN connected</string>

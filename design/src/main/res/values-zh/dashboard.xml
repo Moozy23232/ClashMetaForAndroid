@@ -17,7 +17,7 @@
     <string name="widget_service">服务状态</string>
     <string name="widget_local">内网 IP</string>
     <string name="widget_memory">内存信息</string>
-    <string name="widget_pss">应用界面进程 · PSS</string>
+    <string name="widget_pss">仅界面进程 PSS · 不含 VPN 和内核</string>
     <string name="widget_traffic">本次流量统计</string>
     <string name="widget_traffic_count">↑ %1$s    ↓ %2$s</string>
     <string name="widget_vpn_ready">VPN 已连接</string>

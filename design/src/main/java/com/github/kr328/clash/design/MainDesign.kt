@@ -56,9 +56,11 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     private var lastTrafficTotal: Long? = null
     private val preferences = UiStore(context)
+    var onExitVisibilityChanged: (() -> Unit)? = null
     private val widgets: DashboardWidgets = DashboardWidgets(root, status, preferences.dashboardLayout,
         onSave = {
             preferences.dashboardLayout = it
+            onExitVisibilityChanged?.invoke()
             lastTrafficTotal = null
             if (!shows(DashboardWidget.Speed)) clearTrafficHistory()
             request(Request.DashboardChanged)

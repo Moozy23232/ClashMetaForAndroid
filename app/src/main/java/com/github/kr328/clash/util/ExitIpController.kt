@@ -21,6 +21,7 @@ internal class ExitIpController(
     private val dashboard: MainDesign,
     private val store: UiStore,
     private val statusClient: StatusClient,
+    lookup: (suspend () -> Observation?)? = null,
     private val running: () -> Boolean,
 ) {
     private val context = dashboard.context
@@ -30,7 +31,19 @@ internal class ExitIpController(
     private data class Route(val running: Boolean, val network: Network, val startedAt: Long?)
     data class Observation(val running: Boolean, val result: ExitIpProbe.Result)
 
-    val refresh = ExitRefresh(scope, { supported && dashboard.exitVisible && store.automaticExitCheck }, ::lookup, ::render)
+    val refresh = ExitRefresh(scope, { supported && dashboard.exitVisible && store.automaticExitCheck },
+        lookup ?: ::lookup, ::render)
+    private var foreground = false
+
+    init {
+        // Cancel immediately on commit even while MainActivity is waiting on another request.
+        dashboard.onExitVisibilityChanged = { setForeground(foreground) }
+    }
+
+    fun setForeground(active: Boolean) {
+        foreground = active
+        if (active && dashboard.exitVisible) refresh.start() else refresh.stop()
+    }
 
     private suspend fun route(): Route? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || dashboard.pendingPowerTarget != null) return null

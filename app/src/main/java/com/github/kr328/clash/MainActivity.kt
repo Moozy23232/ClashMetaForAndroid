@@ -66,7 +66,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
     override fun onStop() {
         // Do not wait for the event loop, which may be busy with a binder call.
-        exitIp?.refresh?.stop()
+        exitIp?.setForeground(false)
         super.onStop()
     }
 
@@ -311,7 +311,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         Event.ProfileLoaded, Event.ProfileChanged -> {
                             when (it) {
                                 Event.ActivityStart -> if (activityStarted) {
-                                    if (dashboard.exitVisible) exit.refresh.start()
+                                    exit.setForeground(true)
                                     if (shell.currentTab == ShellDesign.TAB_DASHBOARD) dashboard.loadLocalWidgets()
                                 }
                                 Event.ClashStart, Event.ClashStop -> {
@@ -345,8 +345,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 dashboard.requests.onReceive {
                     when (it) {
                         MainDesign.Request.DashboardChanged -> {
-                            if (!dashboard.exitVisible) exit.refresh.stop()
-                            else if (activityStarted) exit.refresh.start()
                             refreshRunningDuration()
                             dashboard.fetch(settings)
                             refreshDashboardGroups()
