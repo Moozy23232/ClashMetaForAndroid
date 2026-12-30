@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.core.model.Proxy
@@ -509,6 +510,75 @@ class DashboardBoardTest {
         before.recycle()
         after.recycle()
         frame.recycle()
+    }
+
+    @Test fun sameStatusDoesNotRewriteFieldsAndRealStateChangesRemainVisible() {
+        setup(390)
+        fun text(id: Int) = child(id) as android.widget.TextView
+        val time = text(R.id.running_duration)
+        val label = text(R.id.service_status)
+        val quality = text(R.id.exit_probe_quality)
+        val flag = child(R.id.exit_probe_refresh) as ExitFlag
+        val row = child(R.id.exit_probe_row)
+        val details = child(R.id.exit_probe_info)
+        val powerButton = child(R.id.power_button)
+        assertNotNull(CountryFlag.read(screen.context, "JP"))
+        fun result(score: Int = 90) = status.setExit(
+            "192.0.2.1", false, "Mobile", "Good", "Example", score, "JP"
+        )
+        val start = SystemClock.elapsedRealtime()
+        status.setDuration(start)
+        result()
+        val badge = label.background
+        val previous = quality.background
+        val description = details.contentDescription
+        var writes = 0
+        for (field in listOf(label, time, quality, text(R.id.exit_probe_title), text(R.id.exit_probe_org),
+            text(R.id.exit_probe_type))) field.doAfterTextChanged { writes++ }
+        repeat(24) {
+            status.setRunning(true)
+            status.setDuration(start)
+            result()
+        }
+        assertSame(badge, label.background)
+        assertSame(previous, quality.background)
+        assertEquals(0, writes)
+        assertEquals("00:00:00", time.text.toString())
+        idle(1010)
+        status.setDuration(start)
+        assertEquals(1, writes)
+        assertEquals("00:00:01", time.text.toString())
+        status.setVisibility(exit = true, elapsed = false)
+        idle(1010)
+        status.setDuration(start)
+        assertEquals(1, writes)
+        status.setVisibility(exit = true, elapsed = true)
+        assertEquals("00:00:02", time.text.toString())
+
+        result(score = 45)
+        assertNotSame(previous, quality.background)
+        status.setExit("—", false, null, null, null, null, holdCountry = true)
+        assertEquals("JP", flag.shown)
+        status.setExit("—", false, null, null, null, null, holdCountry = false)
+        assertNull(flag.shown)
+        status.setExit("Loading", true, null, null, null, null)
+        assertFalse(row.isEnabled)
+        result()
+        assertTrue(row.isEnabled)
+        powerButton.performClick()
+        assertFalse(powerButton.isEnabled)
+        status.setRunning(true)
+        assertFalse(powerButton.isEnabled)
+        status.setRunning(true, finished = true)
+        assertTrue(powerButton.isEnabled)
+        assertEquals(screen.context.getString(R.string.running), label.text.toString())
+        status.setRunning(false)
+        result()
+        assertNotEquals(description, details.contentDescription)
+        assertEquals("—", time.text.toString())
+        status.setRunning(true)
+        status.setDuration(start - 360_000_000L)
+        assertEquals("100:00:02", time.text.toString())
     }
 
     @Test fun liveRimAndFlagRespectConfirmedStateVisibilityAndMotionSettings() {
