@@ -18,7 +18,7 @@ import com.github.kr328.clash.design.view.DashboardStatus
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.view.DashboardWidget
 import com.github.kr328.clash.design.view.DashboardWidgets
-import java.util.Locale
+import com.github.kr328.clash.design.view.DashboardTraffic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -203,29 +203,43 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     private var lastTrafficNow: Long? = null
     private var lastSampleAt = -1L
-    private val trafficUnits = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
+    private var lastSpeed = 0L.decodeTraffic()
 
     suspend fun setTraffic(now: Long, total: Long, recordHistory: Boolean = false) {
         withContext(Dispatchers.Main) {
-            val speed = now.decodeTraffic()
             if (lastTrafficNow != now) {
+                val speed = now.decodeTraffic()
+                if (lastTrafficNow == null || speed.upload != lastSpeed.upload) {
+                    val (number, unit) = DashboardTraffic.parts(speed.upload)
+                    if (binding.uploadSpeedValue != number) binding.uploadSpeedValue = number
+                    val suffix = "$unit/s"
+                    if (binding.uploadSpeedUnit != suffix) binding.uploadSpeedUnit = suffix
+                }
+                if (lastTrafficNow == null || speed.download != lastSpeed.download) {
+                    val (number, unit) = DashboardTraffic.parts(speed.download)
+                    if (binding.downloadSpeedValue != number) binding.downloadSpeedValue = number
+                    val suffix = "$unit/s"
+                    if (binding.downloadSpeedUnit != suffix) binding.downloadSpeedUnit = suffix
+                }
+                lastSpeed = speed
                 lastTrafficNow = now
-                val (upValue, upUnit) = compactTrafficParts(speed.upload)
-                val (downValue, downUnit) = compactTrafficParts(speed.download)
-                binding.uploadSpeedValue = upValue
-                binding.uploadSpeedUnit = "$upUnit/s"
-                binding.downloadSpeedValue = downValue
-                binding.downloadSpeedUnit = "$downUnit/s"
             }
             if (lastTrafficTotal != total) {
-                lastTrafficTotal = total
                 val bytes = total.decodeTraffic()
-                binding.forwarded = compactTraffic(bytes.total)
-                binding.uploadTotal = compactTraffic(bytes.upload)
-                binding.downloadTotal = compactTraffic(bytes.download)
-                setWidget(DashboardWidget.Traffic, compactTraffic(bytes.total),
-                    context.getString(R.string.widget_traffic_count,
-                        compactTraffic(bytes.upload), compactTraffic(bytes.download)))
+                val forwarded = DashboardTraffic.compact(bytes.total)
+                val uploaded = DashboardTraffic.compact(bytes.upload)
+                val downloaded = DashboardTraffic.compact(bytes.download)
+                // A raw counter can change long before its rounded label does.
+                val changed = lastTrafficTotal == null || forwarded != binding.forwarded ||
+                    uploaded != binding.uploadTotal || downloaded != binding.downloadTotal
+                if (forwarded != binding.forwarded) binding.forwarded = forwarded
+                if (uploaded != binding.uploadTotal) binding.uploadTotal = uploaded
+                if (downloaded != binding.downloadTotal) binding.downloadTotal = downloaded
+                if (changed && shows(DashboardWidget.Traffic)) {
+                    setWidget(DashboardWidget.Traffic, forwarded,
+                        context.getString(R.string.widget_traffic_count, uploaded, downloaded))
+                }
+                lastTrafficTotal = total
             }
             if (recordHistory && lastRunning == true && shows(DashboardWidget.Speed)) {
                 val at = SystemClock.elapsedRealtime()
@@ -236,8 +250,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                         clearTrafficHistory()
                     }
                     lastSampleAt = at
-                    binding.uploadChart.append(speed.upload)
-                    binding.downloadChart.append(speed.download)
+                    binding.uploadChart.append(lastSpeed.upload)
+                    binding.downloadChart.append(lastSpeed.download)
                 }
             }
         }
@@ -247,28 +261,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         lastSampleAt = -1L
         binding.uploadChart.clear()
         binding.downloadChart.clear()
-    }
-
-    // Compact single-line traffic, e.g. "0 B", "1.5 KiB", "1024 KiB" -> "1 MiB".
-    private fun compactTrafficParts(bytes: Long): Pair<String, String> {
-        var value = bytes.toDouble()
-        var unit = 0
-        while (value >= 1024.0 && unit < trafficUnits.lastIndex) {
-            value /= 1024.0
-            unit++
-        }
-        val text = when {
-            unit == 0 -> bytes.toString()
-            value >= 100.0 -> "%.0f".format(Locale.US, value)
-            value >= 10.0 -> "%.1f".format(Locale.US, value).removeSuffix(".0")
-            else -> "%.2f".format(Locale.US, value).trimEnd('0').removeSuffix(".")
-        }
-        return text to trafficUnits[unit]
-    }
-
-    private fun compactTraffic(bytes: Long): String {
-        val (value, unit) = compactTrafficParts(bytes)
-        return "$value $unit"
     }
 
     suspend fun setMode(mode: TunnelState.Mode) {
