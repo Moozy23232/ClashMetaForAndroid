@@ -47,8 +47,14 @@ jobs:
         with:
           ref: ${{ env.CANDIDATE }}
           path: snapshot
-          submodules: recursive
           persist-credentials: false
+      # CMake uses git branch -r --contains on the pinned Mihomo commit.
+      # A depth-one submodule checkout loses this ancestry.
+      - name: Fetch pinned submodules with their remote history
+        working-directory: snapshot
+        run: |
+          git submodule update --init --recursive
+          test -n "$(git -C core/src/foss/golang/clash branch -r --contains HEAD)"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -58,6 +64,7 @@ jobs:
         with:
           go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
           go-version: '1.26'
+          cache: false
       - name: Apply the candidate's Android Go patches
         run: |
           cd "$(go env GOROOT)"
