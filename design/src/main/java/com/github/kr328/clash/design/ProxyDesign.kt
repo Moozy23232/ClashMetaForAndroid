@@ -20,6 +20,7 @@ import com.github.kr328.clash.design.adapter.ProxyPageAdapter
 import com.github.kr328.clash.design.component.ProxyMenu
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.databinding.DesignProxyBinding
+import com.github.kr328.clash.design.model.DelayTests
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.util.applyFrom
@@ -46,8 +47,7 @@ class ProxyDesign(
         data class PatchMode(val mode: TunnelState.Mode?) : Request()
         data class Reload(val index: Int) : Request()
         data class Select(val index: Int, val name: String) : Request()
-        data class UrlTest(val index: Int) : Request()
-        data class UrlTestNode(val index: Int, val name: String) : Request()
+        data class UrlTest(val index: Int, val node: String? = null) : Request()
     }
 
     private val binding = DesignProxyBinding
@@ -81,12 +81,8 @@ class ProxyDesign(
     private var horizontalScrolling = false
     private val verticalBottomScrolled: Boolean
         get() = if (grouped) false else adapter.states[binding.pagesView.currentItem].bottom
-    private var urlTesting: Boolean
-        get() = groupedAdapter?.isTesting(activeGroup()) ?: adapter.states[binding.pagesView.currentItem].urlTesting
-        set(value) {
-            groupedAdapter?.setTesting(activeGroup(), value)
-                ?: run { adapter.states[binding.pagesView.currentItem].urlTesting = value }
-        }
+    private val tests = DelayTests(::refreshTesting)
+    private val urlTesting: Boolean get() = tests.testing(activeGroup())
 
     override val root: View = binding.root
 
@@ -103,12 +99,12 @@ class ProxyDesign(
             binding.groupedView.post { refreshSticky(true) }
         } else {
             adapter.updateAdapter(position, proxies, selectable, parent, links)
-            adapter.states[position].urlTesting = false
             binding.groupHost.groupLoaded(position)
         }
 
         withContext(Dispatchers.Main.immediate) {
             val source = groupedList?.source(position) ?: adapter.source(position)
+            updateTesting(position, source)
             binding.searchResults.source(position, groupNames[position], parent, source)
             updateUrlTestButtonStatus()
         }
@@ -207,7 +203,7 @@ class ProxyDesign(
                             },
                             delayClicked = { name ->
                                 if (offline) showRequiresRunning()
-                                else requests.trySend(Request.UrlTestNode(index, name))
+                                else requests.trySend(Request.UrlTest(index, name))
                             }
                         )
                     },
@@ -250,7 +246,7 @@ class ProxyDesign(
         binding.searchBar.attach(root, this, config, groupNames.size, grouped, offline, ::activeGroup,
             locateOriginal = { index, name -> adapter.locate(index, name) },
             select = { index, name -> requests.trySend(Request.Select(index, name)) },
-            test = { index, name -> requests.trySend(Request.UrlTestNode(index, name)) },
+            test = { index, name -> requests.trySend(Request.UrlTest(index, name)) },
             restoreSticky = { refreshSticky(true) },
             updateButtons = ::updateUrlTestButtonStatus,
         )
@@ -270,7 +266,7 @@ class ProxyDesign(
                 if (offline) showRequiresRunning() else requests.trySend(Request.Select(group, name))
             },
             { group, name ->
-                if (offline) showRequiresRunning() else requests.trySend(Request.UrlTestNode(group, name))
+                if (offline) showRequiresRunning() else requests.trySend(Request.UrlTest(group, name))
             },
             { group -> requestGroupTesting(group) },
             { group ->
@@ -382,12 +378,22 @@ class ProxyDesign(
         }
     }
 
-    /** Show the testing state on one node's delay pill. */
-    suspend fun markNodeTesting(index: Int, name: String) {
-        withContext(Dispatchers.Main) {
-            groupedAdapter?.markNodeTesting(index, name) ?: adapter.markNodeTesting(index, name)
-            redrawNodes()
-        }
+    suspend fun runDelayTest(index: Int, node: String?, check: suspend () -> Unit) {
+        if (offline || index !in groupNames.indices) return
+        tests.run(index, node, check)
+    }
+
+    fun cancelTests() = tests.cancel()
+
+    private fun updateTesting(index: Int, source: ProxyAdapter) {
+        groupedAdapter?.setTesting(index, tests.testing(index))
+        source.states.forEach { it.testing = tests.testing(index, it.proxy.name) }
+    }
+
+    private fun refreshTesting(index: Int) {
+        updateTesting(index, groupedAdapter?.source(index) ?: adapter.source(index))
+        redrawNodes()
+        updateUrlTestButtonStatus()
     }
 
     private fun showRequiresRunning() {
@@ -409,19 +415,7 @@ class ProxyDesign(
             showRequiresRunning()
             return
         }
-        val a = groupedAdapter
-        if (a != null) {
-            if (a.isTesting(index)) return
-            a.setTesting(index, true)
-            refreshSticky(true)
-        } else {
-            if (urlTesting) return
-            urlTesting = true
-        }
-
-        requests.trySend(Request.UrlTest(index))
-
-        updateUrlTestButtonStatus()
+        if (!tests.testing(index)) requests.trySend(Request.UrlTest(index))
     }
 
     private fun updateUrlTestButtonStatus() {

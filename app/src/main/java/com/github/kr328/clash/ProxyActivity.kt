@@ -2,9 +2,9 @@ package com.github.kr328.clash
 
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
-import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.util.performDelayTest
 import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,7 +40,9 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
             select<Unit> {
                 events.onReceive {
                     when (it) {
+                        Event.ClashStop, Event.ServiceRecreated -> design.cancelTests()
                         Event.ProfileLoaded -> {
+                            design.cancelTests()
                             val newNames = withClash {
                                 queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
                             }
@@ -49,7 +51,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 startActivity(ProxyActivity::class.intent)
 
                                 finish()
-                            }
+                            } else design.requests.trySend(ProxyDesign.Request.ReloadAll)
                         }
                         else -> Unit
                     }
@@ -87,6 +89,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                             }
                         }
                         is ProxyDesign.Request.Select -> {
+                            if (states[it.index].now == it.name) return@onReceive
                             withClash {
                                 if (patchSelector(names[it.index], it.name)) states[it.index].now = it.name
                             }
@@ -94,24 +97,11 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                             design.requestRedrawVisible()
                         }
                         is ProxyDesign.Request.UrlTest -> {
+                            val request = it
+                            if (request.index !in names.indices || !clashRunning) return@onReceive
                             launch {
-                                withClash {
-                                    healthCheck(names[it.index])
-                                }
-
-                                design.requests.send(ProxyDesign.Request.Reload(it.index))
-                            }
-                        }
-                        is ProxyDesign.Request.UrlTestNode -> {
-                            design.markNodeTesting(it.index, it.name)
-                            design.requestRedrawVisible()
-
-                            launch {
-                                withClash {
-                                    healthCheck(it.name)
-                                }
-
-                                design.requests.send(ProxyDesign.Request.Reload(it.index))
+                                design.performDelayTest(request, names[request.index], states[request.index],
+                                    unorderedStates, uiStore) { !isFinishing && clashRunning }
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {

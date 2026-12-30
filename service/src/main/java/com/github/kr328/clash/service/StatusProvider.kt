@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import com.github.kr328.clash.common.Global
+import java.util.concurrent.atomic.AtomicLong
 
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -15,6 +16,8 @@ class StatusProvider : ContentProvider() {
                 putBoolean("running", serviceRunning)
                 putBoolean("vpnReady", vpnReady)
                 putLong("runningSinceElapsed", runningSinceElapsed)
+                putLong("routeRevision", routeRevision.get())
+                putBoolean("profileReady", profileReady)
             }
             METHOD_CURRENT_PROFILE -> {
                 return if (serviceRunning)
@@ -71,6 +74,10 @@ class StatusProvider : ContentProvider() {
 
         @Volatile private var runningSinceElapsed: Long = -1L
         @Volatile internal var vpnReady: Boolean = false
+        @Volatile internal var profileReady = false
+        // Only a process-local revision crosses the status provider. Never send
+        // configuration, selector names or subscription values to the cache.
+        internal val routeRevision = AtomicLong()
 
         @Volatile var serviceRunning: Boolean = false
             set(value) {
@@ -78,6 +85,7 @@ class StatusProvider : ContentProvider() {
                 if (!value) {
                     runningSinceElapsed = -1L
                     vpnReady = false
+                    profileReady = false
                 }
                 field = value
 

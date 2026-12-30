@@ -36,6 +36,8 @@ class StatusClient(private val context: Context) {
         val running: Boolean,
         val vpnReady: Boolean,
         val startedAt: Long?,
+        val revision: Long,
+        val profileReady: Boolean,
     )
 
     fun runtimeStatus(): RuntimeStatus? = try {
@@ -46,6 +48,8 @@ class StatusClient(private val context: Context) {
                     status.getBoolean("running"),
                     status.getBoolean("vpnReady"),
                     status.getLong("runningSinceElapsed", -1L).takeIf { it >= 0 },
+                    status.getLong("routeRevision", -1L),
+                    status.getBoolean("profileReady"),
                 )
             }
     } catch (_: Exception) {
