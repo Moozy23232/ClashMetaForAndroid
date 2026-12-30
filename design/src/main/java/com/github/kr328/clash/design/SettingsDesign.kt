@@ -46,6 +46,10 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
         binding.buildInfo = text
     }
 
+    fun setUpdateAvailable(available: Boolean) {
+        binding.updateAvailable = available
+    }
+
     /** Providers row visibility, mirroring the old dashboard entry. */
     fun setProvidersState(running: Boolean, hasProviders: Boolean) {
         binding.clashRunning = running

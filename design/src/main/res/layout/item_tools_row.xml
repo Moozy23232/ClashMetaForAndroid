@@ -9,6 +9,7 @@
         <variable name="subtitle" type="String" />
         <variable name="icon" type="android.graphics.drawable.Drawable" />
         <variable name="showDivider" type="boolean" />
+        <variable name="showUpdate" type="boolean" />
         <variable name="hide" type="boolean" />
     </data>
 
@@ -73,6 +74,14 @@
                     android:textSize="12sp"
                     android:visibility="@{TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE}" />
             </LinearLayout>
+
+            <View
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_update_badge"
+                android:contentDescription="@string/update_available_title"
+                android:visibility="@{showUpdate ? View.VISIBLE : View.GONE}" />
 
             <ImageView
                 android:layout_width="18dp"

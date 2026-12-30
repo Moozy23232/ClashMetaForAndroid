@@ -338,8 +338,12 @@ class MainActivity : BaseActivity<ShellDesign>() {
         ensureProxyPage(reload = false)
         profiles.fetch()
 
-        // Fork in-app updater: silent check on start, throttled to 6h.
-        launch { AppUpdater.autoCheck(this@MainActivity) }
+        launch {
+            AppUpdater.observeBadge { available ->
+                settings.setUpdateAvailable(available)
+                shell.setUpdateAvailable(available)
+            }
+        }
 
         val dashboardTicker = ticker(TimeUnit.SECONDS.toMillis(1))
         val profilesTicker = ticker(TimeUnit.MINUTES.toMillis(1))
@@ -347,6 +351,9 @@ class MainActivity : BaseActivity<ShellDesign>() {
         while (isActive) {
             select<Unit> {
                 events.onReceive {
+                    if (it == Event.ActivityStart && activityStarted) {
+                        launch { AppUpdater.autoCheck(this@MainActivity) }
+                    }
                     when (it) {
                         Event.ActivityStart,
                         Event.ServiceRecreated,

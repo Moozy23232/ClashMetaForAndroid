@@ -12,7 +12,12 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.github.kr328.clash.BuildConfig
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -24,56 +29,36 @@ import java.util.Locale
 import java.util.TimeZone
 import com.github.kr328.clash.design.R as DesignR
 
-/**
- * In-app update channel for this fork.
- *
- * Every CI build publishes APKs to the fixed "Prerelease-alpha" release of
- * Moozy23232/ClashMetaForAndroid with the same versionName/versionCode and
- * the same fixed signature, so "is there an update" is decided by comparing
- * the release asset's updated_at against this build's compile timestamp
- * (BuildConfig.BUILD_TIME, injected by build.gradle.kts). Only assets of
- * that one release are ever accepted, and installation always requires an
- * explicit user confirmation plus the system installer UI.
- */
+/** Only descendant Alpha builds can be offered. Installation always requires user action. */
 object AppUpdater {
-    // Primary source: the github.com web fragment listing release assets.
-    // Unlike api.github.com (60 unauthenticated requests/hour/IP, easily
-    // exhausted behind a shared proxy exit IP) the web endpoint is not
-    // rate limited. The REST API remains only as a fallback.
-    private const val EXPANDED_ASSETS_URL =
-        "https://github.com/Moozy23232/ClashMetaForAndroid" +
-            "/releases/expanded_assets/Prerelease-alpha"
-    private const val RELEASE_API =
-        "https://api.github.com/repos/Moozy23232/ClashMetaForAndroid" +
-            "/releases/tags/Prerelease-alpha"
+    private const val EXPANDED_ASSETS_URL = "${AlphaUpdates.WEB}/releases/expanded_assets/${AlphaUpdates.TAG}"
+    private const val RELEASE_API = "${AlphaUpdates.API}/releases/tags/${AlphaUpdates.TAG}"
     private const val BROWSER_UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
     private const val ASSET_PATH_PREFIX =
-        "/Moozy23232/ClashMetaForAndroid/releases/download/"
+        "/${AlphaUpdates.REPO}/releases/download/${AlphaUpdates.TAG}/"
     private val DOWNLOAD_HOSTS = setOf(
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
     )
 
-    // The asset is uploaded minutes after compilation finishes, so an
-    // asset only counts as newer when it is clearly younger than this
-    // build; otherwise the just-installed build would flag itself.
-    private const val NEWER_TOLERANCE_MS = 10 * 60 * 1000L
-    private const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
-
     private const val PREFS = "app_updater"
-    private const val KEY_LAST_AUTO_CHECK = "last_auto_check"
+    private const val KEY_CHECKED = "checked_at"
+    private const val KEY_BUILD = "checked_build"
+    private const val KEY_AVAILABLE = "available"
+    private const val KEY_FAILED = "failed"
     private const val KEY_SKIPPED_ASSET = "skipped_asset_key"
+    private val checkLock = Mutex()
+    private val badgeUntil = MutableStateFlow(0L)
 
     data class UpdateInfo(
-        // Stable identity for "skip this version": the asset file name plus
-        // its update timestamp (the web fragment exposes no numeric id).
+        // Preserve previous skip preferences keyed by name + upload time.
         val skipKey: String,
         val name: String,
         val url: String,
-        // Exact byte size when known (API or HEAD Content-Length), else 0.
+        // Exact byte size from the API, or zero for a web result.
         val size: Long,
         // Human-readable size from the web fragment, for display only.
         val sizeText: String,
@@ -101,9 +86,13 @@ object AppUpdater {
 
     /** Manual check from the tools tab: always reports the outcome. */
     suspend fun manualCheck(activity: Activity) {
-        when (val result = check()) {
+        if (BuildConfig.FLAVOR != "alpha") {
+            toast(activity, activity.getString(DesignR.string.update_alpha_only))
+            return
+        }
+        when (val result = refresh(activity, manual = true) ?: return) {
             is CheckResult.Available ->
-                showUpdateDialog(activity, result.info, allowSkip = false)
+                showUpdateDialog(activity, result.info)
             CheckResult.UpToDate -> toast(
                 activity, activity.getString(DesignR.string.update_up_to_date)
             )
@@ -123,76 +112,98 @@ object AppUpdater {
         }
     }
 
-    /**
-     * Automatic check on app start, throttled to once per 6 hours.
-     * Silent unless an update the user has not skipped is available.
-     */
-    suspend fun autoCheck(activity: Activity) {
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong(KEY_LAST_AUTO_CHECK, 0L) < AUTO_CHECK_INTERVAL_MS)
-            return
-        prefs.edit().putLong(KEY_LAST_AUTO_CHECK, now).apply()
-
-        val result = check()
-        if (result is CheckResult.Available &&
-            result.info.skipKey != prefs.getString(KEY_SKIPPED_ASSET, null)
-        ) {
-            showUpdateDialog(activity, result.info, allowSkip = true)
-        }
-    }
-
-    private suspend fun check(): CheckResult = withContext(Dispatchers.IO) {
-        // 1) Web fragment (not rate limited).
-        var webParseFailed = false
-        try {
-            val html = httpGetWeb(EXPANDED_ASSETS_URL)
-            if (html != null) {
-                val info = parseExpandedAssets(html)
-                if (info != null) {
-                    // Null means the asset time could not be determined
-                    // at all; treat as a parse failure and fall back.
-                    decide(info)?.let { return@withContext it }
-                }
-                webParseFailed = true
+    /** Activity-owned collectors update both tools surfaces, even after a manual check. */
+    suspend fun observeBadge(show: (Boolean) -> Unit) {
+        badgeUntil.collectLatest { until ->
+            val remaining = until - System.currentTimeMillis()
+            show(remaining > 0)
+            if (remaining > 0) {
+                delay(remaining)
+                show(false)
             }
-        } catch (e: Exception) {
-            // fall through to the API fallback
-        }
-        // 2) REST API fallback (rate limited per IP).
-        try {
-            val body = httpGetApi(RELEASE_API)
-                ?: return@withContext CheckResult.Failed(
-                    if (webParseFailed) CheckResult.FailKind.PARSE
-                    else CheckResult.FailKind.NETWORK
-                )
-            val info = parseRelease(body)
-                ?: return@withContext CheckResult.Failed(
-                    CheckResult.FailKind.PARSE
-                )
-            decide(info) ?: CheckResult.Failed(CheckResult.FailKind.PARSE)
-        } catch (e: RateLimitedException) {
-            CheckResult.Failed(CheckResult.FailKind.RATE_LIMITED)
-        } catch (e: Exception) {
-            CheckResult.Failed(CheckResult.FailKind.NETWORK)
         }
     }
 
-    /** Null when the asset timestamp stays unknown after HEAD. */
-    private fun decide(info: UpdateInfo): CheckResult? {
-        // The web fragment gives no exact byte size; resolve it (and, if
-        // the timestamp was missing, Last-Modified) via HEAD. Only when
-        // the asset looks newer is the extra request worth it.
-        var resolved = info
-        if (resolved.updatedAt <= 0L ||
-            resolved.updatedAt > BuildConfig.BUILD_TIME + NEWER_TOLERANCE_MS
-        ) {
-            resolved = resolveViaHead(resolved)
+    /** Triggered only by a foreground entry. A manual check always bypasses the cache. */
+    suspend fun autoCheck(context: Context) {
+        if (BuildConfig.FLAVOR == "alpha") refresh(context, manual = false)
+    }
+
+    private suspend fun refresh(context: Context, manual: Boolean): CheckResult? = checkLock.withLock {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val installed = BuildConfig.BUILD_SHA
+        val now = System.currentTimeMillis()
+        val cached = UpdateCache(
+            prefs.getString(KEY_BUILD, null).orEmpty(), prefs.getLong(KEY_CHECKED, 0L),
+            prefs.getBoolean(KEY_AVAILABLE, false), prefs.getBoolean(KEY_FAILED, false)
+        )
+        if (!manual && cached.fresh(installed, now)) {
+            badgeUntil.value = cached.badgeUntil(installed, now)
+            return@withLock null
         }
-        if (resolved.updatedAt <= 0L) return null
-        return if (resolved.updatedAt >
-            BuildConfig.BUILD_TIME + NEWER_TOLERANCE_MS
-        ) CheckResult.Available(resolved) else CheckResult.UpToDate
+        if (!cached.fresh(installed, now)) badgeUntil.value = 0L
+        val result = withContext(Dispatchers.IO) { check(installed) }
+        val checked = System.currentTimeMillis()
+        val available = result is CheckResult.Available &&
+            prefs.getString(KEY_SKIPPED_ASSET, null) != result.info.skipKey
+        val updated = UpdateCache(installed, checked, available, result is CheckResult.Failed)
+        prefs.edit().putString(KEY_BUILD, installed).putLong(KEY_CHECKED, checked)
+            .putBoolean(KEY_AVAILABLE, available).putBoolean(KEY_FAILED, updated.failed).apply()
+        badgeUntil.value = updated.badgeUntil(installed, checked)
+        result
+    }
+
+    private fun check(installed: String): CheckResult {
+        val invalid = CheckResult.Failed(CheckResult.FailKind.PARSE)
+        val network = CheckResult.Failed(CheckResult.FailKind.NETWORK)
+        if (!AlphaUpdates.validCommit(installed)) return invalid
+        return try {
+            val published = publishedCommit() ?: return invalid
+            val relation = AlphaUpdates.compare(installed, published) {
+                // Page 2 omits the potentially huge first page of file patches.
+                val url = "${AlphaUpdates.API}/compare/$installed...$published?per_page=1&page=2"
+                httpGetApi(url)?.let(::JSONObject) ?: throw java.io.IOException()
+            }
+            when (relation) {
+                AlphaUpdates.Relation.CURRENT -> CheckResult.UpToDate
+                AlphaUpdates.Relation.UNKNOWN -> invalid
+                AlphaUpdates.Relation.NEWER -> {
+                    val webInfo = try {
+                        httpGetWeb(EXPANDED_ASSETS_URL)?.let(::parseExpandedAssets)
+                    } catch (_: java.io.IOException) {
+                        null
+                    }
+                    val info = webInfo?.takeIf { it.updatedAt > 0 && it.sha256 != null }
+                        ?: parseRelease(httpGetApi(RELEASE_API) ?: return network)
+                        ?: return invalid
+                    // The fixed tag is deleted and recreated on every release. Don't
+                    // advertise an asset if publication changed during this check.
+                    if (info.updatedAt <= 0L || info.sha256 == null || publishedCommit() != published) {
+                        return invalid
+                    }
+                    CheckResult.Available(info)
+                }
+            }
+        } catch (_: RateLimitedException) {
+            CheckResult.Failed(CheckResult.FailKind.RATE_LIMITED)
+        } catch (_: org.json.JSONException) {
+            invalid
+        } catch (_: Exception) {
+            network
+        }
+    }
+
+    private fun publishedCommit(): String? {
+        // A release's target_commitish can just be "main". Resolve the actual tag.
+        val page = try {
+            httpGetWeb("${AlphaUpdates.WEB}/releases/tag/${AlphaUpdates.TAG}")
+        } catch (_: java.io.IOException) {
+            null
+        }
+        page?.let(AlphaUpdates::parseReleasePage)?.let { return it }
+        val ref = httpGetApi("${AlphaUpdates.API}/git/ref/tags/${AlphaUpdates.TAG}")
+            ?: throw java.io.IOException()
+        return AlphaUpdates.parseRef(JSONObject(ref))
     }
 
     private class RateLimitedException : Exception()
@@ -201,6 +212,8 @@ object AppUpdater {
     private fun httpGetWeb(url: String): String? {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("User-Agent", BROWSER_UA)
@@ -219,6 +232,8 @@ object AppUpdater {
     private fun httpGetApi(url: String): String? {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("User-Agent", "CMFA-Fork-Updater")
@@ -240,11 +255,11 @@ object AppUpdater {
      * "47.9 MB" and <relative-time datetime="2026-12-30T05:17:28Z">.
      * Fields are searched only within the block up to the next asset href
      * so values never bleed across assets. Missing fields degrade to
-     * 0/empty and are resolved later via HEAD where possible.
+     * 0/empty. An incomplete release cannot trigger an update.
      */
     private fun parseExpandedAssets(html: String): UpdateInfo? {
         val hrefRegex = Regex(
-            """href="(/Moozy23232/ClashMetaForAndroid/releases/download/[^"]+\.apk)""""
+            """href="($ASSET_PATH_PREFIX[^"/]+\.apk)""""
         )
         val matches = hrefRegex.findAll(html).toList()
         if (matches.isEmpty()) return null
@@ -277,65 +292,10 @@ object AppUpdater {
         return pickByAbi(candidates)
     }
 
-    /**
-     * HEAD the download URL (following redirects across GitHub download
-     * hosts) to learn the exact size and, if needed, Last-Modified.
-     * Returns the input unchanged on any failure.
-     */
-    private fun resolveViaHead(info: UpdateInfo): UpdateInfo {
-        var url = info.url
-        repeat(5) {
-            val connection = try {
-                URL(url).openConnection() as HttpURLConnection
-            } catch (e: Exception) {
-                return info
-            }
-            try {
-                connection.requestMethod = "HEAD"
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 15_000
-                connection.setRequestProperty("User-Agent", BROWSER_UA)
-                when (connection.responseCode) {
-                    HttpURLConnection.HTTP_OK -> {
-                        val length = connection.contentLengthLong
-                        val modified = connection.lastModified
-                        return info.copy(
-                            size = if (length > 0) length else info.size,
-                            updatedAt = if (info.updatedAt > 0) info.updatedAt
-                            else modified,
-                            skipKey = if (info.updatedAt > 0) info.skipKey
-                            else "${info.name}@$modified",
-                        )
-                    }
-                    301, 302, 303, 307, 308 -> {
-                        val location = connection.getHeaderField("Location")
-                            ?: return info
-                        val next = URL(URL(url), location)
-                        if (next.protocol != "https" ||
-                            next.host !in DOWNLOAD_HOSTS
-                        ) return info
-                        url = next.toString()
-                    }
-                    else -> return info
-                }
-            } catch (e: Exception) {
-                return info
-            } finally {
-                connection.disconnect()
-            }
-        }
-        return info
-    }
-
     private fun pickByAbi(candidates: List<UpdateInfo>): UpdateInfo? {
-        if (candidates.isEmpty()) return null
-        for (abi in Build.SUPPORTED_ABIS) {
-            candidates.firstOrNull { it.name.contains("-$abi-") }
-                ?.let { return it }
-        }
-        return candidates.firstOrNull { it.name.contains("-universal-") }
-            ?: candidates.first()
+        val name = AlphaUpdates.pickApk(candidates.map { it.name }, Build.SUPPORTED_ABIS.toList())
+            ?: return null
+        return candidates.singleOrNull { it.name == name }
     }
 
     /**
@@ -343,21 +303,18 @@ object AppUpdater {
      * hosted under this fork's own release download path are accepted.
      */
     private fun parseRelease(json: String): UpdateInfo? {
-        val assets = JSONObject(json).optJSONArray("assets") ?: return null
+        val release = JSONObject(json)
+        if (release.optString("tag_name") != AlphaUpdates.TAG || !release.optBoolean("prerelease") ||
+            release.optBoolean("draft")
+        ) return null
+        val assets = release.optJSONArray("assets") ?: return null
         val candidates = mutableListOf<UpdateInfo>()
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name")
-            if (!name.endsWith(".apk")) continue
+            if (!name.endsWith(".apk") || asset.optString("state") != "uploaded") continue
             val url = asset.optString("browser_download_url")
-            val parsed = try {
-                URL(url)
-            } catch (e: Exception) {
-                continue
-            }
-            if (parsed.protocol != "https" || parsed.host != "github.com" ||
-                !parsed.path.startsWith(ASSET_PATH_PREFIX)
-            ) continue
+            if (url != "https://github.com$ASSET_PATH_PREFIX$name") continue
             val updatedAt = parseIso8601(asset.optString("updated_at"))
             val size = asset.optLong("size")
             candidates += UpdateInfo(
@@ -391,7 +348,6 @@ object AppUpdater {
     private fun showUpdateDialog(
         activity: Activity,
         info: UpdateInfo,
-        allowSkip: Boolean,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val published = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
@@ -404,7 +360,7 @@ object AppUpdater {
             else -> "?"
         }
 
-        val builder = MaterialAlertDialogBuilder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(DesignR.string.update_available_title)
             .setMessage(
                 activity.getString(
@@ -415,13 +371,13 @@ object AppUpdater {
                 downloadAndInstall(activity, info)
             }
             .setNegativeButton(android.R.string.cancel, null)
-        if (allowSkip) {
-            builder.setNeutralButton(DesignR.string.update_skip_version) { _, _ ->
+            .setNeutralButton(DesignR.string.update_skip_version) { _, _ ->
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_SKIPPED_ASSET, info.skipKey).apply()
+                    .edit().putString(KEY_SKIPPED_ASSET, info.skipKey)
+                    .putBoolean(KEY_AVAILABLE, false).apply()
+                badgeUntil.value = 0L
             }
-        }
-        builder.show()
+            .show()
     }
 
     private fun downloadAndInstall(activity: Activity, info: UpdateInfo) {
@@ -469,7 +425,10 @@ object AppUpdater {
             val file = try {
                 downloadApk(activity, info, { cancelled }) { percent ->
                     activity.runOnUiThread {
-                        if (!cancelled) progress.progress = percent
+                        if (!cancelled) {
+                            progress.isIndeterminate = false
+                            progress.progress = percent
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -517,6 +476,8 @@ object AppUpdater {
                 connection.setRequestProperty("User-Agent", BROWSER_UA)
                 when (connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> {
+                        val total = info.size.takeIf { it > 0 }
+                            ?: connection.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
                         connection.inputStream.use { input ->
                             partial.outputStream().use { output ->
                                 val buffer = ByteArray(64 * 1024)
@@ -530,12 +491,11 @@ object AppUpdater {
                                     if (read < 0) break
                                     output.write(buffer, 0, read)
                                     done += read
-                                    if (info.size > 0)
-                                        onProgress((done * 100 / info.size).toInt())
+                                    if (total > 0) onProgress((done * 100 / total).toInt())
                                 }
                             }
                         }
-                        if (!verifyApk(partial, info)) {
+                        if (!verifyApk(partial, info.copy(size = total))) {
                             partial.delete()
                             return null
                         }
@@ -562,7 +522,7 @@ object AppUpdater {
 
     /**
      * Integrity check before handing the file to the installer: exact
-     * size when known, sha256 when the release page provided one, and
+     * size when known, the SHA-256 of the offered release asset, and
      * always non-empty with a ZIP ("PK") header since an APK is a zip.
      */
     private fun verifyApk(file: File, info: UpdateInfo): Boolean {
@@ -584,7 +544,7 @@ object AppUpdater {
                     digest.update(buffer, 0, read)
                 }
             }
-            val expected = info.sha256 ?: return true
+            val expected = info.sha256 ?: return false
             digest.digest().joinToString("") { "%02x".format(it) } == expected
         } catch (e: Exception) {
             false

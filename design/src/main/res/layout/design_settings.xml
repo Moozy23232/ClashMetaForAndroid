@@ -16,6 +16,10 @@
             name="buildInfo"
             type="String" />
 
+        <variable
+            name="updateAvailable"
+            type="boolean" />
+
         <import type="android.view.View" />
         <import type="com.github.kr328.clash.design.SettingsDesign.Request" />
     </data>
@@ -183,7 +187,8 @@
                         app:request="@{Request.CheckUpdate}"
                         app:title="@{@string/check_update}"
                         app:icon="@{@drawable/ic_baseline_cloud_download}"
-                        app:subtitle="@{buildInfo}" />
+                        app:subtitle="@{buildInfo}"
+                        app:showUpdate="@{updateAvailable}" />
                 </LinearLayout>
             </LinearLayout>
         </com.github.kr328.clash.design.view.ObservableScrollView>
