@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 class ProxyDesign(
     context: Context,
     overrideMode: TunnelState.Mode?,
-    groupNames: List<String>,
+    private val groupNames: List<String>,
     uiStore: UiStore,
     /** Offline preview while the core is stopped: read-only, no tests. */
     private val offline: Boolean = false,
@@ -106,7 +106,11 @@ class ProxyDesign(
             binding.groupHost.groupLoaded(position)
         }
 
-        updateUrlTestButtonStatus()
+        withContext(Dispatchers.Main.immediate) {
+            val source = groupedList?.source(position) ?: adapter.source(position)
+            binding.searchResults.source(position, groupNames[position], parent, source)
+            updateUrlTestButtonStatus()
+        }
     }
 
     suspend fun requestRedrawVisible() {
@@ -116,6 +120,7 @@ class ProxyDesign(
     }
 
     private fun redrawNodes() {
+        binding.searchResults.refresh()
         val groupedList = groupedAdapter
         if (groupedList == null) {
             if (binding.pagesView.adapter != null) adapter.requestRedrawVisible()
@@ -147,6 +152,8 @@ class ProxyDesign(
         binding.headerGlass.bind(binding.proxyContent, context.resolveThemedColor(R.attr.dashBackground))
         binding.headerGlass.setHeaderFade(14f)
 
+        if (groupNames.isEmpty()) binding.openSearch.visibility = View.GONE
+        else setupSearch()
         binding.menuView.setOnClickListener {
             menu.show()
         }
@@ -238,6 +245,18 @@ class ProxyDesign(
         }
     }
 
+    private fun setupSearch() {
+        binding.searchBar.attach(root, this, config, groupNames.size, grouped, offline, ::activeGroup,
+            locateOriginal = { index, name -> adapter.locate(index, name) },
+            select = { index, name -> requests.trySend(Request.Select(index, name)) },
+            test = { index, name -> requests.trySend(Request.UrlTestNode(index, name)) },
+            restoreSticky = { refreshSticky(true) },
+            updateButtons = ::updateUrlTestButtonStatus,
+        )
+    }
+
+    fun closeSearch() = binding.searchBar.dismiss()
+
     private fun setupGrouped(groupNames: List<String>, uiStore: UiStore) {
         binding.pagesView.visibility = View.GONE
         binding.tabLayoutView.visibility = View.GONE
@@ -264,7 +283,7 @@ class ProxyDesign(
         groupedAdapter = a
         manager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
-                if (a.isHeader(position)) 6 else 6 / config.proxyLine.coerceIn(1, 3)
+                if (a.isHeader(position)) 6 else manager.run { config.spanSize(width - paddingLeft - paddingRight) }
         }
         list.layoutManager = manager
         list.adapter = a
@@ -304,6 +323,7 @@ class ProxyDesign(
     }
 
     private fun refreshSticky(force: Boolean = false) {
+        if (binding.searchResults.visibility == View.VISIBLE) return
         val a = groupedAdapter ?: return
         val header = stickyHeader ?: return
         val list = binding.groupedView
@@ -342,6 +362,8 @@ class ProxyDesign(
      * coordinates. Used by the shell to decide tab-swipe vs group-swipe.
      */
     fun canConsumeHorizontalSwipe(x: Float, y: Float, dx: Float): Boolean {
+        if (binding.searchResults.visibility == View.VISIBLE)
+            return binding.searchResults.consumesSwipe(y, dx)
         if (binding.pagesView.visibility != View.VISIBLE) return false
 
         val tab = binding.tabLayoutView
@@ -402,7 +424,7 @@ class ProxyDesign(
     }
 
     private fun updateUrlTestButtonStatus() {
-        if (grouped) {
+        if (grouped || binding.searchBar.visibility == View.VISIBLE) {
             binding.urlTestFloatView.visibility = View.GONE
         } else if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
             binding.urlTestFloatView.hide()

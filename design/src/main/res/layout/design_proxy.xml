@@ -46,6 +46,13 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:visibility="gone" />
+
+        <com.github.kr328.clash.design.view.ProxySearchResults
+            android:id="@+id/search_results"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingBottom="@{self.surface.insets.bottom + self.surface.bottomOverlay}"
+            android:visibility="gone" />
         </com.github.kr328.clash.design.view.GlassBackdropSource>
 
         <FrameLayout
@@ -80,9 +87,10 @@
                 android:paddingTop="@{self.surface.insets.top}">
 
                 <RelativeLayout
+                    android:id="@+id/proxy_toolbar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingEnd="@dimen/item_tailing_margin">
+                    android:paddingEnd="6dp">
 
                     <include
                         layout="@layout/common_activity_bar"
@@ -90,51 +98,71 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/url_test_layout" />
+                        android:layout_toStartOf="@id/open_search" />
+
+                    <ImageButton
+                        android:id="@+id/open_search"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_centerVertical="true"
+                        android:layout_toStartOf="@id/url_test_layout"
+                        android:background="@drawable/bg_dash_toolbar_button"
+                        android:contentDescription="@string/search"
+                        android:padding="13dp"
+                        android:src="@drawable/ic_baseline_search"
+                        android:tint="?attr/dashTextPrimary" />
 
                     <FrameLayout
                         android:id="@+id/url_test_layout"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_centerVertical="true"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
+                        android:layout_marginStart="4dp"
                         android:layout_toStartOf="@id/menu_view">
 
                         <ImageView
                             android:id="@+id/url_test_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
                             android:layout_gravity="center"
-                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:background="@drawable/bg_dash_toolbar_button"
                             android:clickable="true"
                             android:contentDescription="@string/delay_test"
                             android:focusable="true"
                             android:onClick="@{() -> self.requestUrlTesting()}"
-                            android:padding="@dimen/toolbar_image_action_padding"
+                            android:padding="13dp"
+                            android:tint="?attr/dashTextPrimary"
                             android:src="@drawable/ic_baseline_flash_on" />
 
                         <ProgressBar
                             android:id="@+id/url_test_progress_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
                             android:visibility="gone" />
                     </FrameLayout>
 
                     <ImageView
                         android:id="@+id/menu_view"
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:layout_alignParentEnd="true"
                         android:layout_centerVertical="true"
-                        android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_dash_toolbar_button"
                         android:clickable="true"
                         android:contentDescription="@string/more"
                         android:focusable="true"
-                        android:padding="@dimen/toolbar_image_action_padding"
+                        android:padding="13dp"
+                        android:tint="?attr/dashTextPrimary"
                         android:src="@drawable/ic_baseline_more_vert" />
 
                 </RelativeLayout>
+
+                <com.github.kr328.clash.design.view.ProxySearchBar
+                    android:id="@+id/search_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
             </com.github.kr328.clash.design.view.ActivityBarLayout>
 
             <com.google.android.material.tabs.TabLayout

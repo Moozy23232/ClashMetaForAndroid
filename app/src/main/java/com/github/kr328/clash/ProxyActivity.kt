@@ -13,6 +13,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 class ProxyActivity : BaseActivity<ProxyDesign>() {
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (design?.closeSearch() != true) super.onBackPressed()
+    }
+
     override suspend fun main() {
         val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
         val names = withClash { queryProxyGroupNames(uiStore.proxyExcludeNotSelectable) }
@@ -83,9 +88,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                         }
                         is ProxyDesign.Request.Select -> {
                             withClash {
-                                patchSelector(names[it.index], it.name)
-
-                                states[it.index].now = it.name
+                                if (patchSelector(names[it.index], it.name)) states[it.index].now = it.name
                             }
 
                             design.requestRedrawVisible()

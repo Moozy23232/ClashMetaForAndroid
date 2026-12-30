@@ -7,6 +7,15 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.resolveThemedResourceId
 
 class ProxyViewConfig(val context: Context, var proxyLine: Int) {
+    /** Keep the saved column preference. Allow a wider cell for large accessibility text. */
+    fun spanSize(contentWidth: Int): Int {
+        val preferred = proxyLine.coerceIn(1, 3)
+        if (contentWidth <= 0) return 6 / preferred
+        val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+        val minimum = 90f * context.resources.displayMetrics.density * scale
+        return 6 / (contentWidth / minimum).toInt().coerceIn(1, preferred)
+    }
+
     private val colorSurface = context.resolveThemedColor(R.attr.dashCard)
 
     val clickableBackground =
