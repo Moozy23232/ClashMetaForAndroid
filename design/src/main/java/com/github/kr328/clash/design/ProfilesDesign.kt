@@ -3,13 +3,21 @@ package com.github.kr328.clash.design
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.Animation
 import android.view.animation.AnimationUtils
+import androidx.core.widget.NestedScrollView
+import androidx.recyclerview.widget.GridLayoutManager
 import com.github.kr328.clash.design.adapter.ProfileAdapter
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.view.DashboardPeekHost
+import com.github.kr328.clash.design.view.DashboardSheet
+import com.github.kr328.clash.design.view.ProfileOrderSheet
+import com.github.kr328.clash.design.view.dp
+import com.github.kr328.clash.design.view.inDisplayOrder
+import com.github.kr328.clash.design.view.profileColumns
 import com.github.kr328.clash.design.databinding.DesignProfilesBinding
 import com.github.kr328.clash.design.databinding.DialogProfilesMenuBinding
 import com.github.kr328.clash.design.databinding.DialogProfileQrCodeBinding
@@ -41,10 +49,13 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
 
     private val binding = DesignProfilesBinding
         .inflate(context.layoutInflater, context.root, false)
-    private val adapter = ProfileAdapter(context, this::requestActive, this::showMenu)
+    private val adapter = ProfileAdapter(this::requestActive, this::showMenu)
+    private val store = UiStore(context)
+    private var loaded = emptyList<Profile>()
+    private var revealed = false
 
     private var allUpdating: Boolean
-        get() = adapter.states.allUpdating;
+        get() = adapter.states.allUpdating
         set(value) {
             adapter.states.allUpdating = value
         }
@@ -54,16 +65,26 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         get() = binding.root
 
     suspend fun patchProfiles(profiles: List<Profile>) {
-        adapter.apply {
-            patchDataSet(this::profiles, profiles, id = { it.uuid })
+        withContext(Dispatchers.Main.immediate) {
+            loaded = profiles.toList()
+            showProfiles()
         }
+    }
 
-        val updatable = withContext(Dispatchers.Default) {
-            profiles.any { it.imported && it.type != Profile.Type.File }
-        }
-
-        withContext(Dispatchers.Main) {
+    private fun showProfiles() {
+        val data = loaded.inDisplayOrder(store.profileOrder)
+        adapter.submitList(data) {
+            binding.emptyView.visibility = if (data.isEmpty()) View.VISIBLE else View.GONE
+            binding.mainList.recyclerList.visibility = if (data.isEmpty()) View.GONE else View.VISIBLE
+            binding.addView.visibility = if (data.isEmpty()) View.GONE else View.VISIBLE
+            binding.sortView.visibility = if (data.size >= 2) View.VISIBLE else View.GONE
+            val updatable = data.any { it.imported && it.type != Profile.Type.File }
             binding.updateView.visibility = if (updatable) View.VISIBLE else View.GONE
+            if (!revealed && data.isNotEmpty()) {
+                revealed = true
+                val active = data.indexOfFirst { it.active }
+                if (active > 0) binding.mainList.recyclerList.scrollToPosition(active)
+            }
         }
     }
 
@@ -89,29 +110,37 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
 
         binding.activityBarLayout.applyFrom(context)
 
-        binding.addFloatView.supportImageTintList = ColorStateList.valueOf(
-            context.resolveThemedColor(R.attr.dashOnAccentColor)
-        )
-        binding.addFloatView.backgroundTintList = ColorStateList.valueOf(
-            context.resolveThemedColor(R.attr.dashAccent)
-        )
-
-        binding.mainList.recyclerList.also {
-            it.bindAppBarElevation(binding.activityBarLayout)
-            it.applyLinearAdapter(context, adapter)
-            it.post {
-                it.setPadding(
-                    it.paddingLeft,
-                    it.paddingTop,
-                    it.paddingRight,
-                    it.paddingBottom + context.getPixels(R.dimen.dash_fab_clearance)
-                )
+        binding.mainList.recyclerList.also { list ->
+            list.bindAppBarElevation(binding.activityBarLayout)
+            list.setPaddingRelative(context.dp(10), list.paddingTop, context.dp(10), list.paddingBottom)
+            val grid = GridLayoutManager(context, 1)
+            list.layoutManager = grid
+            list.adapter = adapter
+            list.itemAnimator = null
+            list.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+                val available = right - left - list.paddingLeft - list.paddingRight
+                val count = context.profileColumns(available)
+                if (grid.spanCount != count) grid.spanCount = count
             }
         }
     }
 
+    fun requestSort() {
+        if (adapter.itemCount < 2) return
+        val dialog = AppBottomSheetDialog(context, startExpanded = false)
+        val sheet = ProfileOrderSheet(context, adapter.currentList, { dialog.dismiss() }) { ids ->
+            // The service may have added, deleted or refreshed profiles while the sheet was open.
+            val sorted = loaded.inDisplayOrder(ids.joinToString(","))
+            store.profileOrder = sorted.joinToString(",") { it.uuid.toString() }
+            showProfiles()
+            dialog.dismiss()
+        }
+        dialog.setContentView(DashboardPeekHost(sheet, dialog.behavior))
+        dialog.show()
+    }
+
     private fun showMenu(profile: Profile) {
-        val dialog = AppBottomSheetDialog(context)
+        val dialog = AppBottomSheetDialog(context, startExpanded = false)
 
         val binding = DialogProfilesMenuBinding
             .inflate(context.layoutInflater, dialog.window?.decorView as ViewGroup?, false)
@@ -120,18 +149,22 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
         binding.self = dialog
         binding.profile = profile
 
-        dialog.setContentView(binding.root)
+        val sheet = DashboardSheet(context, profile.name) { dialog.dismiss() }
+        sheet.addView(NestedScrollView(context).apply { addView(binding.root) },
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.setContentView(DashboardPeekHost(sheet, dialog.behavior))
         dialog.show()
     }
 
     fun requestUpdateAll() {
-        allUpdating = true;
+        if (allUpdating) return
+        allUpdating = true
         changeUpdateAllButtonStatus()
         requests.trySend(Request.UpdateAll)
     }
 
     fun finishUpdateAll() {
-        allUpdating = false;
+        allUpdating = false
         changeUpdateAllButtonStatus()
     }
 
@@ -162,9 +195,13 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
     }
 
     fun requestDelete(dialog: Dialog, profile: Profile) {
-        requests.trySend(Request.Delete(profile))
-
         dialog.dismiss()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(context.getString(R.string.profiles_delete, profile.name))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                loaded.firstOrNull { it.uuid == profile.uuid }?.let { requests.trySend(Request.Delete(it)) }
+            }.show()
     }
 
     fun requestShareQrCode(dialog: Dialog, profile: Profile) {

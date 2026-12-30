@@ -16,6 +16,11 @@ class UiStore(context: Context) {
             .asStoreProvider()
     )
 
+    var profileOrder: String by store.string(
+        key = "profile_order_v1",
+        defaultValue = ""
+    )
+
     var dashboardLayout: String by store.string(
         key = "dashboard_layout_v1",
         defaultValue = ""

@@ -1,0 +1,20 @@
+<resources>
+    <string name="profiles_sort">Sort profiles</string>
+    <string name="profiles_drag">Drag to reorder</string>
+    <string name="profiles_earlier">Move %s up</string>
+    <string name="profiles_later">Move %s down</string>
+    <string name="profiles_empty">No profiles yet</string>
+    <string name="profiles_intro">Add a subscription or import a local file to get started.</string>
+    <string name="profiles_actions">More actions for %s</string>
+    <string name="profiles_delete">Delete “%s”?</string>
+    <string name="profiles_local">Local file</string>
+    <string name="profiles_remote">Subscription</string>
+    <plurals name="profiles_age_hours">
+        <item quantity="one">%d hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="profiles_age_days">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+</resources>
