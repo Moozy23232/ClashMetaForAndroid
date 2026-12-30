@@ -18,11 +18,17 @@
         android:layout_height="match_parent"
         android:background="?attr/dashBackground">
 
-        <androidx.viewpager2.widget.ViewPager2
-            android:id="@+id/shell_pages"
+        <com.github.kr328.clash.design.view.GlassBackdropSource
+            android:id="@+id/glass_source"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="horizontal" />
+            android:layout_height="match_parent">
+
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/shell_pages"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal" />
+        </com.github.kr328.clash.design.view.GlassBackdropSource>
 
         <FrameLayout
             android:id="@+id/bottom_nav_overlay"
@@ -47,15 +53,13 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="12dp">
 
-                <!-- Blurred backdrop snapshot (API 31+, filled by
-                     ShellDesign); gone on older versions, where the
-                     tint layer alone gives the translucent glass. -->
-                <ImageView
+                <!-- Shared hardware backdrop (API 31+). The glass tint
+                     stays consistent throughout scroll and tab motion. -->
+                <com.github.kr328.clash.design.view.GlassBackdropView
                     android:id="@+id/nav_blur"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:importantForAccessibility="no"
-                    android:scaleType="fitXY"
                     android:visibility="gone" />
 
                 <View

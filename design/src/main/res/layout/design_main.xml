@@ -694,31 +694,13 @@
                             android:textSize="13sp" />
                     </LinearLayout>
 
-                    <LinearLayout
+                    <com.github.kr328.clash.design.view.WavyUsageView
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="12dp"
                         android:layout_marginTop="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:visibility="@{hasProfileUsage ? View.VISIBLE : View.GONE}">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_dash_check"
-                            android:tint="?attr/dashAccent" />
-
-                        <ProgressBar
-                            style="?android:attr/progressBarStyleHorizontal"
-                            android:layout_width="0dp"
-                            android:layout_height="6dp"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:max="1000"
-                            android:progress="@{profileProgress}"
-                            android:progressDrawable="@drawable/bg_dash_progress" />
-                    </LinearLayout>
+                        android:importantForAccessibility="no"
+                        android:visibility="@{hasProfileUsage ? View.VISIBLE : View.GONE}"
+                        app:usageProgress="@{profileProgress}" />
                 </LinearLayout>
 
                 <!-- Strategy groups card -->
