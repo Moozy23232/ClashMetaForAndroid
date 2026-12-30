@@ -19,7 +19,9 @@ import com.github.kr328.clash.design.util.setOnInsertsChangedListener
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
-class AppBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
+class AppBottomSheetDialog(
+    context: Context, private val startExpanded: Boolean = true,
+) : BottomSheetDialog(context) {
     private var insets: Insets = Insets.EMPTY
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +55,7 @@ class AppBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
 
                         setPaddingRelative(
                             0,
-                            top * 2 + height,
+                            if (startExpanded) top * 2 + height else 0,
                             0,
                             it.bottom
                         )
@@ -62,7 +64,7 @@ class AppBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
             }
         }
 
-        setOnShowListener {
+        if (startExpanded) setOnShowListener {
             behavior.halfExpandedRatio = 0.99f
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }

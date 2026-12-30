@@ -30,17 +30,24 @@ private fun Context.sheetAction(icon: Int, label: Int, onClick: () -> Unit) = Im
     contentDescription = getString(label)
     setImageResource(icon)
     setColorFilter(resolveThemedColor(R.attr.dashTextPrimary))
-    setBackgroundResource(R.drawable.bg_dash_toolbar_button)
+    background = android.graphics.drawable.InsetDrawable(getDrawable(R.drawable.bg_dash_toolbar_button), dp(5))
     setPadding(dp(13), dp(13), dp(13), dp(13))
-    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) }
+    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     setOnClickListener { onClick() }
 }
 
 /** The dialog owns insets and dismissal. Each shortcut owns its content and temporary state. */
 open class DashboardSheet internal constructor(
-    context: Context, title: String, close: () -> Unit, private val fill: Boolean = false,
+    context: Context, title: String, close: () -> Unit,
 ) : LinearLayout(context) {
-    protected val header = LinearLayout(context)
+    protected val header: LinearLayout = object : LinearLayout(context) {
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            // One close action precedes the title. Reserve the same space on both sides.
+            val imbalance = (childCount - 3) * context.dp(48)
+            setPaddingRelative(maxOf(0, imbalance), 0, maxOf(0, -imbalance), 0)
+            super.onMeasure(widthSpec, heightSpec)
+        }
+    }
     protected val heading = context.widgetText(17, true)
 
     init {
@@ -52,13 +59,16 @@ open class DashboardSheet internal constructor(
                 setColor(context.resolveThemedColor(R.attr.dashTextSecondary))
                 cornerRadius = context.dp(2).toFloat()
             }
-        }, LayoutParams(context.dp(28), context.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }, LayoutParams(context.dp(28), context.dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = context.dp(10)
+        })
         header.gravity = Gravity.CENTER_VERTICAL
         header.addView(context.sheetAction(R.drawable.ic_baseline_close, R.string.close, close))
         header.addView(heading.apply {
             text = title
             gravity = Gravity.CENTER
-            maxLines = 2
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(context.dp(6), 0, context.dp(6), 0)
         }, LayoutParams(0, WRAP_CONTENT, 1f))
@@ -73,7 +83,7 @@ open class DashboardSheet internal constructor(
         val height = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) cap
             else minOf(MeasureSpec.getSize(heightSpec), cap)
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height,
-            if (fill) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST))
+            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST))
     }
 }
 
@@ -99,9 +109,10 @@ class ProfileQuickSheet(
                     val tile = LinearLayout(context).apply {
                         orientation = VERTICAL
                         setBackgroundResource(R.drawable.bg_dash_card_inner)
-                        val pad = context.dp(16)
-                        setPadding(pad, pad, pad, pad)
-                        addView(context.widgetText(23, true).apply { text = stat.second.toString() })
+                        val side = context.dp(14)
+                        val vertical = context.dp(9)
+                        setPadding(side, vertical, side, vertical)
+                        addView(context.widgetText(21, true).apply { text = stat.second.toString() })
                         addView(context.widgetText(13).apply { setText(stat.first) })
                     }
                     row.addView(tile, LayoutParams(0, MATCH_PARENT, 1f).apply {
@@ -109,7 +120,7 @@ class ProfileQuickSheet(
                     })
                 }
                 content.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    bottomMargin = context.dp(8)
+                    bottomMargin = context.dp(6)
                 })
             }
         }
@@ -141,8 +152,8 @@ class ProfileQuickSheet(
     private fun section(label: Int) {
         content.addView(context.widgetText(16, true).apply { setText(label) },
             LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = context.dp(10)
-                bottomMargin = context.dp(10)
+                topMargin = context.dp(6)
+                bottomMargin = context.dp(6)
             })
     }
 
@@ -163,7 +174,7 @@ class ProfileQuickSheet(
 class GroupQuickSheet(
     context: Context, private val names: List<String>, initial: String, private val offline: Boolean,
     close: () -> Unit, all: () -> Unit, private val request: (String, GroupAction) -> Unit,
-) : DashboardSheet(context, initial, close, fill = true) {
+) : DashboardSheet(context, initial, close) {
     private var name = initial
     private var group: QuickGroup? = null
     private var busy = false
@@ -186,7 +197,6 @@ class GroupQuickSheet(
     init {
         require(initial in names)
         heading.apply {
-            (layoutParams as LayoutParams).marginStart = context.dp(6)
             minimumHeight = context.dp(48)
             isFocusable = true
             setBackgroundResource(R.drawable.bg_dash_toolbar_button)
@@ -205,7 +215,7 @@ class GroupQuickSheet(
         list.layoutManager = manager
         list.adapter = nodes
         list.itemAnimator = null
-        addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(list, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val footer = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         input.apply {
             hint = context.getString(R.string.sheet_nodes)

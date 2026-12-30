@@ -127,7 +127,8 @@ internal class ExitIpController(
                 val scope = getString(if (viaVpn) R.string.exit_probe_scope_vpn else R.string.exit_probe_scope_system)
                 details = listOf(scope, address, "$type · $quality", org).joinToString("\n")
                 dashboard.setExitProbe(
-                    if (viaVpn) address else getString(R.string.exit_probe_system_ip, address),
+                    if (viaVpn) info.ip else getString(R.string.exit_probe_system_ip, info.ip),
+                    country = info.country,
                     type = type, quality = quality, organization = org, score = info.score,
                 )
             }

@@ -27,4 +27,7 @@
     <string name="widget_session">Current service session</string>
     <string name="widget_metrics_refresh">Tap to refresh</string>
     <string name="widget_switch_profile">Switch profile</string>
+    <string name="widget_uptime">Run time</string>
+    <string name="widget_org">Organization</string>
+    <string name="widget_idle">Stopped</string>
 </resources>

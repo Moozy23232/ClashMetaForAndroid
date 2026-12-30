@@ -11,6 +11,10 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.model.Proxy
@@ -32,7 +36,10 @@ import org.robolectric.shadows.ShadowDialog
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "w720dp-h880dp-mdpi")
 class DashboardSheetTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val activity = controller.get()
+
+    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
     private val profile = QuickProfile("Example", "URL", "2026-01-02", "2026-12-31",
         "4.2 GiB / 50 GiB", 84, true, 7, 105, 1420, 3)
     private val group = QuickGroup("Example", "Zone 1", true, List(28) {
@@ -174,6 +181,101 @@ class DashboardSheetTest {
         assertEquals(28, group.nodes.size)
     }
 
+    @Test fun materialPeekFitsContentExpandsAndReturnsWithFooterInView() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        for ((width, scale) in listOf(320 to 2f, 390 to 1f, 720 to 1f)) {
+            val ctx = theme(width != 720, scale)
+            val short = profile.copy(usage = null, expiry = null, groups = null, proxies = null,
+                rules = null, providers = null, updated = null)
+            val groups = GroupQuickSheet(ctx, listOf(group.name), group.name, false, {}, {}) { _, _ -> }
+            groups.start()
+            groups.complete(group.name, group)
+            for (content in listOf(ProfileQuickSheet(ctx, profile, {}, {}, {}, {}),
+                ProfileQuickSheet(ctx, short, {}, {}, {}, {}), groups)) {
+                val behavior = BottomSheetBehavior<FrameLayout>().apply { isHideable = true }
+                val frame = FrameLayout(ctx).apply {
+                    setPadding(0, 0, 0, 22)
+                    addView(DashboardPeekHost(content, behavior), -1, -2)
+                }
+                val root = CoordinatorLayout(ctx).apply {
+                    addView(frame, CoordinatorLayout.LayoutParams(-1, -2).apply { this.behavior = behavior })
+                }
+                val window = FrameLayout(ctx).apply { addView(root, width, 800) }
+                activity.setContentView(window)
+                fun settle() {
+                    repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(16, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                }
+                fun footerVisible() {
+                    val field = content.views().filterIsInstance<EditText>().singleOrNull() ?: return
+                    val footer = field.parent as View
+                    assertTrue(footer.bottom <= content.height)
+                    assertTrue(field.height >= 48 && field.width >= 100)
+                    val list = content.views().filterIsInstance<RecyclerView>().single()
+                    assertTrue(list.height > 0 && list.bottom <= footer.top)
+                }
+                fun swipeHandle(distance: Int) {
+                    val start = android.os.SystemClock.uptimeMillis()
+                    val y = frame.top + 12f
+                    fun event(action: Int, delta: Float) {
+                        val motion = android.view.MotionEvent.obtain(start, android.os.SystemClock.uptimeMillis(),
+                            action, width / 2f, y + delta, 0)
+                        root.dispatchTouchEvent(motion)
+                        motion.recycle()
+                        shadowOf(Looper.getMainLooper()).idleFor(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                    event(android.view.MotionEvent.ACTION_DOWN, 0f)
+                    for (i in 1..16) event(android.view.MotionEvent.ACTION_MOVE, distance * i / 16f)
+                    event(android.view.MotionEvent.ACTION_UP, distance.toFloat())
+                    settle()
+                }
+                settle()
+                assertEquals(10, content.getChildAt(0).top)
+                val start = frame.top
+                val expected = minOf(frame.height, ((800 - 22) * 0.53f).toInt() + 22)
+                val hint = "width=$width height=${frame.height} top=$start visible=${content.height} expected=$expected"
+                assertEquals(hint, BottomSheetBehavior.STATE_COLLAPSED, behavior.state)
+                assertTrue(hint, kotlin.math.abs(800 - start - expected) <= 1)
+                assertEquals(hint, 800 - start - 22, content.height)
+                footerVisible()
+                if (content is ProfileQuickSheet) {
+                    val body = content.views().filterIsInstance<NestedScrollView>().single()
+                    val all = body.views().filterIsInstance<TextView>().single { it.text == ctx.getString(R.string.sheet_open_profiles) }
+                    body.scrollTo(0, body.getChildAt(0).height)
+                    assertTrue(all.bottom <= body.height + body.scrollY)
+                    body.scrollTo(0, 0)
+                }
+                if (width == 390 && frame.height > behavior.peekHeight) swipeHandle(-290)
+                else {
+                    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+                    settle()
+                }
+                assertEquals(800 - frame.height, frame.top)
+                assertEquals(frame.height - 22, content.height)
+                footerVisible()
+                behavior.state = BottomSheetBehavior.STATE_COLLAPSED
+                settle()
+                assertEquals(start, frame.top)
+                if (content === groups) {
+                    root.layoutParams = FrameLayout.LayoutParams(width, 430)
+                    settle()
+                    footerVisible()
+                    assertEquals(430 - frame.top - 22, content.height)
+                    content.views().filterIsInstance<EditText>().single().setText("Zone 27")
+                    settle()
+                    footerVisible()
+                    assertEquals(frame.height, 430 - frame.top)
+                }
+                if (width == 390 && content is ProfileQuickSheet) swipeHandle(370)
+                else {
+                    behavior.state = BottomSheetBehavior.STATE_HIDDEN
+                    settle()
+                }
+                assertEquals(root.height, frame.top)
+            }
+        }
+    }
+
     @Test fun sheetsKeepSearchActionsAndNodesWithinBounds() {
         for ((width, scale) in listOf(320 to 2f, 360 to 1f, 412 to 1.3f, 720 to 1f)) {
             for (dark in listOf(false, true)) for (rtl in listOf(false, true)) {
@@ -189,6 +291,17 @@ class DashboardSheetTest {
                     assertTrue(sheet.height in 240..830)
                     assertEquals(width, sheet.width)
                     assertEquals(48, sheet.button(R.string.close).width)
+                    val strip = sheet.getChildAt(1) as ViewGroup
+                    val title = strip.getChildAt(1) as TextView
+                    assertEquals(1, title.maxLines)
+                    assertEquals(width, 2 * strip.left + title.left + title.right)
+                    assertEquals(10, sheet.getChildAt(0).top)
+                    for (child in strip.views().filterIsInstance<android.widget.ImageButton>()) {
+                        assertEquals(48, child.width)
+                        assertEquals(48, child.height)
+                        assertEquals(22, child.width - child.paddingLeft - child.paddingRight)
+                        assertTrue(child.right <= title.left || child.left >= title.right)
+                    }
                     val bitmap = Bitmap.createBitmap(width, sheet.height, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(ctx.resolveThemedColor(R.attr.dashCard))
                     sheet.draw(Canvas(bitmap))

@@ -18,6 +18,7 @@ import com.github.kr328.clash.design.databinding.DesignShellBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
+import com.github.kr328.clash.design.view.DashboardList
 import com.github.kr328.clash.design.view.NavSlider
 import kotlin.math.abs
 import kotlin.math.sign
@@ -97,6 +98,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         )
     }
 
+    private var dashboardList: DashboardList? = null
     private var selectedTab = NO_SUPPRESSED_PAGE
     private val slider = NavSlider(
         binding.navRow, binding.navIndicator, navItems.map { it.container }
@@ -219,6 +221,10 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         val container = pageContainers[index]
         if (container.childCount == 1 && container.getChildAt(0) === view) return
 
+        if (index == TAB_DASHBOARD) {
+            dashboardList = view.findViewById(R.id.dashboard_list)
+            dashboardList?.pageSelected = selectedTab == TAB_DASHBOARD
+        }
         (view.parent as? ViewGroup)?.removeView(view)
         container.removeAllViews()
         container.addView(
@@ -294,6 +300,7 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     private fun updateNavSelection(selected: Int) {
         if (selectedTab == selected) return
         selectedTab = selected
+        dashboardList?.pageSelected = selected == TAB_DASHBOARD
         val accent = context.resolveThemedColor(R.attr.dashAccent)
         val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
 

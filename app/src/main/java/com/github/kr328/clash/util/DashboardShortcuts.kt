@@ -13,6 +13,7 @@ import com.github.kr328.clash.design.util.toBytesString
 import com.github.kr328.clash.design.util.toString
 import com.github.kr328.clash.design.view.DashboardProfileChoice
 import com.github.kr328.clash.design.view.DashboardSheet
+import com.github.kr328.clash.design.view.DashboardPeekHost
 import com.github.kr328.clash.design.view.ProfileSwitcherSheet
 import com.github.kr328.clash.design.view.GroupAction
 import com.github.kr328.clash.design.view.GroupQuickSheet
@@ -56,9 +57,10 @@ internal class DashboardShortcuts(
     }
 
     private fun show(view: DashboardSheet) {
-        val sheet = AppBottomSheetDialog(activity)
+        val compact = view is ProfileQuickSheet || view is GroupQuickSheet
+        val sheet = AppBottomSheetDialog(activity, startExpanded = !compact)
         dialog = sheet
-        sheet.setContentView(view)
+        sheet.setContentView(if (compact) DashboardPeekHost(view, sheet.behavior) else view)
         sheet.setOnDismissListener {
             if (dialog === sheet) {
                 dialog = null

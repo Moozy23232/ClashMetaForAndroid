@@ -39,6 +39,28 @@ internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this)
 /** Apply column insets before RecyclerView measures any rows, including on the first frame. */
 class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
     internal var header: View? = null
+    internal var sway: DashboardSway? = null
+    internal var pageSelected = true
+        set(value) {
+            field = value
+            sway?.sync()
+        }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        sway?.sync()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        sway?.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        sway?.detach()
+        super.onDetachedFromWindow()
+    }
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val max = resources.getDimensionPixelSize(R.dimen.widget_max_width)
         val side = maxOf(resources.getDimensionPixelSize(R.dimen.widget_side),
@@ -75,7 +97,7 @@ class DashboardHeader(context: Context, attrs: AttributeSet?) : LinearLayout(con
 
 /** Existing bound cards keep their own listeners and history as their holders move. */
 internal class DashboardBoard(
-    private val list: RecyclerView,
+    private val list: DashboardList,
     actions: View,
     initial: DashboardLayout,
     private val cards: Map<DashboardWidget, View>,
@@ -95,7 +117,19 @@ internal class DashboardBoard(
         private set
     private var available = emptyList<DashboardWidget>()
     private val adapter = Rows()
+    private val sway = DashboardSway(list)
     private val drag = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG)
+                (viewHolder?.itemView as? SwayRow)?.held = true
+            super.onSelectedChanged(viewHolder, actionState)
+        }
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            (viewHolder.itemView as? SwayRow)?.held = false
+        }
+
         override fun isLongPressDragEnabled() = false
         override fun isItemViewSwipeEnabled() = false
         override fun getDragDirs(rv: RecyclerView, holder: RecyclerView.ViewHolder) =
@@ -114,6 +148,8 @@ internal class DashboardBoard(
     private val touch = ItemTouchHelper(drag)
 
     init {
+        list.sway = sway
+        if (list.isAttachedToWindow) sway.attach()
         list.layoutManager = LinearLayoutManager(context)
         list.itemAnimator = null
         list.adapter = adapter
@@ -170,6 +206,7 @@ internal class DashboardBoard(
     }
 
     private fun render() {
+        sway.edit(editing)
         available = if (editing) DashboardWidget.entries.filterNot(draft.cards::contains) else emptyList()
         edit.setImageResource(if (editing) R.drawable.ic_dash_check else R.drawable.ic_baseline_edit)
         edit.contentDescription = context.getString(if (editing) R.string.widget_finish else R.string.widget_edit)
@@ -193,7 +230,11 @@ internal class DashboardBoard(
         }
     }
 
-    private inner class Row(val box: FrameLayout) : RecyclerView.ViewHolder(box)
+    private inner class Row(val box: FrameLayout) : RecyclerView.ViewHolder(
+        SwayRow(context, box).apply {
+            layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+    )
 
     private inner class Rows : RecyclerView.Adapter<Row>() {
         init { setHasStableIds(true) }
@@ -207,11 +248,19 @@ internal class DashboardBoard(
         override fun getItemId(position: Int) = getItemViewType(position).toLong()
 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int) =
-            Row(CardFrame(context).apply {
-                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-            })
+            Row(CardFrame(context))
+
+        override fun onViewDetachedFromWindow(holder: Row) {
+            (holder.itemView as SwayRow).resetPose()
+        }
+
+        override fun onViewRecycled(holder: Row) {
+            (holder.itemView as SwayRow).held = false
+        }
 
         override fun onBindViewHolder(holder: Row, position: Int) = with(holder.box) {
+            (holder.itemView as SwayRow).seed = if (editing && position < draft.cards.size)
+                draft.cards[position].ordinal else -1
             removeAllViews()
             val margin = context.dp(6)
             val gap = context.dp(8)
