@@ -2,6 +2,7 @@ package com.github.kr328.clash.design.component
 
 import android.graphics.Color
 import android.os.SystemClock
+import androidx.core.graphics.ColorUtils
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
@@ -51,7 +52,6 @@ class ProxyViewState(
         if (parentNow != parent.now) {
             parentNow = parent.now
             selected = parent.now.isNotEmpty() && proxy.name == parent.now
-            controls = if (selected) config.selectedControl else config.unselectedControl
         }
 
         if (snap) {
@@ -106,6 +106,13 @@ class ProxyViewState(
             }
         }
 
+        // The red fill animates through mid-tones. Keep the ink legible
+        // before switching to the selected or unselected endpoint colors.
+        controls = when {
+            invalidate -> if (ColorUtils.calculateLuminance(background) > 0.179) Color.BLACK else Color.WHITE
+            selected -> config.selectedControl
+            else -> config.unselectedControl
+        }
         lastFrameTime = frameTime
 
         return invalidate

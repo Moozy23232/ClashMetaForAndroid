@@ -123,7 +123,7 @@
                             android:maxLines="1"
                             android:ellipsize="end"
                             android:text="@string/dashboard"
-                            android:textColor="?attr/dashAccent"
+                            android:textColor="?attr/dashAccentInk"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>

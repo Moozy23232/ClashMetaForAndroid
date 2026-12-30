@@ -20,6 +20,9 @@
     <attr name="dashTextPrimary" format="color" />
     <attr name="dashTextSecondary" format="color" />
     <attr name="dashAccent" format="color" />
+    <attr name="dashAccentInk" format="color" />
+    <attr name="dashSuccessFill" format="color" />
+    <attr name="dashOnSuccessFill" format="color" />
     <attr name="dashAccentSoft" format="color" />
     <attr name="dashDelayGood" format="color" />
     <attr name="dashDelayWarn" format="color" />
