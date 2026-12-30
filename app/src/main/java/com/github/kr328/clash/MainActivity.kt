@@ -34,6 +34,7 @@ import com.github.kr328.clash.util.DashboardShortcuts
 import com.github.kr328.clash.util.DashboardTrafficReads
 import com.github.kr328.clash.util.ExitIpController
 import com.github.kr328.clash.util.OfflineGroup
+import com.github.kr328.clash.util.ShellPageReads
 import com.github.kr328.clash.util.loadOfflineGroups
 import com.github.kr328.clash.util.performDelayTest
 import com.github.kr328.clash.util.startClashService
@@ -149,8 +150,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
 
         // While the core is stopped, preview the active profile's groups
         // parsed from its config.yaml (read-only, no fake delay/selection).
-        suspend fun loadOffline(): List<OfflineGroup> {
-            val active = withProfile { queryActive() }
+        suspend fun preview(active: Profile?): List<OfflineGroup> {
             if (active == null || !active.imported) {
                 offlineCacheKey = null
                 offlineCache = emptyList()
@@ -177,20 +177,30 @@ class MainActivity : BaseActivity<ShellDesign>() {
             }
         }
 
+        suspend fun loadOffline() = preview(withProfile { queryActive() })
+
         val panels = DashboardShortcuts(this, this, uiStore, { clashRunning }, ::loadOffline,
             exit.refresh::selected)
         shortcuts = panels
 
-        suspend fun ensureProxyPage(reload: Boolean) {
-            val running = clashRunning
-            val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
-            val offline = if (running) emptyList() else loadOffline()
-            val names = if (running) {
-                withClash {
-                    queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
-                }
+        // The warm proxy page and group card share only this refresh's snapshot.
+        data class Groups(val running: Boolean, val names: List<String>, val offline: List<OfflineGroup>)
+
+        suspend fun readGroups(running: Boolean, active: Profile?): Groups {
+            if (!running) {
+                val offline = preview(active)
+                return Groups(false, offline.map { it.name }, offline)
+            }
+            val names = withClash { queryProxyGroupNames(uiStore.proxyExcludeNotSelectable) }
+            return Groups(true, names, emptyList())
+        }
+
+        suspend fun ensureProxyPage(preloaded: Groups? = null) {
+            val reload = preloaded == null
+            val (running, names, offline) = preloaded ?: if (clashRunning) {
+                readGroups(true, null)
             } else {
-                offline.map { it.name }
+                readGroups(false, withProfile { queryActive() })
             }
             val offlineMode = !running && names.isNotEmpty()
             var created = false
@@ -198,6 +208,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
             if (proxyDesign == null || names != proxyNames ||
                 offlineMode != proxyOffline
             ) {
+                val mode = withClash { queryOverride(Clash.OverrideSlot.Session).mode }
                 created = true
                 proxyNames = names
                 proxyOffline = offlineMode
@@ -272,18 +283,45 @@ class MainActivity : BaseActivity<ShellDesign>() {
             }
         }
 
-        // Real group names for the dashboard strategy-group card:
-        // live groups while running, offline-parsed groups while stopped.
-        suspend fun refreshDashboardGroups() {
-            if (!dashboard.shows(DashboardWidget.Groups)) return
-            val names = if (clashRunning) {
-                withClash {
-                    queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
-                }
-            } else {
-                loadOffline().map { it.name }
+        val reads = ShellPageReads()
+
+        fun homeVisible() = activityStarted && shell.currentTab == ShellDesign.TAB_DASHBOARD
+
+        suspend fun refreshDashboard(local: Boolean) {
+            if (!homeVisible()) return
+            reads.duration { refreshRunningDuration() }
+            if (!homeVisible()) return
+            dashboard.fetch()
+            if (!homeVisible()) return
+
+            val showProfile = dashboard.shows(DashboardWidget.Profile)
+            val showGroups = dashboard.shows(DashboardWidget.Groups)
+            val running = clashRunning
+            val active = if (showProfile || (showGroups && !running)) {
+                withProfile { queryActive() }
+            } else null
+            if (showProfile) dashboard.setActiveProfile(active)
+            if (showGroups && homeVisible() && running == clashRunning) {
+                val groups = readGroups(running, active)
+                if (!homeVisible() || running != clashRunning) return
+                dashboard.setProxyGroups(groups.names)
+                if (proxyDesign == null) ensureProxyPage(preloaded = groups)
             }
-            dashboard.setProxyGroups(names)
+            if (local && homeVisible()) dashboard.loadLocalWidgets()
+            reads.profiles(listVisible = false, cardVisible = showProfile && homeVisible()) {
+                profiles.fetch()
+            }
+        }
+
+        suspend fun refreshPage(tab: Int, local: Boolean) {
+            when (tab) {
+                ShellDesign.TAB_DASHBOARD -> refreshDashboard(local)
+                ShellDesign.TAB_PROXY -> ensureProxyPage()
+                ShellDesign.TAB_PROFILES -> reads.profiles(listVisible = true, cardVisible = false) {
+                    profiles.fetch()
+                }
+                ShellDesign.TAB_TOOLS -> tools.refresh()
+            }
         }
 
         suspend fun onTabSelected(tab: Int) {
@@ -293,28 +331,15 @@ class MainActivity : BaseActivity<ShellDesign>() {
                 trafficReads.reset()
                 panels.close()
             }
-            when (tab) {
-                ShellDesign.TAB_DASHBOARD -> {
-                    dashboard.fetch()
-                    refreshDashboardGroups()
-                    dashboard.loadLocalWidgets()
-                }
-                ShellDesign.TAB_PROXY -> ensureProxyPage(reload = true)
-                ShellDesign.TAB_PROFILES -> profiles.fetch()
-                ShellDesign.TAB_TOOLS -> tools.refresh()
-                else -> Unit
-            }
+            if (!reads.select(tab, shell.currentTab, activityStarted)) return
+            if (tab == ShellDesign.TAB_DASHBOARD) dashboard.setClashRunning(clashRunning)
+            refreshPage(tab, local = true)
         }
 
-        dashboard.fetch()
-        tools.refresh()
+        // BaseActivity queues ActivityStart on every start, including the first one.
+        // Paint the power state immediately and do the initial data reads in that event.
+        dashboard.setClashRunning(clashRunning)
         exit.refresh.suspendDisplay()
-        refreshRunningDuration()
-        refreshDashboardGroups()
-        if (dashboard.shows(DashboardWidget.Groups) || shell.currentTab == ShellDesign.TAB_PROXY) {
-            ensureProxyPage(reload = false)
-        }
-        profiles.fetch()
 
         launch {
             AppUpdater.observeBadge { available ->
@@ -344,7 +369,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
                             when (it) {
                                 Event.ActivityStart -> if (activityStarted) {
                                     exit.setForeground(true)
-                                    if (shell.currentTab == ShellDesign.TAB_DASHBOARD) dashboard.loadLocalWidgets()
                                 }
                                 Event.ClashStart, Event.ClashStop -> {
                                     trafficReads.reset()
@@ -360,19 +384,18 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                 Event.ProfileLoaded -> if (clashRunning) exit.refresh.routeChanged()
                                 else -> Unit
                             }
-                            refreshRunningDuration()
+                            reads.invalidate(profileChanged = it == Event.ProfileChanged)
                             offlineCacheKey = null
                             offlineCache = emptyList()
-                            tools.refresh()
-                            dashboard.fetch()
-                            refreshDashboardGroups()
-                            if (shell.currentTab == ShellDesign.TAB_PROXY) {
-                                ensureProxyPage(reload = true)
+                            dashboard.setClashRunning(clashRunning)
+                            if (!clashRunning) {
+                                runningSince = null
+                                dashboard.setRunningDuration(null)
                             }
-                            if (shell.currentTab == ShellDesign.TAB_PROFILES ||
-                                (activityStarted && it == Event.ProfileChanged && dashboard.shows(DashboardWidget.Profile))) {
-                                profiles.fetch()
-                            }
+                            if (!activityStarted) return@onReceive
+                            val tab = shell.currentTab
+                            if (it == Event.ActivityStart) reads.started(tab)
+                            refreshPage(tab, local = it == Event.ActivityStart)
                         }
                         else -> Unit
                     }
@@ -384,13 +407,11 @@ class MainActivity : BaseActivity<ShellDesign>() {
                     when (it) {
                         MainDesign.Request.DashboardChanged -> {
                             trafficReads.reset()
-                            refreshRunningDuration()
-                            dashboard.fetch()
-                            refreshDashboardGroups()
-                            if (activityStarted) dashboard.loadLocalWidgets()
+                            reads.invalidate(profileChanged = false)
+                            refreshDashboard(local = true)
                         }
                         MainDesign.Request.NetworkSettings -> startActivity(NetworkSettingsActivity::class.intent)
-                        MainDesign.Request.RefreshLocalWidgets -> dashboard.loadLocalWidgets()
+                        MainDesign.Request.RefreshLocalWidgets -> if (homeVisible()) dashboard.loadLocalWidgets()
                         MainDesign.Request.CheckExitIp -> exit.tap()
                         MainDesign.Request.ExitIpDetails -> exit.showDetails()
                         MainDesign.Request.ToggleStatus -> {
@@ -483,7 +504,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                         ProxyDesign.Request.ReLaunch -> {
                             design.cancelTests()
                             proxyDesign = null
-                            ensureProxyPage(reload = true)
+                            ensureProxyPage()
                         }
                         ProxyDesign.Request.ReloadAll -> {
                             names.indices.forEach { idx ->
@@ -633,8 +654,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
     }
 
     private suspend fun MainDesign.fetch() {
-        setClashRunning(clashRunning)
-
         if (shows(DashboardWidget.Outbound)) setMode(withClash { queryTunnelState().mode })
 
         if (clashRunning) {
@@ -642,10 +661,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
         } else {
             trafficReads.reset()
             setTraffic(0, 0)
-        }
-
-        withProfile {
-            setActiveProfile(queryActive())
         }
     }
 
