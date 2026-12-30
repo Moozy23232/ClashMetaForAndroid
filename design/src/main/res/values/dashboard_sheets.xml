@@ -1,0 +1,25 @@
+<resources>
+    <string name="sheet_open_profiles">All profiles</string>
+    <string name="sheet_details">Profile properties</string>
+    <string name="sheet_profile_counts">Imported file</string>
+    <string name="sheet_rules">Rules</string>
+    <string name="sheet_proxies">Proxies</string>
+    <string name="sheet_providers">Providers</string>
+    <string name="sheet_subscription">Subscription</string>
+    <string name="sheet_expiry">Expires</string>
+    <string name="sheet_source_type">Profile type</string>
+    <string name="sheet_group">Choose group</string>
+    <string name="sheet_open_proxy">All proxy groups</string>
+    <string name="sheet_no_matches">No matching nodes</string>
+    <string name="sheet_load_failed">Unable to load this group. Tap to retry.</string>
+    <string name="sheet_change_failed">Could not apply this change.</string>
+    <string name="sheet_testing">Testing…</string>
+    <string name="sheet_loading">Loading…</string>
+    <string name="sheet_locate">Locate selected node</string>
+    <string name="sheet_nodes">Search nodes</string>
+    <string name="sheet_readonly">Automatic selection</string>
+    <string name="sheet_ms">%d ms</string>
+    <string name="sheet_selected">Selected</string>
+    <string name="sheet_selecting">Switching…</string>
+    <string name="sheet_count">Nodes · %d</string>
+</resources>
