@@ -17,6 +17,7 @@ import com.github.kr328.clash.design.adapter.GroupedProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyMatches
 import com.github.kr328.clash.design.adapter.SlidingPageAdapter
+import com.github.kr328.clash.design.adapter.updateMatches
 import com.github.kr328.clash.design.component.ProxyPageFactory
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.model.ProxyQuery
@@ -54,6 +55,13 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
     private var active = -1
     private var pendingReset = false
 
+    // A source snapshot is replaced by source() on every accepted reload. Query matches
+    // depend only on immutable proxy fields. Selection and timing have separate redraws.
+    private class Projection(val source: ProxyMatches, val match: ProxyMatches?)
+    private var projection = emptyArray<Projection?>()
+    private var selections = emptyList<String?>()
+    private var columns = 0
+
     init {
         orientation = VERTICAL
         visibility = GONE
@@ -84,6 +92,8 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
 
     internal fun search(text: String) {
         query = ProxyQuery(text)
+        projection = emptyArray()
+        selections = emptyList()
         if (query.isEmpty) {
             filtering?.cancel()
             filtering = null
@@ -106,18 +116,24 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
         val request = query
         filtering = scope.launch(Dispatchers.Main.immediate) {
             delay(if (reset) 90 else 32)
-            val snapshot = sources.filterNotNull()
+            val snapshot = sources.copyOf()
+            val previous = projection
             val results = withContext(worker) {
-                snapshot.mapNotNull { group ->
+                Array(snapshot.size) { i ->
+                    val group = snapshot[i] ?: return@Array null
+                    val old = previous.getOrNull(i)
+                    if (old?.source === group) return@Array old
                     val matches = group.nodes.filterIndexed { index, state ->
                         if (index % 64 == 0) ensureActive()
                         request.matches(state.proxy)
                     }
-                    if (matches.isEmpty()) null else group.copy(nodes = matches)
+                    Projection(group, if (matches.isEmpty()) null else group.copy(nodes = matches))
                 }
             }
+            ensureActive()
             if (query === request && isAttachedToWindow) {
-                show(results, pendingReset)
+                projection = results
+                show(results.mapNotNull { it?.match }, pendingReset)
                 pendingReset = false
             }
         }
@@ -134,8 +150,22 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
     }
 
     private fun show(rows: List<ProxyMatches>, reset: Boolean) {
-        val changed = rows.size != shown.size || rows.indices.any { rows[it].index != shown[it].index }
+        val changed = rows.size != shown.size || rows.indices.any {
+            rows[it].index != shown[it].index || rows[it].name != shown[it].name
+        }
+        // A selector can affect a link in another group, even when filtered out itself.
+        // Restrict local range updates to stable selections, geometry and click targets.
+        val selected = sources.map { it?.parent?.now }
+        val incremental = !reset && !changed && config.proxyLine == columns && selected == selections &&
+            rows.indices.all { i ->
+                val row = rows[i]
+                val old = shown[i]
+                row === old || (row.nodes.size == old.nodes.size &&
+                    row.parent === old.parent && row.selectable == old.selectable)
+            }
         if (changed) clearContent()
+        selections = selected
+        columns = config.proxyLine
         shown = rows
         if (visibility != VISIBLE) {
             visibility = VISIBLE
@@ -149,11 +179,11 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
             }, MATCH_PARENT, MATCH_PARENT)
         } else if (grouped) {
             if (groups == null) createList()
-            groups!!.setMatches(rows)
+            groups!!.setMatches(rows, incremental)
             if (reset) grid?.scrollToPositionWithOffset(0, 0)
         } else {
             if (pages == null) createPages()
-            pages!!.submit(reset)
+            pages!!.submit(reset, incremental)
         }
     }
 
@@ -245,9 +275,13 @@ class ProxySearchResults(context: Context, attrs: AttributeSet?) : LinearLayout(
             list.scrollToPosition(0)
         }
 
-        fun submit(reset: Boolean) {
+        fun submit(reset: Boolean, incremental: Boolean = false) {
             for ((position, row) in shown.withIndex()) {
                 val adapter = adapters[position]
+                if (incremental) {
+                    adapter.updateMatches(row) { start, count -> adapter.notifyItemRangeChanged(start, count) }
+                    continue
+                }
                 adapter.states = row.nodes
                 adapter.selectable = row.selectable
                 adapter.notifyDataSetChanged()

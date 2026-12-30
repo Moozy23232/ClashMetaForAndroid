@@ -85,8 +85,16 @@ class GroupedProxyAdapter(
     internal fun source(group: Int) = adapters[group]
 
     /** Bind a search projection. The main list's scroll and expansion state remain untouched. */
-    internal fun setMatches(rows: List<ProxyMatches>) {
+    internal fun setMatches(rows: List<ProxyMatches>, incremental: Boolean) {
         check(filtered && rows.size == names.size)
+        if (incremental && unfold == null) {
+            rows.forEachIndexed { group, row ->
+                adapters[group].updateMatches(row) { start, count ->
+                    if (!collapsed[group]) notifyItemRangeChanged(starts[group] + 1 + start, count)
+                }
+            }
+            return
+        }
         settle()
         rows.forEachIndexed { group, row ->
             parents[group] = row.parent

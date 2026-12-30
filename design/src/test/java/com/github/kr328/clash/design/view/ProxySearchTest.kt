@@ -199,6 +199,106 @@ class ProxySearchTest {
         }
     }
 
+    @Test fun refreshReusesOnlyUnchangedInputsWithinThisSearch() {
+        for (grouped in listOf(true, false)) {
+            open(grouped)
+            val parent = ProxyState("Route 2")
+            val adapter = ProxyAdapter(config, {}).apply { selectable = true }
+            fun state(index: Int, delay: Int = 49): ProxyViewState {
+                val title = "Route $index"
+                return ProxyViewState(config, Proxy(title, title, "VLESS", "VLESS", delay, false), parent, null)
+            }
+            var reads = 0
+            val observed = List(174) { state(it) }
+            adapter.states = object : AbstractList<ProxyViewState>() {
+                override val size = observed.size
+                override fun get(index: Int): ProxyViewState {
+                    reads++
+                    return observed[index]
+                }
+            }
+            fun supply() = results.source(4, "Fallback", parent, adapter)
+            supply()
+            input.setText("Route")
+            flush()
+            val list = children(results).filterIsInstance<RecyclerView>().first {
+                it.adapter is ProxyAdapter || it.adapter is GroupedProxyAdapter
+            }
+            val changes = mutableListOf<Pair<Int, Int>>()
+            list.adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onChanged() { changes += -1 to -1 }
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                    changes += positionStart to itemCount
+                }
+            })
+            assertEquals(174, reads)
+            reads = 0
+            // A non-matching group changes, but neither selection nor membership does.
+            source(0, "Direct", "Tokyo", 10)
+            flush()
+            assertEquals(0, reads)
+            assertTrue(changes.isEmpty())
+            adapter.states = observed.toMutableList().apply { this[3] = state(3, 613) }
+            supply()
+            flush()
+            assertEquals(listOf((if (grouped) 4 else 3) to 1), changes)
+            fun node(index: Int) = children(results).filterIsInstance<ProxyView>()
+                .first { it.state!!.title == "Route $index" }
+            assertEquals("613 ms", node(3).state!!.delayText)
+            assertTrue(node(2).state!!.selected)
+            parent.now = "Route 3"
+            supply()
+            flush()
+            assertTrue(node(3).state!!.selected)
+            assertFalse(node(2).state!!.selected)
+            // Eligibility can change even when a control still displays the old projection.
+            val previous = node(3)
+            adapter.selectable = false
+            supply()
+            val calls = clicks.size
+            previous.performClick()
+            flush()
+            assertEquals(calls, clicks.size)
+            assertFalse(node(3).isClickable)
+            assertTrue(bar.dismiss())
+            flush()
+        }
+    }
+
+    @Test fun noMatchDoesNotStickWhenAQueryOrSourceChangesDuringDebounce() {
+        open(true)
+        input.setText("Rome")
+        flush()
+        assertTrue(results.getChildAt(0) is TextView)
+        source(0, "Direct", "Rome")
+        source(1, "Streaming", "Rome")
+        flush()
+        fun count() = (results.getChildAt(0) as RecyclerView).adapter!!.itemCount
+        assertEquals(14, count())
+        input.setText("Rome 02")
+        source(1, "Streaming", "Seoul")
+        flush()
+        assertEquals(2, count())
+        val node = children(results).filterIsInstance<ProxyView>().single()
+        assertEquals("Rome 02", node.state!!.title)
+        node.performClick()
+        assertEquals(listOf(0 to "Rome 02"), clicks)
+        source(0, "Direct", "Tokyo")
+        input.setText("Seoul")
+        source(4, "Fallback", "Seoul")
+        flush()
+        assertEquals(14, count())
+        source(4, "Fallback", "Oslo")
+        assertTrue(bar.dismiss())
+        flush()
+        assertFalse(results.isShown)
+        assertTrue(view(R.id.open_search).performClick())
+        flush()
+        input.setText("Seoul")
+        flush()
+        assertEquals(7, count())
+    }
+
     private fun checkStrip(strip: TabLayout) {
         val chips = (0 until strip.tabCount).map { strip.getTabAt(it)!!.customView as TextView }
         assertTrue(chips.size >= 2)

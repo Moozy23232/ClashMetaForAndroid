@@ -11,3 +11,19 @@ internal data class ProxyMatches(
     val selectable: Boolean,
     val nodes: List<ProxyViewState>,
 )
+
+/** Same topology, same parent and same column settings. Keep unchanged holders in place. */
+internal inline fun ProxyAdapter.updateMatches(
+    next: ProxyMatches,
+    changed: (start: Int, count: Int) -> Unit,
+) {
+    val old = states
+    if (old === next.nodes) return
+    check(old.size == next.nodes.size)
+    states = next.nodes
+    var start = 0
+    var end = old.size
+    while (start < end && old[start] === states[start]) start++
+    while (end > start && old[end - 1] === states[end - 1]) end--
+    if (end > start) changed(start, end - start)
+}
