@@ -8,7 +8,6 @@
         <variable name="title" type="String" />
         <variable name="subtitle" type="String" />
         <variable name="icon" type="android.graphics.drawable.Drawable" />
-        <variable name="showDivider" type="boolean" />
         <variable name="showUpdate" type="boolean" />
         <variable name="hide" type="boolean" />
     </data>
@@ -16,89 +15,65 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:visibility="@{hide ? View.GONE : View.VISIBLE}">
+        android:minHeight="@dimen/section_row_min"
+        android:visibility="@{hide ? View.GONE : View.VISIBLE}"
+        android:background="@drawable/bg_dash_tools_ripple"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:onClick="@{() -> self.request(request)}"
+        android:paddingStart="@dimen/section_inset"
+        android:paddingEnd="@dimen/section_inset"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/icon_view"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="@dimen/section_title_gap"
+            android:importantForAccessibility="no"
+            android:src="@{icon}"
+            android:tint="?attr/dashTextSecondary" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:minHeight="62dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="@drawable/bg_dash_tools_ripple"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:onClick="@{() -> self.request(request)}"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
+            android:layout_weight="1"
+            android:layout_marginEnd="12dp"
+            android:orientation="vertical">
 
-            <FrameLayout
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_dash_icon_chip">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:importantForAccessibility="no"
-                    android:src="@{icon}"
-                    android:tint="?attr/dashAccent" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/title_view"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
+                android:text="@{title}"
+                android:textAppearance="@style/SectionEntryTitle" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@{title}"
-                    android:textColor="?attr/dashTextPrimary"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@{subtitle}"
-                    android:textColor="?attr/dashTextSecondary"
-                    android:textSize="12sp"
-                    android:visibility="@{TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE}" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="10dp"
-                android:layout_height="10dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_update_badge"
-                android:contentDescription="@string/update_available_title"
-                android:visibility="@{showUpdate ? View.VISIBLE : View.GONE}" />
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_dash_chevron_right"
-                android:tint="?attr/dashTextSecondary" />
+            <TextView
+                android:id="@+id/summary_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="@{subtitle}"
+                android:textAppearance="@style/SectionEntryDetail"
+                android:visibility="@{TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE}" />
         </LinearLayout>
 
         <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="64dp"
-            android:layout_marginEnd="16dp"
-            android:background="?attr/dashCardStroke"
+            android:id="@+id/available_badge"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_update_badge"
+            android:contentDescription="@string/update_available_title"
+            android:visibility="@{showUpdate ? View.VISIBLE : View.GONE}" />
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:importantForAccessibility="no"
-            android:visibility="@{showDivider ? View.VISIBLE : View.GONE}" />
+            android:src="@drawable/ic_settings_next" />
     </LinearLayout>
 </layout>

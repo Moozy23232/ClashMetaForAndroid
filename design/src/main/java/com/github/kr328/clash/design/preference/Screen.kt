@@ -3,13 +3,13 @@ package com.github.kr328.clash.design.preference
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import com.github.kr328.clash.design.R
-import com.github.kr328.clash.common.compat.getDrawableCompat
-import com.github.kr328.clash.design.util.getPixels
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.util.getPixels
+import com.github.kr328.clash.design.view.SettingsSection
 import kotlinx.coroutines.CoroutineScope
 
 interface PreferenceScreen : CoroutineScope {
@@ -25,7 +25,7 @@ fun CoroutineScope.preferenceScreen(
 ): PreferenceScreen {
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        val padding = context.getPixels(R.dimen.dash_page_padding)
+        val padding = context.getPixels(R.dimen.section_inset)
         setPaddingRelative(padding, padding, padding, padding * 2)
     }
 
@@ -35,7 +35,7 @@ fun CoroutineScope.preferenceScreen(
         override val root: ViewGroup
             get() = root
 
-        private var section: LinearLayout? = null
+        private var section: SettingsSection? = null
 
         override fun beginSection(title: View) {
             root.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -50,13 +50,8 @@ fun CoroutineScope.preferenceScreen(
                 section = null
                 return
             }
-            val container = section ?: LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = context.getDrawableCompat(R.drawable.bg_dash_inner_card)
-                clipToOutline = true
-                val spacing = context.getPixels(R.dimen.dash_page_padding)
-                val stroke = context.getPixels(R.dimen.divider_size)
-                setPadding(stroke, stroke, stroke, stroke)
+            val container = section ?: SettingsSection(context).apply {
+                val spacing = context.getPixels(R.dimen.section_inset)
                 root.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     bottomMargin = spacing
                 })

@@ -4,9 +4,9 @@
         android:id="@+id/text_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="10dp"
-        android:paddingBottom="8dp"
-        android:paddingStart="6dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="6dp"
+        android:paddingStart="@dimen/section_inset"
         android:paddingEnd="@dimen/item_tailing_margin"
-        android:textAppearance="@style/DashSectionTitle" />
+        android:textAppearance="@style/SectionLabel" />
 </layout>

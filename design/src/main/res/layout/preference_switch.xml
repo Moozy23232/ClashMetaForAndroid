@@ -1,58 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layout xmlns:android="http://schemas.android.com/apk/res/android">
-    <RelativeLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_dash_tools_ripple"
         android:clickable="true"
         android:focusable="true"
-        android:minHeight="62dp"
-        android:paddingEnd="16dp"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/section_row_min"
+        android:orientation="horizontal"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
         android:paddingStart="16dp"
-        android:paddingTop="11dp"
-        android:paddingBottom="11dp">
+        android:paddingEnd="16dp">
 
         <View
             android:id="@+id/icon_view"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:layout_centerVertical="true"
-            android:layout_marginEnd="12dp"
-            android:backgroundTint="?attr/dashAccent"
-            android:clickable="false"
-            android:focusable="false" />
+            android:layout_marginEnd="@dimen/section_title_gap"
+            android:backgroundTint="?attr/dashTextSecondary" />
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_toStartOf="@id/switch_view"
-            android:layout_toEndOf="@id/icon_view"
-            android:layout_alignWithParentIfMissing="true"
-            android:layout_marginEnd="10dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/title_view"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textAppearance="@style/DashRowTitle" />
+                android:textAppearance="@style/SectionEntryTitle" />
 
             <TextView
                 android:id="@+id/summary_view"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/item_text_margin"
-                android:textAppearance="@style/DashRowSummary" />
+                android:textAppearance="@style/SectionEntryDetail" />
         </LinearLayout>
-
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/switch_view"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
+            android:layout_marginStart="12dp"
             android:clickable="false"
             android:focusable="false" />
-    </RelativeLayout>
+    </LinearLayout>
 </layout>

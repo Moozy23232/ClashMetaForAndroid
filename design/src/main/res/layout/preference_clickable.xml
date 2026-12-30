@@ -7,10 +7,10 @@
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:minHeight="62dp"
+        android:minHeight="@dimen/section_row_min"
         android:orientation="horizontal"
-        android:paddingTop="11dp"
-        android:paddingBottom="11dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp">
 
@@ -18,8 +18,8 @@
             android:id="@+id/icon_view"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:layout_marginEnd="12dp"
-            android:backgroundTint="?attr/dashAccent" />
+            android:layout_marginEnd="@dimen/section_title_gap"
+            android:backgroundTint="?attr/dashTextSecondary" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -31,20 +31,20 @@
                 android:id="@+id/title_view"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textAppearance="@style/DashRowTitle" />
+                android:textAppearance="@style/SectionEntryTitle" />
 
             <TextView
                 android:id="@+id/summary_view"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/item_text_margin"
-                android:textAppearance="@style/DashRowSummary" />
+                android:textAppearance="@style/SectionEntryDetail" />
         </LinearLayout>
         <ImageView
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:layout_marginStart="8dp"
-            android:src="@drawable/ic_dash_chevron_right"
+            android:src="@drawable/ic_settings_next"
             android:tint="?attr/dashTextSecondary"
             android:importantForAccessibility="no" />
     </LinearLayout>
