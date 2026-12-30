@@ -17,11 +17,14 @@ class SettingsActivity : BaseActivity<SettingsDesign>() {
         }
 
         setContentDesign(design)
+        launch { AppUpdater.observeBadge(design::setUpdateAvailable) }
 
         while (isActive) {
             select<Unit> {
                 events.onReceive {
-
+                    if (it == Event.ActivityStart && activityStarted) {
+                        launch { AppUpdater.autoCheck(this@SettingsActivity) }
+                    }
                 }
                 design.requests.onReceive {
                     when (it) {

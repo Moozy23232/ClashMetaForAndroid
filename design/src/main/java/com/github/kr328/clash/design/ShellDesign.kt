@@ -36,6 +36,10 @@ class ShellDesign(context: Context) : Design<Int>(context) {
     override val root: View
         get() = binding.root
 
+    fun setUpdateAvailable(available: Boolean) {
+        binding.navUpdateBadge.visibility = if (available) View.VISIBLE else View.GONE
+    }
+
     /** Emits the selected tab index whenever it changes (tap or swipe). */
     val tabChanges = Channel<Int>(Channel.UNLIMITED)
 

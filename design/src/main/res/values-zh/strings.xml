@@ -315,6 +315,7 @@
     <string name="update_available_message">新构建发布于 %1$s（%2$s），现在下载并安装吗？</string>
     <string name="update_download_install">下载并安装</string>
     <string name="update_skip_version">不再提醒此版本</string>
+    <string name="update_alpha_only">应用内更新仅适用于 Alpha 渠道。</string>
     <string name="update_up_to_date">已是最新版本</string>
     <string name="update_check_failed">检查更新失败，请稍后再试</string>
     <string name="update_rate_limited">GitHub 接口限流，请稍后再试</string>
