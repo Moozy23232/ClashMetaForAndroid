@@ -24,6 +24,10 @@ class Publisher(unittest.TestCase):
         self.release = dict(id=1, tag_name=alpha.TAG, prerelease=True, draft=False)
         self.files = {}
         self.events = []
+        self.trace = []
+        delay = patch.object(alpha.time, "sleep")
+        self.sleep = delay.start()
+        self.addCleanup(delay.stop)
         entries = []
         for abi in sorted(alpha.ABIS):
             name = f"cmfa-1.2.3-alpha-{abi}-release.apk"
@@ -58,6 +62,7 @@ class Publisher(unittest.TestCase):
             self.release = dict(data, id=1)
             return self.release
         if path == "releases/1/assets?per_page=100":
+            self.trace.append("read")
             return [dict(id=i, name=name) for i, name in self.files.items()]
         if file:
             name = parse_qs(urlsplit(path).query)["name"][0]
@@ -71,12 +76,18 @@ class Publisher(unittest.TestCase):
         if path.startswith("releases/assets/"):
             key = int(path.split("/")[-1])
             if method == "DELETE":
+                self.trace.append(f"delete:{key}")
                 self.assertRegex(self.files[key], alpha.TEMP)
                 self.action("cleanup")
                 del self.files[key]
+                self.action("deleted")
                 return
             self.assertEqual(method, "PATCH")
             name = data["name"]
+            self.trace.append("rename:" + name)
+            self.action("rename:" + name)
+            if self.files[key].startswith("cmfa-staged-"):
+                self.action("promote:" + name)
             self.assertFalse(any(i != key and n == name for i, n in self.files.items()))
             self.files[key] = name
             self.events.append(name)
@@ -181,3 +192,102 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.files, self.original)
         self.run_publish()
         self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_500_before_mutations_rechecks_original_id_before_retry(self):
+        target = self.original[3]
+        pending = {"rename:" + target, "cleanup"}
+
+        def interrupt(step):
+            if step in pending:
+                pending.remove(step)
+                raise alpha.ServerError()
+
+        self.action = interrupt
+        self.run_publish()
+        self.assertFalse(pending)
+        for op in ["rename:" + target, next(s for s in self.trace if s.startswith("delete:"))]:
+            i = self.trace.index(op)
+            self.assertEqual([op, "read", op], self.trace[i:i + 3])
+        self.assertEqual(self.events[-1], alpha.INDEX)
+        self.assertEqual(self.tag, self.main)
+        self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_lost_rename_and_cleanup_responses_never_repeat_applied_writes(self):
+        failures = {self.original[2]: ConnectionResetError, alpha.INDEX: alpha.ServerError,
+                    "deleted": TimeoutError}
+
+        def lose_ack(step):
+            if step in failures:
+                raise failures.pop(step)()
+
+        self.action = lose_ack
+        self.run_publish()
+        self.assertFalse(failures)
+        self.assertEqual(self.sleep.call_count, 3)
+        self.assertEqual(self.trace.count("rename:" + alpha.INDEX), 1)
+        self.assertEqual(self.trace.count("rename:" + self.original[2]), 1)
+        self.assertEqual(sum(s.startswith("delete:") for s in self.trace), 7)
+        self.assertEqual(self.tag, self.main)
+        self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_persistent_500_before_index_restores_original_release(self):
+        def down(step):
+            if step == "promote:" + alpha.INDEX:
+                raise alpha.ServerError()
+
+        self.action = down
+        with self.assertRaises(alpha.ServerError):
+            self.run_publish()
+        self.assertEqual(self.sleep.call_count, 3)
+        self.assertEqual(self.tag, "b" * 40)
+        self.assertEqual(self.files, self.original)
+
+    def test_persistent_cleanup_failure_leaves_the_committed_release_recoverable(self):
+        def down(step):
+            if step == "cleanup":
+                raise alpha.ServerError()
+
+        self.action = down
+        with self.assertRaises(alpha.ServerError):
+            self.run_publish()
+        self.assertEqual(self.tag, self.main)
+        current = {k: v for k, v in self.files.items() if not alpha.TEMP.fullmatch(v)}
+        self.assertCountEqual(current.values(), self.original.values())
+        self.fail_once("deleted", alpha.ServerError)
+        alpha.recover(1)
+        self.assertEqual(self.files, current)
+
+    def test_name_or_id_drift_and_failed_inventory_do_not_replay(self):
+        for current in ({"elsewhere": {"id": 1}}, {"old": {"id": 2}},
+                        {"old": {"id": 1}, "new": {"id": 2}}, alpha.ServerError()):
+            with self.subTest(current=current), patch.object(alpha, "api", side_effect=alpha.ServerError()) as write:
+                with patch.object(alpha, "assets", side_effect=[current]), self.assertRaises(RuntimeError):
+                    alpha.change_asset(1, 1, "old", "new")
+                write.assert_called_once()
+
+    def test_cleanup_never_retries_when_an_id_is_back_under_a_canonical_name(self):
+        with patch.object(alpha, "api", side_effect=alpha.ServerError()) as write:
+            with patch.object(alpha, "assets", return_value={alpha.INDEX: {"id": 7}}):
+                with self.assertRaisesRegex(RuntimeError, "Unexpected"):
+                    alpha.change_asset(1, 7, f"cmfa-saved-17-{alpha.INDEX}.part")
+            write.assert_called_once()
+
+    def test_non_transient_errors_and_non_temporary_deletes_never_retry(self):
+        with patch.object(alpha, "api", side_effect=RuntimeError("403")) as write:
+            with self.assertRaisesRegex(RuntimeError, "403"):
+                alpha.change_asset(1, 1, "old", "new")
+            with self.assertRaises(ValueError):
+                alpha.change_asset(1, 1, alpha.INDEX)
+            write.assert_called_once()
+            self.sleep.assert_not_called()
+
+
+class HttpStatus(unittest.TestCase):
+    @patch.dict(alpha.os.environ, GITHUB_REPOSITORY="example/synthetic", GH_TOKEN="unused")
+    @patch.object(alpha.http.client, "HTTPSConnection")
+    def test_only_http_500_maps_to_ambiguous_asset_error(self, connection):
+        for code in (500, 401, 403, 404, 422, 429):
+            connection.return_value.getresponse.return_value.status = code
+            with self.assertRaises(RuntimeError) as raised:
+                alpha.api("releases/assets/1", method="DELETE")
+            self.assertEqual(isinstance(raised.exception, alpha.ServerError), code == 500)
