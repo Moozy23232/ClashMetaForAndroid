@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 from urllib.parse import urlencode
 
 from alpha_manifest import ABIS
@@ -18,6 +19,10 @@ from alpha_manifest import ABIS
 TAG = "Prerelease-alpha"
 INDEX = "alpha-update.json"
 TEMP = re.compile(r"cmfa-(saved|staged)-(\d+)-(alpha-update\.json|output-metadata\.json|cmfa-[\w.\-]+\.apk)\.part")
+
+
+class ServerError(RuntimeError):
+    """A 500 response does not say whether GitHub applied an asset mutation."""
 
 
 def api(path, data=None, *, method="GET", file=None):
@@ -37,23 +42,56 @@ def api(path, data=None, *, method="GET", file=None):
             connection.request(method, url, json.dumps(data) if data else None, headers)
         response = connection.getresponse()
         if not 200 <= response.status < 300:
-            raise RuntimeError(f"GitHub returned {response.status} for {path}")
+            error = ServerError if response.status == 500 else RuntimeError
+            raise error(f"GitHub returned {response.status} for {path}")
         return None if response.status == 204 else json.load(response)
     finally:
         connection.close()
-
-
-def rename(asset, name):
-    result = api(f"releases/assets/{asset['id']}", {"name": name}, method="PATCH")
-    if result["id"] != asset["id"] or result["name"] != name:
-        raise RuntimeError("Unexpected asset rename")
 
 
 def assets(release):
     items = api(f"releases/{release}/assets?per_page=100")
     if len(items) >= 100:
         raise RuntimeError("Inspect the Alpha assets before continuing")
-    return {a["name"]: a for a in items}
+    current = {a["name"]: a for a in items}
+    if len(current) != len(items):
+        raise RuntimeError("Ambiguous Alpha asset names")
+    return current
+
+
+def change_asset(release, asset_id, source, target=None, *, rollback=False):
+    """Rename by ID or remove a temporary file. Never replay an uncertain write blindly."""
+    if target is None and not TEMP.fullmatch(source):
+        raise ValueError("Only temporary Alpha assets can be deleted")
+
+    def applied():
+        current = assets(release)
+        name = next((k for k, item in current.items() if item["id"] == asset_id), None)
+        if name == target:  # For DELETE, the original ID is absent.
+            return True
+        if name != source or target in current:
+            raise RuntimeError(f"Unexpected Alpha asset state for ID {asset_id}")
+        return False
+
+    # A failed switch may have left the candidate under its original staged name.
+    if rollback and applied():
+        return
+    path = f"releases/assets/{asset_id}"
+    for attempt in range(3):
+        try:
+            if target is None:
+                api(path, method="DELETE")
+            else:
+                result = api(path, {"name": target}, method="PATCH")
+                if result["id"] != asset_id or result["name"] != target:
+                    raise RuntimeError("Unexpected asset rename")
+            return
+        except (ServerError, TimeoutError, ConnectionError, http.client.IncompleteRead, json.JSONDecodeError):
+            time.sleep(2 ** attempt)
+            if applied():
+                return
+            if attempt == 2:
+                raise
 
 
 def recover(release):
@@ -67,13 +105,14 @@ def recover(release):
             continue
         name = match[3]
         if name in current:
-            rename(current[name], f"cmfa-staged-{current[name]['id']}-{name}.part")
-        rename(saved, name)
+            asset_id = current[name]["id"]
+            change_asset(release, asset_id, name, f"cmfa-staged-{asset_id}-{name}.part")
+        change_asset(release, saved["id"], key, name)
     # Delete only our staging files and backups of a committed transaction.
     for key, item in assets(release).items():
         match = TEMP.fullmatch(key)
         if match and (match[1] == "staged" or int(match[2]) == committed):
-            api(f"releases/assets/{item['id']}", method="DELETE")
+            change_asset(release, item["id"], key)
 
 
 def tag(sha):
@@ -150,17 +189,17 @@ def publish(directory, index, sha, sequence):
         # order is five APKs, Gradle metadata, and finally the fixed v1 index.
         for name, item in staged.items():
             if name in previous:
-                rename(previous[name], f"cmfa-saved-{marker}-{name}.part")
+                change_asset(rid, previous[name]["id"], name, f"cmfa-saved-{marker}-{name}.part")
             switched.append(name)
-            rename(item, name)
+            change_asset(rid, item["id"], item["name"], name)
         tag(sha)
     except Exception:
         # Undo even a lost response to the final rename. If recovery itself
         # fails, leave the saved IDs on GitHub for the next serialized run.
         for name in reversed(switched):
-            rename(staged[name], staged[name]["name"])
+            change_asset(rid, staged[name]["id"], name, staged[name]["name"], rollback=True)
             if name in previous:
-                rename(previous[name], name)
+                change_asset(rid, previous[name]["id"], f"cmfa-saved-{marker}-{name}.part", name, rollback=True)
         recover(rid)
         raise
 
@@ -174,7 +213,7 @@ def publish(directory, index, sha, sequence):
             print("::warning::Alpha assets published but release notes could not be refreshed")
     # The marker is now live. Only the exact superseded asset IDs may be removed.
     for name in staged.keys() & previous.keys():
-        api(f"releases/assets/{previous[name]['id']}", method="DELETE")
+        change_asset(rid, previous[name]["id"], f"cmfa-saved-{marker}-{name}.part")
 
 
 if __name__ == "__main__":
