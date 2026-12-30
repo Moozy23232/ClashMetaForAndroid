@@ -1,48 +1,25 @@
 package tunnel
 
 import (
-	"context"
 	"sync"
-	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/constant/provider"
-	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
-func HealthCheck(name string) {
+func HealthCheck(name, node string) error {
 	p := tunnel.Proxies()[name]
-
 	if p == nil {
-		log.Warnln("Request health check for `%s`: not found", name)
-
-		return
+		return missingTarget
 	}
-
 	g, ok := p.Adapter().(outboundgroup.ProxyGroup)
 	if !ok {
-		// Single proxy node: test just this node (delay pill tap in UI).
-		// Use the same test URL its delay history is keyed by, matching
-		// convertProxies, so the refreshed delay shows up in the list.
-		testURL := "https://www.gstatic.com/generate_204"
-		for k := range p.ExtraDelayHistories() {
-			if len(k) > 0 {
-				testURL = k
-				break
-			}
-		}
-
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
-		if _, err := p.URLTest(ctx, testURL, nil); err != nil {
-			log.Warnln("Health check for `%s`: %s", name, err.Error())
-		}
-
-		return
+		return missingTarget
 	}
-
+	if node != "" {
+		return testMember(g.Proxies(), targetsFor(g.Providers()), node)
+	}
 	wg := &sync.WaitGroup{}
 
 	for _, pr := range g.Providers() {
@@ -56,12 +33,13 @@ func HealthCheck(name string) {
 	}
 
 	wg.Wait()
+	return nil
 }
 
 func HealthCheckAll() {
 	for _, g := range QueryProxyGroupNames(false) {
 		go func(group string) {
-			HealthCheck(group)
+			_ = HealthCheck(group, "")
 		}(g)
 	}
 }

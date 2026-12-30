@@ -41,10 +41,12 @@ class DashboardExitTest {
     }
 
     private fun layout() {
-        shadowOf(Looper.getMainLooper()).idle()
-        page.root.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
-        page.root.layout(0, 0, 400, 900)
+        shadowOf(Looper.getMainLooper()).idleFor(32L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat(3) {
+            page.root.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
+            page.root.layout(0, 0, 400, 900)
+        }
     }
 
     private fun tap(id: Int) {
@@ -54,6 +56,9 @@ class DashboardExitTest {
 
     private fun showExit(value: Boolean) {
         tap(R.id.widget_edit)
+        // Entering edit mode can move keyboard focus to a lower visible row.
+        page.root.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.dashboard_list)!!.scrollToPosition(0)
+        layout()
         val title = page.context.getString(R.string.widget_settings)
         checkNotNull(find(page.root) { it.contentDescription == title }).performClick()
         layout()
@@ -68,9 +73,59 @@ class DashboardExitTest {
             page.root.findViewById<View>(R.id.exit_controls)!!.visibility)
     }
 
+    @Test fun confirmedRouteSurvivesActivityReplacementUntilBackendSelectionChanges() = runTest {
+        var calls = 0
+        var route = ExitRoute(10, 1000, 1)
+        val memory = ExitRefresh.Memory<ExitIpController.Observation>()
+        val scope = this
+        fun open(activity: Activity): ExitIpController {
+            activity.setTheme(R.style.AppThemeLight)
+            page = MainDesign(activity)
+            activity.setContentView(page.root)
+            layout()
+            return ExitIpController(scope, page, UiStore(activity), StatusClient(activity), lookup = {
+                calls++
+                ExitIpController.Observation(true, ExitIpProbe.Result(
+                    "203.0.113.7", "JP", "Example", ExitIpProbe.Type.UNKNOWN, null))
+            }, identify = { route }, memory = memory) { true }
+        }
+        val first = Robolectric.buildActivity(Activity::class.java).setup()
+        UiStore(first.get()).automaticExitCheck = true
+        val original = open(first.get())
+        original.setForeground(true)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        original.setForeground(false)
+        original.setForeground(true)
+        runCurrent()
+        assertTrue(original.refresh.restored)
+        original.setForeground(false)
+        first.pause().stop().destroy()
+
+        val second = Robolectric.buildActivity(Activity::class.java).setup()
+        val restored = open(second.get())
+        restored.setForeground(true)
+        runCurrent()
+        assertTrue(restored.refresh.restored)
+        assertEquals(1, calls)
+        restored.setForeground(false)
+        route = route.copy(revision = 2)
+        restored.setForeground(true)
+        advanceUntilIdle()
+        assertFalse(restored.refresh.restored)
+        assertEquals(2, calls)
+        restored.tap()
+        advanceUntilIdle()
+        assertEquals(3, calls)
+        restored.setForeground(false)
+        second.pause().stop().destroy()
+    }
+
     @Test fun committedLayoutControlsRequestsAcrossActivityInstances() = runTest {
         var calls = 0
         var cancelled = 0
+        var route = ExitRoute(1, 100, 1)
+        val memory = ExitRefresh.Memory<ExitIpController.Observation>()
         val scope = this
         fun open(activity: Activity): ExitIpController {
             activity.setTheme(R.style.AppThemeLight)
@@ -84,7 +139,7 @@ class DashboardExitTest {
                     cancelled++
                 }
                 null
-            }) { true }
+            }, identify = { route }, memory = memory) { true }
         }
         val first = Robolectric.buildActivity(Activity::class.java).setup()
         val store = UiStore(first.get())
@@ -135,6 +190,7 @@ class DashboardExitTest {
         assertTrue(page.exitVisible)
         advanceUntilIdle()
         assertEquals(2, calls)
+        route = route.copy(revision = 2)
         restored.refresh.selected("C", "D", true)
         advanceUntilIdle()
         assertEquals(3, calls)

@@ -186,13 +186,14 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryGroup(JNIEnv *env, job
 JNIEXPORT void JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheck(JNIEnv *env, jobject thiz,
                                                                  jobject completable,
-                                                                 jstring name) {
+                                                                 jstring name, jstring node) {
     TRACE_METHOD();
 
     jobject _completable = new_global(completable);
     scoped_string _name = get_string(name);
 
-    healthCheck(_completable, _name);
+    scoped_string _node = get_string(node);
+    healthCheck(_completable, _name, _node);
 }
 
 JNIEXPORT void JNICALL

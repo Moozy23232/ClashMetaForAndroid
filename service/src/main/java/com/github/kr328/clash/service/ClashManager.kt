@@ -3,6 +3,7 @@ package com.github.kr328.clash.service
 import android.content.Context
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.bridge.ClashException
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
@@ -52,6 +53,7 @@ class ClashManager(private val context: Context) : IClashManager,
 
     override fun patchSelector(group: String, name: String): Boolean {
         return Clash.patchSelector(group, name).also {
+            if (it) StatusProvider.routeRevision.incrementAndGet()
             val current = store.activeProfile ?: return@also
 
             if (it) {
@@ -70,6 +72,19 @@ class ClashManager(private val context: Context) : IClashManager,
 
     override fun clearOverride(slot: Clash.OverrideSlot) {
         Clash.clearOverride(slot)
+    }
+
+    override suspend fun healthCheckNode(group: String, node: String): String {
+        if (node.isEmpty()) return "NOT_FOUND"
+        return try {
+            Clash.healthCheck(group, node).await()
+            ""
+        } catch (e: ClashException) {
+            when (val code = e.message.orEmpty()) {
+                "TIMEOUT", "DNS", "TLS", "CONNECT", "NOT_FOUND", "CANCELLED" -> code
+                else -> "PROBE_FAILED"
+            }
+        }
     }
 
     override suspend fun healthCheck(group: String) {

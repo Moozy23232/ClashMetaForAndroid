@@ -185,6 +185,7 @@ class GroupQuickSheet(
     private var name = initial
     private var group: QuickGroup? = null
     private var busy = false
+    private var checking: GroupAction.Test? = null
     private var picker: android.app.Dialog? = null
     private val config = ProxyViewConfig(context, 2)
     private val manager = GridLayoutManager(context, 2)
@@ -291,6 +292,8 @@ class GroupQuickSheet(
         if (action is GroupAction.Select &&
             (group?.selectable != true || action.node == group?.current)) return
         busy = true
+        checking = action as? GroupAction.Test
+        if (checking != null) nodes.notifyDataSetChanged()
         heading.isEnabled = false
         locate.isEnabled = false
         test.isEnabled = false
@@ -305,6 +308,7 @@ class GroupQuickSheet(
     fun complete(target: String, result: QuickGroup?, failed: Boolean = false) {
         if (target != name || (result != null && result.name != name)) return
         busy = false
+        checking = null
         updateName()
         group = result
         test.isEnabled = result != null
@@ -353,12 +357,13 @@ class GroupQuickSheet(
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val node = rows[position]
             val state = ProxyViewState(config, node, parent, null)
+            state.testing = checking?.let { it.node == null || it.node == node.name } == true
             state.update(true)
             holder.card.apply {
                 this.state = state
                 contentDescription = listOfNotNull(state.title, state.subtitle,
                     if (state.selected) context.getString(R.string.sheet_selected) else null,
-                    if (state.delay in 1..Short.MAX_VALUE) context.getString(R.string.sheet_ms, state.delay) else null
+                    if (offline) null else state.delayDescription
                 ).joinToString(", ")
                 val selectable = !offline && group?.selectable == true
                 setOnClickListener(if (selectable) OnClickListener { act(GroupAction.Select(node.name)) } else null)
