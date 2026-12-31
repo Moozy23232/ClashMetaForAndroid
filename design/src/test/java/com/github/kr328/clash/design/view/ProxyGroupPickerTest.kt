@@ -222,6 +222,22 @@ class ProxyGroupPickerTest {
             assertEquals(15, pager.currentItem)
             val initial = open()
             initial.list().verifyCheck(15)
+            if (android.os.Build.VERSION.SDK_INT == 35 && rtl) System.getProperty("cmfa.screenshotDir")?.let { dir ->
+                val popupView = checkNotNull(ShadowApplication.getInstance().latestPopupWindow?.contentView)
+                val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.drawColor(0xFFF7F2FA.toInt())
+                root.draw(canvas)
+                canvas.save()
+                val anchorLoc = location(anchor)
+                val rootLoc = location(root)
+                canvas.translate((anchorLoc[0] - rootLoc[0] - popupView.width + anchor.width).coerceAtLeast(8).toFloat(),
+                    (anchorLoc[1] - rootLoc[1] + anchor.height).toFloat())
+                popupView.draw(canvas)
+                canvas.restore()
+                java.io.File(dir, "proxy_picker_light_large_rtl.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             initial.dismiss()
             frames()
             tabs.scrollBy(if (rtl) -80 else 80, 0)

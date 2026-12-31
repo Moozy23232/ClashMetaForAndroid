@@ -29,12 +29,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w390dp-h844dp-mdpi")
 class AppHelpTest {
     private val controller = Robolectric.buildActivity(Activity::class.java).setup()
@@ -179,5 +181,41 @@ class AppHelpTest {
         assertEquals(listOf(true, false, true), committed)
         assertEquals(listOf(true, false, true), writes.toList())
         assertEquals(1, reads.get())
+    }
+
+    @Test fun dumpDarkSettingsAndHelpIfRequested() {
+        val dir = System.getProperty("cmfa.screenshotDir") ?: return
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        activity.setTheme(R.style.AppThemeDark)
+        fun save(view: View, name: String) {
+            val bmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val typed = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                canvas.drawColor(typed.data)
+            } else {
+                canvas.drawColor(0xFF141218.toInt())
+            }
+            view.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 390, 844)
+            view.draw(canvas)
+            java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+        val groups = show(false)
+        assertTrue(groups.isNotEmpty())
+        save(page.root, "app_settings_dark_ltr.png")
+        page.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        save(page.root, "app_settings_dark_rtl.png")
+
+        val help = HelpDesign(activity) {}
+        try {
+            activity.setContentView(help.root)
+            shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.MILLISECONDS)
+            save(help.root, "help_dark_ltr.png")
+        } finally {
+            help.cancel()
+        }
     }
 }
