@@ -415,19 +415,47 @@ val prepareHysteriaUdpOverlay = tasks.register<Exec>("prepareHysteriaUdpOverlay"
 val mmdbSource = file("src/foss/golang/clash/component/mmdb")
 val mmdbTools = file("overlays/mmdb")
 val mmdbOutput = layout.buildDirectory.dir("generated/mmdb").get().asFile
-val combinedOverlay = mmdbOutput.resolve("overlay.json")
+val mmdbOverlay = mmdbOutput.resolve("overlay.json")
 val prepareMmdbOverlay = tasks.register<Exec>("prepareMmdbOverlay") {
     dependsOn(prepareHysteriaUdpOverlay)
     inputs.files(mmdbSource.resolve("reader.go"), hysteriaUdpOverlay)
     inputs.dir(mmdbTools)
-    outputs.files(combinedOverlay, mmdbOutput.resolve("reader.go"))
+    outputs.files(mmdbOverlay, mmdbOutput.resolve("reader.go"))
     workingDir(mmdbTools)
     commandLine("go", "run", "prepare.go", mmdbSource.absolutePath,
         hysteriaUdpOverlay.absolutePath, mmdbOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val clashRoot = file("src/foss/golang/clash")
+val transportFastTools = file("overlays/transport_fast")
+val transportFastOutput = layout.buildDirectory.dir("generated/transport_fast").get().asFile
+val combinedOverlay = transportFastOutput.resolve("overlay.json")
+val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOverlay") {
     dependsOn(prepareMmdbOverlay)
+    inputs.files(
+        clashRoot.resolve("transport/vless/packet.go"),
+        clashRoot.resolve("transport/trojan/trojan.go"),
+        clashRoot.resolve("transport/socks5/socks5.go"),
+        clashRoot.resolve("transport/vmess/chunk.go"),
+        clashRoot.resolve("transport/vmess/aead.go"),
+        mmdbOverlay,
+    )
+    inputs.dir(transportFastTools)
+    outputs.files(
+        combinedOverlay,
+        transportFastOutput.resolve("vless_packet.go"),
+        transportFastOutput.resolve("trojan.go"),
+        transportFastOutput.resolve("socks5.go"),
+        transportFastOutput.resolve("vmess_chunk.go"),
+        transportFastOutput.resolve("vmess_aead.go"),
+    )
+    workingDir(transportFastTools)
+    commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
+        mmdbOverlay.absolutePath, transportFastOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareTransportFastOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -453,6 +481,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(kcptunTools)
     inputs.dir(hysteriaUdpTools)
     inputs.dir(mmdbTools)
+    inputs.dir(transportFastTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -495,6 +524,11 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         kcptunOutput.resolve("client.go"),
         hysteriaUdpOutput.resolve("hop.go"),
         mmdbOutput.resolve("reader.go"),
+        transportFastOutput.resolve("vless_packet.go"),
+        transportFastOutput.resolve("trojan.go"),
+        transportFastOutput.resolve("socks5.go"),
+        transportFastOutput.resolve("vmess_chunk.go"),
+        transportFastOutput.resolve("vmess_aead.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -502,7 +536,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, and mmdb overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, and transport_fast overlays")
     }
 }
 
