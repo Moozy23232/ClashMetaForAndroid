@@ -1,5 +1,10 @@
 package com.github.kr328.clash.util
 
+import java.io.IOException
+import java.net.Proxy
+import java.net.URL
+import java.net.URLConnection
+import java.net.URLStreamHandler
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,12 +17,36 @@ class ExitIpProbeTest {
         assertFalse(ExitIpProbe.routeAllowed(true, true, true, true, false))
         assertFalse(ExitIpProbe.routeAllowed(true, false, false, false, false))
         assertFalse(ExitIpProbe.routeAllowed(false, true, true, true, true))
-        assertTrue(ExitIpProbe.routeAllowed(false, false, false, false, false, confirmedDirect = true))
+        assertTrue(ExitIpProbe.routeAllowed(false, false, false, false, false, confirmedSystem = true))
         assertFalse(ExitIpProbe.routeAllowed(false, false, false, false, false))
         assertFalse(ExitIpProbe.routeAllowed(false, false, false, true, false))
-        assertFalse(ExitIpProbe.routeAllowed(false, false, false, true, true, confirmedDirect = true))
-        assertFalse(ExitIpProbe.routeAllowed(false, false, true, false, false, confirmedDirect = true))
-        assertFalse(ExitIpProbe.routeAllowed(true, false, false, false, false, confirmedDirect = true))
+        assertTrue(ExitIpProbe.routeAllowed(false, false, false, true, false, confirmedSystem = true))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, false, true, true, confirmedSystem = true))
+        assertFalse(ExitIpProbe.routeAllowed(false, false, true, false, false, confirmedSystem = true))
+        assertFalse(ExitIpProbe.routeAllowed(true, false, false, false, false, confirmedSystem = true))
+    }
+
+    @Test fun systemProbeDelegatesToDefaultHandlerOnceWithNoExplicitProxyOrFallback() {
+        val proxy = ExitProxy("gateway.invalid", 8080, null, emptyList())
+        for (systemVpn in listOf(false, true)) for (setting in listOf(null, proxy)) {
+            var opens = 0
+            val endpoint = URL(null, "https://example.invalid/", object : URLStreamHandler() {
+                override fun openConnection(url: URL): URLConnection {
+                    opens++
+                    throw IOException("synthetic system route failed")
+                }
+                override fun openConnection(url: URL, proxy: Proxy): URLConnection =
+                    error("An explicit proxy would override Android routing")
+            })
+            val route = ExitRoute(8, null, 0, systemVpn = systemVpn, proxy = setting)
+            assertNull(route.networkToPin(Any()))
+            try {
+                ExitIpProbe.open(endpoint, null)
+                fail("Expected system handler failure")
+            } catch (_: IOException) {
+                assertEquals(1, opens)
+            }
+        }
     }
 
     @Test fun classifyAndEstimate() {

@@ -140,7 +140,10 @@
                 android:layout_marginStart="24dp"
                 android:orientation="vertical">
 
-                <TextView style="@style/StatusText.Label" android:text="@string/widget_org" />
+                <TextView
+                    android:id="@+id/exit_probe_scope"
+                    style="@style/StatusText.Label"
+                    android:text="@string/widget_org" />
                 <com.github.kr328.clash.design.view.StatusField
                     android:id="@+id/exit_probe_org"
                     style="@style/StatusText"

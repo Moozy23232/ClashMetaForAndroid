@@ -26,6 +26,7 @@ internal class DashboardStatus(
     private val title = child<StatusField>(R.id.exit_probe_title)
     private val type = child<TextView>(R.id.exit_probe_type)
     private val quality = child<TextView>(R.id.exit_probe_quality)
+    private val route = child<TextView>(R.id.exit_probe_scope)
     private val org = child<StatusField>(R.id.exit_probe_org)
     private var startTime: Long? = null
     private var displayedSeconds = Long.MIN_VALUE
@@ -36,7 +37,7 @@ internal class DashboardStatus(
     private data class ExitDisplay(
         val running: Boolean, val address: String, val checking: Boolean, val type: String?,
         val rating: String?, val organization: String?, val score: Int?, val country: String?,
-        val holdCountry: Boolean,
+        val holdCountry: Boolean, val routeLabel: String?,
     )
 
     private val dot = GradientDrawable().apply {
@@ -130,16 +131,18 @@ internal class DashboardStatus(
     fun setExit(
         address: String, checking: Boolean, networkType: String?, rating: String?,
         organization: String?, score: Int?, country: String? = null, holdCountry: Boolean = false,
+        routeLabel: String? = null,
     ) {
         val next = ExitDisplay(running, address, checking, networkType, rating, organization,
-            score, country, holdCountry)
+            score, country, holdCountry, routeLabel)
         if (exitDisplay == next) return
         exitDisplay = next
         row.isEnabled = !checking
         row.contentDescription = if (checking) address else listOfNotNull(
             country, context.getString(R.string.exit_probe_refresh)
         ).joinToString(", ")
-        val scope = if (networkType == null) null else context.getString(
+        route.text = routeLabel ?: context.getString(R.string.widget_org)
+        val scope = if (networkType == null) null else routeLabel ?: context.getString(
             if (running) R.string.exit_probe_scope_vpn else R.string.exit_probe_scope_system)
         info.contentDescription = listOfNotNull(scope, address, networkType, rating,
             organization, context.getString(R.string.exit_probe_settings)).joinToString(", ")
