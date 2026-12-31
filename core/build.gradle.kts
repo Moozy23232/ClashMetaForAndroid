@@ -335,19 +335,75 @@ val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOver
 val xsyncSource = file("src/foss/golang/clash/common/xsync")
 val xsyncTools = file("overlays/xsync")
 val xsyncOutput = layout.buildDirectory.dir("generated/xsync").get().asFile
-val combinedOverlay = xsyncOutput.resolve("overlay.json")
+val xsyncOverlay = xsyncOutput.resolve("overlay.json")
 val prepareXsyncOverlay = tasks.register<Exec>("prepareXsyncOverlay") {
     dependsOn(prepareOutboundGroupOverlay)
     inputs.files(xsyncSource.resolve("map.go"), outboundGroupOverlay)
     inputs.dir(xsyncTools)
-    outputs.files(combinedOverlay, xsyncOutput.resolve("map.go"))
+    outputs.files(xsyncOverlay, xsyncOutput.resolve("map.go"))
     workingDir(xsyncTools)
     commandLine("go", "run", "prepare.go", xsyncSource.absolutePath,
         outboundGroupOverlay.absolutePath, xsyncOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val resolverSource = file("src/foss/golang/clash/component/resolver")
+val resolverTools = file("overlays/resolver")
+val resolverOutput = layout.buildDirectory.dir("generated/resolver").get().asFile
+val resolverOverlay = resolverOutput.resolve("overlay.json")
+val prepareResolverOverlay = tasks.register<Exec>("prepareResolverOverlay") {
     dependsOn(prepareXsyncOverlay)
+    inputs.files(resolverSource.resolve("resolver.go"), xsyncOverlay)
+    inputs.dir(resolverTools)
+    outputs.files(resolverOverlay, resolverOutput.resolve("resolver.go"))
+    workingDir(resolverTools)
+    commandLine("go", "run", "prepare.go", resolverSource.absolutePath,
+        xsyncOverlay.absolutePath, resolverOutput.absolutePath)
+}
+
+val dialerSource = file("src/foss/golang/clash/component/dialer")
+val dialerTools = file("overlays/dialer")
+val dialerOutput = layout.buildDirectory.dir("generated/dialer").get().asFile
+val dialerOverlay = dialerOutput.resolve("overlay.json")
+val prepareDialerOverlay = tasks.register<Exec>("prepareDialerOverlay") {
+    dependsOn(prepareResolverOverlay)
+    inputs.files(dialerSource.resolve("dialer.go"), resolverOverlay)
+    inputs.dir(dialerTools)
+    outputs.files(dialerOverlay, dialerOutput.resolve("dialer.go"))
+    workingDir(dialerTools)
+    commandLine("go", "run", "prepare.go", dialerSource.absolutePath,
+        resolverOverlay.absolutePath, dialerOutput.absolutePath)
+}
+
+val kcptunSource = file("src/foss/golang/clash/transport/kcptun")
+val kcptunTools = file("overlays/kcptun")
+val kcptunOutput = layout.buildDirectory.dir("generated/kcptun").get().asFile
+val kcptunOverlay = kcptunOutput.resolve("overlay.json")
+val prepareKcptunOverlay = tasks.register<Exec>("prepareKcptunOverlay") {
+    dependsOn(prepareDialerOverlay)
+    inputs.files(kcptunSource.resolve("client.go"), dialerOverlay)
+    inputs.dir(kcptunTools)
+    outputs.files(kcptunOverlay, kcptunOutput.resolve("client.go"))
+    workingDir(kcptunTools)
+    commandLine("go", "run", "prepare.go", kcptunSource.absolutePath,
+        dialerOverlay.absolutePath, kcptunOutput.absolutePath)
+}
+
+val hysteriaUdpSource = file("src/foss/golang/clash/transport/hysteria/conns/udp")
+val hysteriaUdpTools = file("overlays/hysteria_udp")
+val hysteriaUdpOutput = layout.buildDirectory.dir("generated/hysteria_udp").get().asFile
+val combinedOverlay = hysteriaUdpOutput.resolve("overlay.json")
+val prepareHysteriaUdpOverlay = tasks.register<Exec>("prepareHysteriaUdpOverlay") {
+    dependsOn(prepareKcptunOverlay)
+    inputs.files(hysteriaUdpSource.resolve("hop.go"), kcptunOverlay)
+    inputs.dir(hysteriaUdpTools)
+    outputs.files(combinedOverlay, hysteriaUdpOutput.resolve("hop.go"))
+    workingDir(hysteriaUdpTools)
+    commandLine("go", "run", "prepare.go", hysteriaUdpSource.absolutePath,
+        kcptunOverlay.absolutePath, hysteriaUdpOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareHysteriaUdpOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -368,6 +424,10 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(adapterTools)
     inputs.dir(outboundGroupTools)
     inputs.dir(xsyncTools)
+    inputs.dir(resolverTools)
+    inputs.dir(dialerTools)
+    inputs.dir(kcptunTools)
+    inputs.dir(hysteriaUdpTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -400,6 +460,10 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         outboundGroupOutput.resolve("fallback.go"),
         outboundGroupOutput.resolve("urltest.go"),
         xsyncOutput.resolve("map.go"),
+        resolverOutput.resolve("resolver.go"),
+        dialerOutput.resolve("dialer.go"),
+        kcptunOutput.resolve("client.go"),
+        hysteriaUdpOutput.resolve("hop.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -407,7 +471,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, and xsync overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, and hysteria_udp overlays")
     }
 }
 
