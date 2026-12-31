@@ -102,6 +102,47 @@ class DashboardBoardTest {
         return checkNotNull(described(list, text)) { "Missing action: $text" }
     }
 
+    @Test fun outerElevationRespectsEditControlsAndKeepsTheFlagAndRowsInPlace() {
+        for (dark in listOf(false, true)) {
+            setup(390, dark = dark)
+            val ids = listOf(R.id.status_card, R.id.speed_card, R.id.mode_card, R.id.profile_card)
+            val cards = ids.map(::child)
+            fun bounds() = cards.map { card ->
+                val point = IntArray(2)
+                card.getLocationInWindow(point)
+                listOf(point[0], point[1], card.width, card.height)
+            }
+            val original = bounds()
+            assertFalse(list.clipChildren)
+            assertTrue((list.parent as ViewGroup).clipToPadding)
+            val depth = (if (dark) 5f else 4f) * screen.resources.displayMetrics.density
+            for (card in cards) {
+                assertEquals(depth, card.elevation, 0f)
+                assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+                assertFalse((card.parent.parent as ViewGroup).clipChildren)
+            }
+            assertEquals(0f, (child(R.id.speed_tiles) as ViewGroup).getChildAt(0).elevation, 0f)
+            val flag = child(R.id.exit_probe_refresh)
+            val oval = android.graphics.Outline()
+            flag.outlineProvider.getOutline(flag, oval)
+            val rect = android.graphics.Rect()
+            assertTrue(oval.getRect(rect))
+            assertEquals(rect.width(), rect.height())
+            assertEquals(flag.width / 2, rect.centerX())
+            assertEquals(flag.height / 2, rect.centerY())
+            assertEquals(flag.width * 0.86f, rect.width().toFloat(), 1.1f)
+            assertTrue(flag.elevation > 0f && flag.elevation < depth)
+            assertFalse(flag.clipToOutline)
+
+            tap(R.id.widget_edit)
+            assertTrue(cards.all { it.elevation == 0f })
+            assertEquals(original, bounds())
+            tap(R.id.widget_cancel)
+            assertTrue(cards.all { it.elevation == depth })
+            assertEquals(original, bounds())
+        }
+    }
+
     @Test fun layoutRoundTripsAndRejectsMissingPower() {
         val defaults = DashboardLayout()
         assertEquals(defaults, DashboardLayout.decode("speed,groups|false|false"))

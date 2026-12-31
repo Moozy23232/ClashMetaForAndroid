@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -20,6 +21,7 @@ import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.ImageButton
 import android.widget.TextView
 import kotlinx.coroutines.CoroutineScope
@@ -71,11 +73,27 @@ class StatusField(context: Context, attrs: AttributeSet?) : TextView(context, at
 
 /** Keep the last drawn emblem during revalidation. Never replace it with an undecoded image. */
 class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
+    private companion object { const val DISC = 0.86f }
+
     private val ink = context.resolveThemedColor(R.attr.dashTextPrimary)
     private val base = context.resolveThemedColor(R.attr.dashCardInner)
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bounds = RectF()
+    init {
+        // Shadow only the painted disc. Keep the loading arc and globe outside
+        // the outline and leave the entire touch target intact.
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val radius = (minOf(view.width, view.height) * 0.5f * DISC).roundToInt()
+                val x = view.width / 2
+                val y = view.height / 2
+                outline.setOval(x - radius, y - radius, x + radius, y + radius)
+            }
+        }
+        elevation = resources.displayMetrics.density * 2f
+    }
+
     private var requested: String? = null
     internal var shown: String? = null
         private set
@@ -201,7 +219,7 @@ class ExitFlag(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy)
-        val edge = r * 0.86f
+        val edge = r * DISC
         val mark = shown
         val bitmap = artwork
         val target = incoming

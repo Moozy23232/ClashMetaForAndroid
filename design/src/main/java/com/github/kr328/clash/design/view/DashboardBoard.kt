@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -40,6 +41,12 @@ internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this)
 /** Apply column insets before RecyclerView measures any rows, including on the first frame. */
 class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
     internal val surfacePress = DashboardSurfacePress(this)
+
+    init {
+        // The last 2dp in each row are only part of an 8dp gap. Let the system
+        // draw the rest of its shadow there. The inset host still clips the viewport.
+        clipChildren = false
+    }
 
     private var draggingMode: DashboardModeGroup? = null
     internal var onSurfaceDown: ((MotionEvent) -> Unit)? = null
@@ -149,6 +156,8 @@ internal class DashboardBoard(
     private val settings: (DashboardLayout, (DashboardLayout) -> Unit) -> Unit,
 ) {
     private val context = list.context
+    private val cardElevation = context.resources.displayMetrics.density *
+        if (ColorUtils.calculateLuminance(context.resolveThemedColor(R.attr.dashCard)) < 0.5) 5f else 4f
     private val edit = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_edit))
     private val reset = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_reset))
     private val cancel = checkNotNull(actions.findViewById<ImageButton>(R.id.widget_cancel))
@@ -333,7 +342,7 @@ internal class DashboardBoard(
                     val card = cards.getValue(key)
                     (card.parent as? ViewGroup)?.removeView(card)
                     // Edit controls must remain above their card in the touch and draw order.
-                    card.elevation = if (editing) 0f else resources.displayMetrics.density
+                    card.elevation = if (editing) 0f else cardElevation
                     addView(card, params)
                     card.importantForAccessibility = if (editing) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
