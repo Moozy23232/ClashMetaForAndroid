@@ -161,6 +161,61 @@ class RequestsDesignTest {
         assertTrue(page.requests.tryReceive().isFailure)
     }
 
+    @Test fun refiningReversingAndWideningWhileThePreviousHistoryDiffIsPending() {
+        open(390, true, 1f, false)
+        val list = find<RecyclerView>(R.id.requests_list)
+        val adapter = list.adapter as androidx.recyclerview.widget.ListAdapter<*, *>
+        val input = find<EditText>(R.id.requests_search)
+        val sort = find<View>(R.id.requests_sort)
+        val rows = listOf(
+            entry(0, Route.DIRECT).copy(host = "abacus.example", start = 8000, seen = 8900),
+            entry(1, Route.PROXY).copy(host = "abroad.example", start = 7000, seen = 7900),
+            entry(2, Route.UNKNOWN).copy(host = "other.example", start = 6000, seen = 6900),
+        )
+        val state = sample.copy(ended = rows)
+        page.show(state)
+        find<View>(R.id.requests_ended).performClick()
+        flush { adapter.itemCount == 5 && "other.example" in texts() }
+        val original = adapter.currentList
+        assertEquals(5, original.size)
+        // No intervening looper idle. The visible adapter list can lag several queries.
+        input.setText("ab")
+        input.append("r")
+        sort.performClick()
+        flush { adapter.itemCount == 3 && "abroad.example" in texts() }
+        assertEquals(3, adapter.itemCount)
+        assertSame(original[3], adapter.currentList[2])
+        input.setText("ab")
+        flush { adapter.itemCount == 4 && "abroad.example" in texts() && "abacus.example" in texts() }
+        val hosts = texts().filter { it == "abroad.example" || it == "abacus.example" }
+        assertEquals(listOf("abroad.example", "abacus.example"), hosts)
+        find<View>(R.id.requests_direct).performClick()
+        flush { adapter.itemCount == 3 && "abacus.example" in texts() }
+        assertTrue("abacus.example" in texts())
+        find<View>(R.id.requests_proxy).performClick()
+        flush { adapter.itemCount == 3 && "abroad.example" in texts() }
+        assertTrue("abroad.example" in texts())
+        input.setText("absent")
+        input.append("9")
+        flush { adapter.itemCount == 1 }
+        assertEquals(1, adapter.itemCount)
+        // The same ID with a new host / UID is a new immutable snapshot.
+        val changed = rows[1].copy(host = "absent9.example", uid = 19001, app = "Updated")
+        page.show(state.copy(ended = listOf(changed) + rows.drop(2)))
+        flush { adapter.itemCount == 3 && "absent9.example" in texts() }
+        assertTrue("absent9.example" in texts())
+        assertTrue(texts().any { "Updated" in it })
+        assertNotSame(original[3], adapter.currentList[2])
+        page.show(state.copy(error = R.string.requests_waiting))
+        flush()
+        assertFalse("absent9.example" in texts())
+        page.show(state.copy(session = "fresh", active = listOf(changed.copy(host = "live-absent9.example"))))
+        flush { "live-absent9.example" in texts() }
+        assertTrue(find<View>(R.id.requests_active).isSelected)
+        assertTrue("live-absent9.example" in texts())
+        assertTrue(page.requests.tryReceive().isFailure)
+    }
+
     @Test fun onlyCountersAndTimeQualifyForStatsPayloads() {
         open(390, false, 1f, false)
         val row = entry(0, Route.DIRECT)

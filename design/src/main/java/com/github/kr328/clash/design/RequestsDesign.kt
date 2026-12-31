@@ -456,19 +456,39 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         if (firstMatch != RecyclerView.NO_POSITION) manager.scrollToPositionWithOffset(firstMatch, 0)
     }
 
+    // Keep just the last submitted list. ListAdapter.currentList can still be
+    // an older query while a diff is running. Closed snapshots are immutable.
+    private class HistorySelection(
+        val source: List<ObservedConnection>, val route: ObservedConnection.Route?,
+        val query: String, val newest: Boolean, val rows: List<Cell>,
+    )
+    private var previousHistory: HistorySelection? = null
+
     private fun redraw(reset: Boolean) {
         if (live.isSelected != !past) live.mark(!past)
         if (ended.isSelected != past || ended.background == null) ended.mark(past)
         val query = search.text.toString().trim()
         val entries = if (past) screen.ended else screen.active
         chips[0].update(context.getString(R.string.requests_all) + " " + entries.size)
-        val matches = if (filter == null && query.isEmpty()) entries else entries.filter { it.matches(filter, query) }
-        val shown = if (newest) matches else matches.asReversed()
+        val history = past && screen.error == 0
+        val prior = previousHistory?.takeIf {
+            history && it.source === entries && (it.route == null || it.route == filter) &&
+                query.startsWith(it.query)
+        }
+        val checkMatch = (filter != null || query.isNotEmpty()) &&
+            (prior == null || prior.route != filter || prior.query != query)
         val visible = mutableListOf<Cell>()
         if (screen.session.isNotEmpty()) visible += Cell("status", "")
         if (screen.error == 0) {
             var last = Long.MIN_VALUE
-            for (item in shown) {
+            // Narrowing a literal search or going from All to one route can
+            // only remove results. Reversing sort needs no new field matches.
+            val size = prior?.rows?.size ?: entries.size
+            val forward = (prior?.newest ?: true) == newest
+            for (index in if (forward) 0 until size else size - 1 downTo 0) {
+                val cached = prior?.rows?.get(index)
+                val item = if (cached == null) entries[index] else cached.item ?: continue
+                if (checkMatch && !item.matches(filter, query)) continue
                 val key = item.start / 60000
                 if (key != last) {
                     // A live tick usually leaves each minute heading at the same index.
@@ -479,10 +499,11 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                     else Cell(heading, minute.format(Date(item.start)))
                     last = key
                 }
-                visible += Cell(item.id, "", item, past)
+                visible += cached ?: Cell(item.id, "", item, past)
             }
         }
-        val noRows = screen.error != 0 || shown.isEmpty()
+        previousHistory = if (history) HistorySelection(entries, filter, query, newest, visible) else null
+        val noRows = visible.none { it.item != null }
         empty.visibility = if (noRows) View.VISIBLE else View.GONE
         if (noRows) empty.setText(when {
             screen.error != 0 -> screen.error
