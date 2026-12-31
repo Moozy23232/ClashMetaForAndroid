@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
@@ -220,6 +222,121 @@ class ShellPageSlideTest {
             frames(1)
             assertEquals(width, scan(1, 2))
             image.recycle()
+        }
+    }
+
+    @Test fun dragFromAnyItemCommitsOnlyOnRelease() {
+        for ((width, rtl) in listOf(320 to true, 390 to false)) {
+            val shell = shell(width, rtl)
+            fun view(id: Int) = checkNotNull(shell.root.findViewById<View>(id))
+            val row = view(R.id.nav_row)
+            val marker = view(R.id.nav_indicator)
+            val items = tabs.map(::view)
+            fun center(i: Int) = items[i].left + items[i].width / 2f
+            var down = 0L
+            fun send(action: Int, x: Float, y: Float = row.height / 2f) {
+                val time = SystemClock.uptimeMillis()
+                if (action == MotionEvent.ACTION_DOWN) down = time
+                val event = MotionEvent.obtain(down, time, action, x, y, 0)
+                try {
+                    assertTrue(row.dispatchTouchEvent(event))
+                    assertTrue(marker.isShown)
+                    assertEquals(1f, marker.alpha, 0f)
+                } finally {
+                    event.recycle()
+                }
+            }
+            fun at(index: Int) {
+                assertEquals(index, shell.currentTab)
+                assertEquals(listOf(items[index]), items.filter { it.isSelected })
+                assertEquals(row.left + center(index), marker.x + marker.width / 2, 1.1f)
+                assertTrue(shell.tabChanges.tryReceive().isFailure)
+            }
+            for ((start, end) in listOf(1 to 3, 2 to 1, 3 to 0, 0 to 2)) {
+                val original = shell.currentTab
+                send(MotionEvent.ACTION_DOWN, center(start))
+                val middle = center(start) * .66f + center(end) * .34f
+                send(MotionEvent.ACTION_MOVE, middle)
+                frames(1)
+                assertEquals(row.left + middle, marker.x + marker.width / 2, 1.1f)
+                send(MotionEvent.ACTION_MOVE, center(end))
+                frames(2)
+                assertEquals(original, shell.currentTab)
+                assertTrue(shell.tabChanges.tryReceive().isFailure)
+                send(MotionEvent.ACTION_UP, center(end))
+                frames(24)
+                assertEquals(end, shell.tabChanges.tryReceive().getOrNull())
+                at(end)
+            }
+            send(MotionEvent.ACTION_DOWN, center(0))
+            send(MotionEvent.ACTION_MOVE, center(3))
+            send(MotionEvent.ACTION_CANCEL, center(3))
+            frames(24)
+            at(2)
+            send(MotionEvent.ACTION_DOWN, center(1))
+            send(MotionEvent.ACTION_MOVE, center(1) + 1, row.height + 30f)
+            send(MotionEvent.ACTION_UP, center(1))
+            frames(24)
+            at(2)
+
+            // The second finger lands over another item. Neither finger may generate a click.
+            send(MotionEvent.ACTION_DOWN, center(1))
+            send(MotionEvent.ACTION_MOVE, center(0))
+            val properties = Array(2) { MotionEvent.PointerProperties().apply { id = it } }
+            val coords = Array(2) { MotionEvent.PointerCoords().apply {
+                x = center(it * 3)
+                y = row.height / 2f
+            } }
+            for (action in listOf(MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP)) {
+                val two = MotionEvent.obtain(down, SystemClock.uptimeMillis(),
+                    action or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, properties, coords,
+                    0, 0, 1f, 1f, 0, 0, 0, 0)
+                try { row.dispatchTouchEvent(two) } finally { two.recycle() }
+            }
+            send(MotionEvent.ACTION_UP, center(0))
+            frames(24)
+            at(2)
+            send(MotionEvent.ACTION_DOWN, center(0))
+            send(MotionEvent.ACTION_UP, center(0))
+            frames(24)
+            assertEquals(0, shell.tabChanges.tryReceive().getOrNull())
+            at(0)
+        }
+    }
+
+    @Test fun pageSwipeAfterSliderCancellationStillSelectsOnce() {
+        for (rtl in listOf(false, true)) {
+            val shell = shell(390, rtl, 1f)
+            val row = checkNotNull(shell.root.findViewById<View>(R.id.nav_row))
+            val pager = checkNotNull(shell.root.findViewById<View>(R.id.shell_pages))
+            val item = checkNotNull(row.findViewById<View>(R.id.nav_profiles))
+            fun touch(view: View, action: Int, x: Float, down: Long) {
+                val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(),
+                    action, x, view.height / 2f, 0)
+                try { view.dispatchTouchEvent(e) } finally { e.recycle() }
+                frames(1)
+            }
+            val down = SystemClock.uptimeMillis()
+            val x = item.left + item.width / 2f
+            touch(row, MotionEvent.ACTION_DOWN, x, down)
+            touch(row, MotionEvent.ACTION_MOVE, x - 46f, down)
+            touch(row, MotionEvent.ACTION_CANCEL, x - 46f, down)
+            val start = SystemClock.uptimeMillis()
+            val direction = if (rtl) 1 else -1
+            fun swipe(i: Int, action: Int) {
+                touch(pager, action, pager.width * (.5f + direction * (i - 5) * .078f), start)
+            }
+            swipe(0, MotionEvent.ACTION_DOWN)
+            for (i in 1..10) swipe(i, MotionEvent.ACTION_MOVE)
+            swipe(10, MotionEvent.ACTION_UP)
+            frames(60)
+            assertEquals(1, shell.currentTab)
+            assertEquals(1, shell.tabChanges.tryReceive().getOrNull())
+            assertTrue(shell.tabChanges.tryReceive().isFailure)
+            val marker = checkNotNull(shell.root.findViewById<View>(R.id.nav_indicator))
+            val proxy = checkNotNull(row.findViewById<View>(R.id.nav_proxy))
+            assertEquals((row.left + proxy.left).toFloat(), marker.x, 1f)
+            assertTrue(proxy.isSelected)
         }
     }
 }
