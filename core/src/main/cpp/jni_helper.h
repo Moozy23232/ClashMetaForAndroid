@@ -8,7 +8,7 @@
 
 struct _scoped_jni {
     JNIEnv *env;
-    int require_release;
+    int has_frame;
 };
 
 extern void initialize_jni(JavaVM *vm, JNIEnv *env);
