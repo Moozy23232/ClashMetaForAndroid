@@ -254,14 +254,25 @@ class ProxyDesign(
                 tabs.addTab(tab, false)
             }
             if (groupNames.size > 1) {
-                binding.urlTestView.visibility = View.GONE
-                binding.groupPicker.visibility = View.VISIBLE
+                // Keep a centered long name clear of both edge fades, including in split screen.
+                tabs.addOnLayoutChangeListener { view, l, _, r, _, oldL, _, oldR, _ ->
+                    if (r - l != oldR - oldL) {
+                        val limit = (view.width - view.paddingLeft - view.paddingRight -
+                            2 * view.horizontalFadingEdgeLength).coerceAtLeast(context.dp(48))
+                        for (index in 0 until tabs.tabCount) {
+                            (tabs.getTabAt(index)?.customView as? TextView)?.maxWidth = limit
+                        }
+                    }
+                }
+                binding.urlTestLayout.visibility = View.GONE
+                binding.groupPickerSlot.visibility = View.VISIBLE
                 groupPicker = ProxyGroupPicker(binding.groupPicker, tabs, groupNames)
                 // Indicate an in-flight group test without hiding or blocking the picker.
                 val size = context.dp(18)
-                binding.urlTestProgressView.layoutParams = FrameLayout.LayoutParams(
+                binding.urlTestLayout.removeView(binding.urlTestProgressView)
+                binding.groupPickerSlot.addView(binding.urlTestProgressView, FrameLayout.LayoutParams(
                     size, size, android.view.Gravity.TOP or android.view.Gravity.END
-                )
+                ))
             }
             binding.groupHost.bind(binding.pagesView, tabs, initialGroup) { position ->
                 groupPicker?.selectionChanged(position)
@@ -392,9 +403,12 @@ class ProxyDesign(
         if (binding.pagesView.visibility != View.VISIBLE) return false
 
         val tab = binding.tabLayoutView
-        val tabTop = binding.headerFrame.top + binding.headerLayout.top + tab.top
-        if (y >= tabTop && y <= tabTop + tab.height) {
-            return tab.canScrollHorizontally(if (dx > 0) -1 else 1)
+        val strip = binding.groupStrip
+        val tabTop = binding.headerFrame.top + binding.headerLayout.top + strip.top + tab.top
+        if (strip.isShown && y >= tabTop && y <= tabTop + tab.height) {
+            val localX = x - binding.headerFrame.left - binding.headerLayout.left - strip.left
+            return localX >= tab.left && localX < tab.right &&
+                tab.canScrollHorizontally(if (dx > 0) -1 else 1)
         }
 
         val count = binding.pagesView.adapter?.itemCount ?: 0

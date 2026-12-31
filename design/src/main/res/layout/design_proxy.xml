@@ -136,19 +136,6 @@
                             android:tint="?attr/dashTextPrimary"
                             android:src="@drawable/ic_baseline_flash_on" />
 
-                        <ImageButton
-                            android:id="@+id/group_picker"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_gravity="center"
-                            android:background="@drawable/bg_dash_toolbar_button"
-                            android:contentDescription="@string/proxy_go_to_group"
-                            android:padding="13dp"
-                            android:src="@drawable/ic_proxy_pick_group"
-                            android:stateListAnimator="@animator/dash_press_button"
-                            android:tint="?attr/dashTextPrimary"
-                            android:visibility="gone" />
-
                         <ProgressBar
                             android:id="@+id/url_test_progress_view"
                             android:layout_width="48dp"
@@ -181,23 +168,55 @@
                     android:visibility="gone" />
             </com.github.kr328.clash.design.view.ActivityBarLayout>
 
-            <com.google.android.material.tabs.TabLayout
-                android:id="@+id/tab_layout_view"
+            <LinearLayout
+                android:id="@+id/group_strip"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:background="@android:color/transparent"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                app:tabBackground="@android:color/transparent"
-                app:tabGravity="start"
-                app:tabIndicatorHeight="0dp"
-                app:tabMinWidth="0dp"
-                app:tabMode="scrollable"
-                app:tabPaddingTop="6dp"
-                app:tabPaddingBottom="6dp"
-                app:tabPaddingStart="4dp"
-                app:tabPaddingEnd="4dp"
-                app:tabRippleColor="@android:color/transparent" />
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/tab_layout_view"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="52dp"
+                    android:background="@android:color/transparent"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:requiresFadingEdge="horizontal"
+                    android:fadingEdgeLength="18dp"
+                    android:overScrollMode="never"
+                    app:tabBackground="@android:color/transparent"
+                    app:tabGravity="start"
+                    app:tabIndicatorHeight="0dp"
+                    app:tabMinWidth="0dp"
+                    app:tabMode="scrollable"
+                    app:tabPaddingTop="6dp"
+                    app:tabPaddingBottom="6dp"
+                    app:tabPaddingStart="4dp"
+                    app:tabPaddingEnd="4dp"
+                    app:tabRippleColor="@android:color/transparent" />
+
+                <FrameLayout
+                    android:id="@+id/group_picker_slot"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="10dp"
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/group_picker"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_dash_toolbar_button"
+                        android:contentDescription="@string/proxy_go_to_group"
+                        android:padding="13dp"
+                        android:src="@drawable/ic_proxy_pick_group"
+                        android:stateListAnimator="@animator/dash_press_button"
+                        android:tint="?attr/dashTextPrimary" />
+                </FrameLayout>
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/offline_view"

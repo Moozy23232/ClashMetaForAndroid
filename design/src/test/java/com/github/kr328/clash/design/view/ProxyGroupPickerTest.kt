@@ -163,7 +163,7 @@ class ProxyGroupPickerTest {
     private fun <T : View> View.required(id: Int) = checkNotNull(findViewById<T>(id))
 
     private fun page(offline: Boolean, grouped: Boolean?, count: Int = 31,
-                     font: Float = 1f): Pair<ProxyDesign, UiStore> {
+                     font: Float = 1f, rtl: Boolean = false): Pair<ProxyDesign, UiStore> {
         val base = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
             fontScale = font
         })
@@ -175,6 +175,7 @@ class ProxyGroupPickerTest {
         val groups = List(count) { "Group ${it + 1}" }
         val design = ProxyDesign(ctx, null, groups, prefs, offline)
         design.setTabTitle()
+        if (rtl) design.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(design.root)
         anchor = design.root.required(R.id.group_picker)
         tabs = design.root.required(R.id.tab_layout_view)
@@ -183,6 +184,98 @@ class ProxyGroupPickerTest {
         names = groups.toMutableList()
         frames()
         return design to prefs
+    }
+
+    @Test @Config(qualifiers = "w320dp-h760dp-mdpi")
+    fun pickerStaysOutsideTheScrollingStripAndRevealsBothEnds() {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        fun location(v: View) = IntArray(2).also { v.getLocationInWindow(it) }
+        for (rtl in listOf(false, true)) {
+            val (design, prefs) = page(true, false, font = 2f, rtl = rtl)
+            val root = design.root
+            frames(24)
+            val toolbar = root.required<View>(R.id.proxy_toolbar)
+            assertNull(toolbar.findViewById<View>(R.id.group_picker))
+            val strip = root.required<View>(R.id.group_strip)
+            val start = location(anchor)
+            val tab = location(tabs)
+            assertEquals(48, anchor.width)
+            assertEquals(48, anchor.height)
+            assertEquals(tab[1] + tabs.height / 2, start[1] + anchor.height / 2)
+            if (rtl) assertTrue(start[0] + anchor.width <= tab[0])
+            else assertTrue(tab[0] + tabs.width <= start[0])
+            assertTrue(tabs.isHorizontalFadingEdgeEnabled)
+            assertTrue(tabs.horizontalFadingEdgeLength in 12..24)
+            assertTrue("rtl=$rtl scrollX=${tabs.scrollX}", tabs.canScrollHorizontally(if (rtl) -1 else 1))
+            assertFalse(tabs.canScrollHorizontally(if (rtl) 1 else -1))
+            fun fullyVisible(position: Int) {
+                val chip = tabs.getTabAt(position)!!.customView!!
+                val bounds = Rect()
+                assertTrue(chip.getGlobalVisibleRect(bounds))
+                assertEquals(chip.width, bounds.width())
+            }
+            fullyVisible(0)
+            host.groupLoaded(0)
+            host.groupLoaded(15)
+            tabs.getTabAt(15)!!.select()
+            frames(36)
+            assertEquals(15, pager.currentItem)
+            val initial = open()
+            initial.list().verifyCheck(15)
+            initial.dismiss()
+            frames()
+            tabs.scrollBy(if (rtl) -80 else 80, 0)
+            frames()
+            val localY = (tab[1] - location(root)[1] + tabs.height / 2).toFloat()
+            assertTrue(design.canConsumeHorizontalSwipe(tab[0] + 40f, localY, -20f))
+            assertFalse(design.canConsumeHorizontalSwipe(start[0] + 20f, localY, -20f))
+            assertArrayEquals(start, location(anchor))
+            host.groupLoaded(30)
+            val list = open().list()
+            list.scrollToPosition(30)
+            frames()
+            list.row(30).performClick()
+            frames(35)
+            assertEquals(30, pager.currentItem)
+            assertEquals("Group 31", prefs.proxyLastGroup)
+            assertFalse(tabs.canScrollHorizontally(if (rtl) -1 else 1))
+            fullyVisible(30)
+            assertArrayEquals(start, location(anchor))
+            assertEquals(tabs.height, strip.height)
+            assertTrue(design.requests.tryReceive().isFailure)
+        }
+    }
+
+    @Test fun stripOnlyFadesWhereThereIsMoreContent() {
+        val (design, _) = page(false, false)
+        val strip = design.root.required<View>(R.id.group_strip)
+        val track = tabs.getChildAt(0) as ViewGroup
+        // Keep real scroll metrics and substitute a solid band to measure just the edge alpha.
+        track.setBackgroundColor(android.graphics.Color.RED)
+        repeat(track.childCount) { track.getChildAt(it).visibility = View.INVISIBLE }
+        val image = Bitmap.createBitmap(strip.width, strip.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        val left = tabs.left + tabs.paddingLeft
+        val right = tabs.right - tabs.paddingRight - 1
+        fun alpha(x: Int) = android.graphics.Color.alpha(image.getPixel(x, strip.height / 2))
+        fun checkEdges(leftFade: Boolean, rightFade: Boolean) {
+            image.eraseColor(0)
+            strip.draw(canvas)
+            for ((edge, step, faded) in listOf(Triple(left, 1, leftFade), Triple(right, -1, rightFade))) {
+                val inner = alpha(edge + 24 * step)
+                assertEquals(255, inner)
+                if (faded) {
+                    assertTrue(alpha(edge) < alpha(edge + 9 * step))
+                    assertTrue(alpha(edge + 9 * step) < inner)
+                } else assertEquals(inner, alpha(edge))
+            }
+        }
+        checkEdges(false, true)
+        tabs.scrollTo(120, 0)
+        checkEdges(true, true)
+        tabs.scrollTo(track.width, 0)
+        checkEdges(true, false)
+        image.recycle()
     }
 
     @Test fun horizontalToolbarKeepsBatchTestAndOfflineNavigationReadOnly() {
