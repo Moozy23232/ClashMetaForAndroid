@@ -70,18 +70,33 @@ val prepareAnyTlsOverlay = tasks.register<Exec>("prepareAnyTlsOverlay") {
     commandLine("go", "run", "prepare.go", sessionSource.absolutePath, timerOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val statisticSource = file("src/foss/golang/clash/tunnel/statistic")
+val rateTools = file("overlays/traffic")
+val rateOutput = layout.buildDirectory.dir("generated/traffic").get().asFile
+val combinedOverlay = rateOutput.resolve("overlay.json")
+val prepareTrafficOverlay = tasks.register<Exec>("prepareTrafficOverlay") {
     dependsOn(prepareAnyTlsOverlay)
+    inputs.files(statisticSource.resolve("manager.go"), timerOverlay)
+    inputs.dir(rateTools)
+    outputs.files(combinedOverlay, rateOutput.resolve("manager.go"))
+    workingDir(rateTools)
+    commandLine("go", "run", "prepare.go", statisticSource.absolutePath,
+        timerOverlay.absolutePath, rateOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareTrafficOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
-    inputs.files(timerOverlay, timerOutput.resolve("client.go"))
-    val option = "-overlay=${timerOverlay.absolutePath}"
+    inputs.dir(rateTools)
+    inputs.files(combinedOverlay, timerOutput.resolve("client.go"), rateOutput.resolve("manager.go"))
+    val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
         val build = this as GolangBuildTask
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock")
     }
 }
 
