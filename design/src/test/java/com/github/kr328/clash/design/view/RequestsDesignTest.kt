@@ -68,10 +68,12 @@ class RequestsDesignTest {
     private fun texts() = views().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun <T : View> find(id: Int): T = checkNotNull(page.root.findViewById(id))
 
-    private fun flush() {
-        // ListAdapter computes its diff away from the UI thread.
-        repeat(5) {
+    private fun flush(until: (() -> Boolean)? = null) {
+        // ListAdapter computes its diff away from the UI thread. A burst of
+        // successive swaps can take longer on a busy test host.
+        repeat(if (until == null) 5 else 80) {
             shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.MILLISECONDS)
+            if (until?.invoke() == true) return
             Thread.sleep(8)
         }
     }
@@ -182,8 +184,8 @@ class RequestsDesignTest {
         for ((millis, expected) in listOf(-1L to "00:00", 59_999L to "00:59", 60_000L to "01:00",
             3_599_999L to "59:59", 3_600_000L to "1:00:00", 363_661_000L to "101:01:01")) {
             page.show(RequestScreen("a", active = listOf(row.copy(seen = row.start + millis)), total = 1))
-            flush()
-            assertTrue(expected in texts())
+            flush { expected in texts() }
+            assertTrue("Expected $expected after $millis ms, saw ${texts()}", expected in texts())
             assertTrue(sort.isSelected)
             assertEquals(page.root.context.getString(R.string.requests_oldest), sort.contentDescription)
         }
@@ -310,5 +312,36 @@ class RequestsDesignTest {
                 assertTrue(list.adapter!!.itemCount >= 1024)
             }
         }
+    }
+
+    @Test fun largeTypeWrapsTheRouteAndOwnerWithoutChangingTheDetails() {
+        open(320, true, 2f, false)
+        val row = entry(1, Route.PROXY).copy(app = "Audio Player 1",
+            path = listOf("Example 04", "Auto", "Media"), upRate = 2048, downRate = 5012)
+        fun render(item: ObservedConnection) {
+            page.show(RequestScreen("a", active = listOf(item), total = 1))
+            flush()
+        }
+        fun child(prefix: String) = views(find(R.id.requests_list)).filterIsInstance<TextView>()
+            .single { it.text.startsWith(prefix) }
+
+        render(row)
+        val host = child(row.host)
+        for (v in listOf(child("Example 04"), child("Audio Player 1"), child("↑"))) {
+            assertTrue(v.width > host.width)
+            val layout = v.layout
+            for (i in 0 until layout.lineCount) assertEquals(0, layout.getEllipsisCount(i))
+        }
+        assertTrue(child("Example").text.endsWith("Media"))
+        assertTrue(child("Audio").text.endsWith("UDP"))
+
+        render(row.copy(app = "Audio Player 1 ".repeat(8), path = listOf("Example 04 ".repeat(8), "Media")))
+        for (v in listOf(child("Audio"), child("Example"))) {
+            assertEquals(2, v.lineCount)
+            assertTrue(v.layout.getEllipsisCount(1) > 0)
+        }
+        render(row)
+        assertTrue(child("Audio").text.endsWith("UDP"))
+        assertEquals(0, child("Audio").layout.getEllipsisCount(0))
     }
 }
