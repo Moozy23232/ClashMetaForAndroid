@@ -16,7 +16,10 @@ class StatusProvider : ContentProvider() {
         return when (method) {
             METHOD_REQUESTS -> {
                 if (Binder.getCallingUid() != Process.myUid()) throw SecurityException()
-                if (arg !in setOf("read", "record", "stop", "clear", "leave", "more")) return null
+                when (arg) {
+                    "read", "record", "stop", "clear", "leave", "more" -> Unit
+                    else -> return null
+                }
                 val monitor = requests ?: return null
                 val result = monitor.request(arg!!, extras?.getString("session"), extras?.getLong("cursor") ?: 0L)
                 result.takeIf { monitor === requests && serviceRunning }

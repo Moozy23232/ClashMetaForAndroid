@@ -61,8 +61,9 @@ class ProfileReceiver : BroadcastReceiver() {
 
             Log.i("Reschedule all profiles update")
 
-            ImportedDao().queryAllUUIDs()
-                .mapNotNull { ImportedDao().queryByUUID(it) }
+            val dao = ImportedDao()
+            dao.queryAllUUIDs()
+                .mapNotNull { dao.queryByUUID(it) }
                 .filter { it.type != Profile.Type.File }
                 .forEach { scheduleNext(context, it) }
         }
@@ -97,8 +98,8 @@ class ProfileReceiver : BroadcastReceiver() {
                 .resolve("config.yaml")
                 .lastModified()
 
-            // file not existed
-            if (last < 0)
+            // file does not exist (File.lastModified returns 0L)
+            if (last <= 0L)
                 return
 
             val interval = (imported.interval - (current - last)).coerceAtLeast(0)

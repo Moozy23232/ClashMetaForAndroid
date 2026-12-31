@@ -149,6 +149,25 @@ class SettingsSectionTest {
                     flush()
                     assertEquals(provider.bottom, logs.top)
                 }
+                if (android.os.Build.VERSION.SDK_INT == 35 && dark && rtl && width == 390) {
+                    System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                        provider.visibility = View.VISIBLE
+                        flush()
+                        root.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(820, View.MeasureSpec.EXACTLY),
+                        )
+                        root.layout(0, 0, width, 820)
+                        val shot = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(shot)
+                        canvas.drawColor(ctx.resolveThemedColor(R.attr.dashBackground))
+                        root.draw(canvas)
+                        java.io.File(dir).apply { mkdirs() }
+                            .resolve("tools_update_badge_dark_rtl.png")
+                            .outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        shot.recycle()
+                    }
+                }
                 val bitmap = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
                 bitmap.recycle()
