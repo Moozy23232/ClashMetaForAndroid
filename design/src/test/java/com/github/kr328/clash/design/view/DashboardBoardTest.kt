@@ -1251,6 +1251,41 @@ class DashboardBoardTest {
         if (dir != null) {
             dump("dashboard_dark_fixed.png", 390, 1f, rtl = false, dark = true).recycle()
             dump("dashboard_large_fixed.png", 320, 2f, rtl = false, dark = false).recycle()
+            if (android.os.Build.VERSION.SDK_INT == 35) {
+                setup(390, scale = 1f, rtl = true, dark = true)
+                child(R.id.widget_edit).performClick()
+                idle(32)
+                // Remove one removable card so both the drag/addable hint and an add row are visible.
+                val firstHolder = list.findViewHolderForAdapterPosition(1)
+                val box = (firstHolder?.itemView as? ViewGroup)?.getChildAt(0) as? ViewGroup
+                val removeButton = box?.let { b ->
+                    (0 until b.childCount).map { b.getChildAt(it) }
+                        .filterIsInstance<android.widget.ImageButton>().firstOrNull()
+                }
+                removeButton?.performClick()
+                idle(32)
+                val adapter = checkNotNull(list.adapter)
+                list.scrollToPosition(adapter.itemCount - 1)
+                idle(32)
+                val hintPos = (0 until list.childCount)
+                    .map { list.getChildAt(it) }
+                    .flatMap { row ->
+                        val frame = (row as? ViewGroup)?.getChildAt(0) as? ViewGroup
+                        if (frame != null) (0 until frame.childCount).map { frame.getChildAt(it) } else emptyList()
+                    }
+                    .filterIsInstance<android.widget.TextView>()
+                    .firstOrNull { it.text.contains(screen.context.getString(R.string.widget_drag)) }
+                assertNotNull("expected edit-mode drag hint", hintPos)
+                assertEquals(View.TEXT_ALIGNMENT_VIEW_START, hintPos!!.textAlignment)
+                val editBmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+                val editCanvas = Canvas(editBmp)
+                editCanvas.drawColor(screen.context.resolveThemedColor(R.attr.dashBackground))
+                screen.draw(editCanvas)
+                java.io.FileOutputStream(java.io.File(dir, "dashboard_edit_dark_rtl.png")).use { out ->
+                    editBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                editBmp.recycle()
+            }
         }
     }
 }

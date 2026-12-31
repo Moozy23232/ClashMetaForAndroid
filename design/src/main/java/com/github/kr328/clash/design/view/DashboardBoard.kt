@@ -395,6 +395,7 @@ internal class DashboardBoard(
                 }
                 position == draft.cards.size -> {
                     val hint = context.widgetText(13).apply {
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                         setPaddingRelative(0, context.dp(8), 0, context.dp(8))
                         text = listOfNotNull(
                             context.getString(R.string.widget_drag),
