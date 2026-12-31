@@ -3,9 +3,16 @@
     <string name="path_service">The app and the service have not confirmed the same state or the active profile is still loading.</string>
     <string name="path_default">Android has no default network for this app. Check cellular data or Wi-Fi.</string>
     <string name="path_capabilities">Android has not confirmed an Internet route or the active VPN cannot be verified as this app’s VPN.</string>
-    <string name="path_releasing">A VPN is still active or disconnecting. A direct connection cannot be confirmed.</string>
+    <string name="path_releasing">Sigma is disconnecting. Android has not confirmed a new default network yet.</string>
     <string name="path_vpn">Another app owns the default VPN. The check will not bypass it.</string>
-    <string name="path_proxy">A system proxy is configured. A direct connection cannot be confirmed.</string>
+    <string name="path_proxy">The system proxy is not ready. Try again later.</string>
     <string name="path_bound">This process is bound to a specific network. The default route cannot be confirmed.</string>
     <string name="path_changed">The network changed during the check. No result was kept.</string>
+    <string name="path_no_network">Offline</string>
+    <string name="path_switching">Switching</string>
+    <string name="path_system">System exit</string>
+    <string name="path_system_vpn">System VPN</string>
+    <string name="path_system_proxy">System proxy</string>
+    <string name="path_system_both">VPN + proxy</string>
+    <string name="path_observed">%1$s · Sigma is off. This is the exit this app used to reach api.ipquery.io on the Android default network.</string>
 </resources>

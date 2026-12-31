@@ -30,6 +30,8 @@ internal class ExitRefresh<T : Any>(
     class Memory<T : Any> {
         internal var last: Pair<ExitRoute, State<T>>? = null
         internal var generation = 0L
+        // Outlives a cancelled lookup or Activity recreation, independently of its result.
+        internal var lastSigmaVpn: Long? = null
     }
 
     private var foreground = false

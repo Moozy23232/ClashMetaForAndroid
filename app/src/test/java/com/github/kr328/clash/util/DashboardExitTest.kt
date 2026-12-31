@@ -87,7 +87,7 @@ class DashboardExitTest {
         assertTrue(store.needsExitNotice)
         val controller = ExitIpController(this, page, store, StatusClient(activity), lookup = {
             calls++
-            ExitIpController.Observation(false, ExitIpProbe.Result(
+            ExitIpController.Observation(ExitSource.SYSTEM, ExitIpProbe.Result(
                 "203.0.113.7", "JP", "Example", ExitIpProbe.Type.UNKNOWN, null))
         }, identify = { ExitRoute(10, null, 0) }, memory = ExitRefresh.Memory()) { false }
         fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -170,7 +170,7 @@ class DashboardExitTest {
             layout()
             return ExitIpController(scope, page, UiStore(activity), StatusClient(activity), lookup = {
                 calls++
-                ExitIpController.Observation(true, ExitIpProbe.Result(
+                ExitIpController.Observation(ExitSource.SIGMA, ExitIpProbe.Result(
                     "203.0.113.7", "JP", "Example", ExitIpProbe.Type.UNKNOWN, null))
             }, identify = { route }, memory = memory) { true }
         }
@@ -281,5 +281,64 @@ class DashboardExitTest {
         assertEquals(3, calls)
         restored.setForeground(false)
         second.pause().stop().destroy()
+    }
+
+    @Test fun sameAddressStillShowsTheObservedSystemRouteWithoutChangingPowerOrGeometry() = runTest {
+        val host = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = host.get()
+        activity.setTheme(R.style.AppThemeDark)
+        page = MainDesign(activity)
+        activity.setContentView(page.root)
+        page.finishPowerRequest(false)
+        layout()
+        val store = UiStore(activity)
+        store.automaticExitCheck = true
+        var key = ExitRoute(9, null, 0)
+        val proxy = ExitProxy("gateway.invalid", 8080, null, emptyList())
+        var calls = 0
+        val controller = ExitIpController(this, page, store, StatusClient(activity), lookup = {
+            calls++
+            ExitIpController.Observation(key.source, ExitIpProbe.Result(
+                "203.0.113.7", "JP", "Example", ExitIpProbe.Type.RESIDENTIAL, 91))
+        }, identify = { key }, memory = ExitRefresh.Memory()) { false }
+        val card = page.root.findViewById<View>(R.id.status_card)!!
+        val height = card.height
+        val power = card.findViewById<TextView>(R.id.service_status)!!
+        val idle = power.text
+        val label = card.findViewById<TextView>(R.id.exit_probe_scope)!!
+        controller.setForeground(true)
+        for ((next, text) in listOf(
+            key to R.string.path_system,
+            key.copy(systemVpn = true) to R.string.path_system_vpn,
+            key.copy(systemVpn = true, proxy = proxy) to R.string.path_system_both,
+            key.copy(proxy = proxy) to R.string.path_system_proxy,
+        )) {
+            key = next
+            controller.refresh.networkChanged()
+            advanceUntilIdle()
+            layout()
+            assertEquals(activity.getString(text), label.text.toString())
+            assertEquals(idle, power.text)
+            assertEquals(height, card.height)
+            assertNull(page.pendingPowerTarget)
+        }
+        assertEquals(4, calls)
+        tap(R.id.exit_probe_row)
+        assertEquals(MainDesign.Request.CheckExitIp, page.requests.tryReceive().getOrNull())
+        controller.tap()
+        advanceUntilIdle()
+        layout()
+        assertEquals(5, calls)
+        tap(R.id.exit_probe_info)
+        assertEquals(MainDesign.Request.ExitIpDetails, page.requests.tryReceive().getOrNull())
+        controller.showDetails()
+        val dialog = ShadowDialog.getLatestDialog()
+        val message = dialog.window!!.decorView.findViewById<TextView>(android.R.id.message)!!.text.toString()
+        assertTrue(message.contains(activity.getString(R.string.path_system_proxy)))
+        assertTrue(message.contains("api.ipquery.io"))
+        assertFalse(message.contains("gateway.invalid"))
+        dialog.dismiss()
+        controller.setForeground(false)
+        host.pause().stop().destroy()
     }
 }

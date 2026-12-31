@@ -355,7 +355,7 @@
     <string name="exit_probe_title">检测出口 IP</string>
     <string name="exit_probe_system">检测系统出口 IP</string>
     <string name="exit_probe_settings">出口 IP 详情与自动检测</string>
-    <string name="exit_probe_notice">检测会通过 HTTPS 访问 api.ipquery.io。IPQuery 会看到本次请求的公网 IP。不同网站的分流结果可能不同。服务停止时检测系统网络出口。</string>
+    <string name="exit_probe_notice">检测通过 HTTPS 访问 api.ipquery.io，IPQuery 会看到本次请求的公网 IP。Sigma 停止时使用 Android 为本应用提供的默认网络和代理。其他应用或网站可能走不同的线路。</string>
     <string name="exit_probe_first_notice">即将自动检测网络类型和质量。IPQuery 会看到本次请求的公网 IP，服务停止时使用系统网络。</string>
     <string name="exit_probe_auto_notice">默认开启。首次使用或节点、配置、路由、服务状态变化时自动检测。相同出口不会因返回应用而重复查询。点国旗刷新，点 IP 查看详情或关闭自动检测。</string>
     <string name="exit_probe_enable">启用自动检测</string>
