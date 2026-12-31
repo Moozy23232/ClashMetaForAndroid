@@ -242,7 +242,19 @@ class DashboardDetailTest {
                 bmp.recycle()
             }
             val list = sheet.getChildAt(sheet.childCount - 1) as RecyclerView
-            val active = list.findViewHolderForAdapterPosition(0)!!.itemView
+            val active = list.findViewHolderForAdapterPosition(0)!!.itemView as ViewGroup
+            val textColumn = active.getChildAt(0) as ViewGroup
+            val activeTitle = textColumn.getChildAt(0) as TextView
+            val activeType = textColumn.getChildAt(1) as TextView
+            val check = active.getChildAt(1)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, activeTitle.textAlignment)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, activeType.textAlignment)
+            if (rtl) {
+                assertTrue("checkmark should stay left of text column in RTL", check.right <= textColumn.left)
+                assertTrue("title should right-align in RTL", activeTitle.layout.getLineRight(0) >= activeTitle.width - 2)
+            } else {
+                assertTrue("checkmark should stay right of text column in LTR", check.left >= textColumn.right)
+            }
             assertTrue(active.isSelected)
             assertFalse(active.isClickable)
             assertTrue(calls.isEmpty())

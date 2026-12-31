@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.util.resolveThemedColor
+import com.github.kr328.clash.design.view.configureSingleLineStartAligned
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,8 +178,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         background = null
         textSize = 15f
         isSingleLine = true
-        ellipsize = TextUtils.TruncateAt.END
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        configureSingleLineStartAligned()
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         isSaveEnabled = false
         minHeight = dp(48)

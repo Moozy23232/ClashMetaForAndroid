@@ -53,11 +53,10 @@ class ProxySearchBar(context: Context, attrs: AttributeSet?) : LinearLayout(cont
             setBackgroundResource(R.drawable.bg_dash_toolbar_button)
             setPaddingRelative(14.dp, 4.dp, 14.dp, 4.dp)
             setSingleLine(true)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = 16f
             minimumHeight = 48.dp
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            configureSingleLineStartAligned()
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             filters = arrayOf(InputFilter.LengthFilter(160))
             isSaveEnabled = false

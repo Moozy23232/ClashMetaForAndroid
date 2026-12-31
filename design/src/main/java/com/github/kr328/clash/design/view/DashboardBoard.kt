@@ -3,6 +3,9 @@ package com.github.kr328.clash.design.view
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
@@ -10,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -26,10 +30,40 @@ import kotlin.math.roundToInt
 
 internal fun Context.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
+private val WIDGET_BOLD_TYPEFACE: Typeface by lazy(LazyThreadSafetyMode.NONE) {
+    Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+}
+
 internal fun Context.widgetText(size: Int, strong: Boolean = false) = TextView(this).apply {
     textSize = size.toFloat()
-    if (strong) setTypeface(typeface, Typeface.BOLD)
+    if (strong) typeface = WIDGET_BOLD_TYPEFACE
     setTextColor(resolveThemedColor(if (strong) R.attr.dashTextPrimary else R.attr.dashTextSecondary))
+}
+
+internal fun EditText.configureSingleLineStartAligned() {
+    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    var scrolling = !text.isNullOrEmpty()
+    ellipsize = if (scrolling) null else TextUtils.TruncateAt.END
+    setHorizontallyScrolling(scrolling)
+    addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+        override fun afterTextChanged(s: Editable?) {
+            val next = !s.isNullOrEmpty()
+            if (next != scrolling) {
+                scrolling = next
+                ellipsize = if (next) null else TextUtils.TruncateAt.END
+                setHorizontallyScrolling(next)
+                if (!next) scrollTo(0, 0)
+            }
+        }
+    })
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (!text.isNullOrEmpty() && layout != null) {
+            bringPointIntoView(selectionEnd.coerceAtLeast(0))
+        }
+    }
 }
 
 internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this).apply {

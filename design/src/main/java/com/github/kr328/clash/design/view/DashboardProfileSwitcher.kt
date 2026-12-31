@@ -46,6 +46,8 @@ class ProfileSwitcherSheet(
             isFocusable = true
             title.maxLines = 2
             title.ellipsize = TextUtils.TruncateAt.END
+            title.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            type.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 addView(title, MATCH_PARENT, WRAP_CONTENT)

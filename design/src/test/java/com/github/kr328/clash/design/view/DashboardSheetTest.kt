@@ -37,10 +37,16 @@ import org.robolectric.shadows.ShadowDialog
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29, 31, 35], qualifiers = "w720dp-h880dp-mdpi")
 class DashboardSheetTest {
-    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val controller = Robolectric.buildActivity(Activity::class.java).apply {
+        get().setTheme(R.style.AppThemeLight)
+    }.setup()
     private val activity = controller.get()
 
-    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
+    @org.junit.After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.pause().stop().destroy()
+    }
     private val profile = QuickProfile("Example", "URL", "2026-01-02", "2026-12-31",
         "4.2 GiB / 50 GiB", 84, true, 7, 105, 1420, 3)
     private val group = QuickGroup("Example", "Zone 1", true, List(28) {
@@ -498,7 +504,7 @@ class DashboardSheetTest {
         assertEquals(ctx.dp(18), rv.verticalFadingEdgeLength)
 
         val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
-        if (dir != null) {
+        if (dir != null && android.os.Build.VERSION.SDK_INT == 35) {
             rv.scrollBy(0, 60)
             sheet.place(390, 560)
             val bitmap = Bitmap.createBitmap(390, sheet.height, Bitmap.Config.ARGB_8888)
@@ -508,6 +514,22 @@ class DashboardSheetTest {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
             bitmap.recycle()
+
+            val rtlSheet = GroupQuickSheet(ctx, listOf(group.name), group.name, false, {}, {}) { _, _ -> }
+            rtlSheet.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            rtlSheet.start()
+            rtlSheet.complete(group.name, group)
+            rtlSheet.place(390, 560)
+            val rtlInput = rtlSheet.views().filterIsInstance<EditText>().single()
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, rtlInput.textAlignment)
+            assertEquals(android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START, rtlInput.gravity)
+            val rtlBmp = Bitmap.createBitmap(390, rtlSheet.height, Bitmap.Config.ARGB_8888)
+            rtlBmp.eraseColor(ctx.resolveThemedColor(R.attr.dashCard))
+            rtlSheet.draw(Canvas(rtlBmp))
+            java.io.FileOutputStream(java.io.File(dir, "group_quick_sheet_dark_rtl.png")).use { out ->
+                rtlBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            rtlBmp.recycle()
         }
     }
 }
