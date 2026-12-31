@@ -347,6 +347,7 @@ class ProxySearchTest {
     @Test fun nestedRowsShareOneSurfaceAndKeepSelectionSeparateFromLatency() {
         for (rtl in listOf(false, true)) for (dark in listOf(false, true)) {
             open(true, rtl = rtl, dark = dark)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, input.textAlignment)
             source(1, "Streaming", "US East", 5)
             input.setText("US")
             flush()

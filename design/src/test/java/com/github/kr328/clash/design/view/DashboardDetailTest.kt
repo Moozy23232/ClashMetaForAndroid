@@ -231,6 +231,16 @@ class DashboardDetailTest {
             val sheet = ProfileSwitcherSheet(screen.context, choices, {}, calls::add)
             sheet.layoutDirection = screen.layoutDirection
             sheet.place(320)
+            if (android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                val outDir = java.io.File(dir).apply { mkdirs() }
+                val bmp = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.drawColor(screen.context.resolveThemedColor(R.attr.dashCard))
+                sheet.draw(canvas)
+                val name = if (rtl) "profile_switcher_dark_rtl.png" else "profile_switcher_light_ltr.png"
+                java.io.File(outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             val list = sheet.getChildAt(sheet.childCount - 1) as RecyclerView
             val active = list.findViewHolderForAdapterPosition(0)!!.itemView
             assertTrue(active.isSelected)
