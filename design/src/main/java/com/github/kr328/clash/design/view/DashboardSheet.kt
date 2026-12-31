@@ -186,7 +186,6 @@ class GroupQuickSheet(
     private var name = initial
     private var group: QuickGroup? = null
     private var busy = false
-    private var checking: GroupAction.Test? = null
     private var picker: android.app.Dialog? = null
     private val config = ProxyViewConfig(context, 2)
     private val manager = GridLayoutManager(context, 2)
@@ -251,6 +250,10 @@ class GroupQuickSheet(
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        // On a drag the host already knows the exact visible height. A weighted
+        // WRAP_CONTENT first lays out a taller list, only to shrink it again after
+        // measuring the footer. Keep intrinsic measurement for the natural peek.
+        list.layoutParams.height = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) 0 else WRAP_CONTENT
         val available = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
         val columns = (available / (context.dp(142) * resources.configuration.fontScale)).toInt().coerceIn(1, 3)
         if (manager.spanCount != columns) {
@@ -293,8 +296,7 @@ class GroupQuickSheet(
         if (action is GroupAction.Select &&
             (group?.selectable != true || action.node == group?.current)) return
         busy = true
-        checking = action as? GroupAction.Test
-        if (checking != null) nodes.notifyDataSetChanged()
+        if (action is GroupAction.Test) nodes.update(nodes.rows, action)
         heading.isEnabled = false
         locate.isEnabled = false
         test.isEnabled = false
@@ -309,7 +311,6 @@ class GroupQuickSheet(
     fun complete(target: String, result: QuickGroup?, failed: Boolean = false) {
         if (target != name || (result != null && result.name != name)) return
         busy = false
-        checking = null
         updateName()
         group = result
         test.isEnabled = result != null
@@ -320,9 +321,9 @@ class GroupQuickSheet(
 
     private fun filter(reset: Boolean) {
         val current = group
-        nodes.parent = ProxyState(current?.current.orEmpty())
-        nodes.rows = current?.search(input.text.toString()).orEmpty()
-        nodes.notifyDataSetChanged()
+        val rows = current?.search(input.text.toString()).orEmpty()
+        // Typing during a test keeps its indicator. A completed request clears it.
+        nodes.update(rows, if (busy) nodes.checking else null)
         if (reset) list.scrollToPosition(0)
         if (!busy) notice(when {
             current == null -> R.string.sheet_load_failed
@@ -351,7 +352,39 @@ class GroupQuickSheet(
 
     private inner class Nodes : RecyclerView.Adapter<Holder>() {
         var rows = emptyList<Proxy>()
-        var parent = ProxyState("")
+            private set
+        var checking: GroupAction.Test? = null
+            private set
+        private var parent = ProxyState("")
+        private var selectable = false
+
+        fun update(next: List<Proxy>, test: GroupAction.Test?) {
+            val previous = rows
+            val selected = parent.now
+            val priorTest = checking
+            val wasSelectable = selectable
+            rows = next
+            checking = test
+            parent = ProxyState(group?.current.orEmpty())
+            selectable = !offline && group?.selectable == true
+
+            // A search or delay sort can change the visible order. Only address
+            // individual rows when the same names still occupy the same positions.
+            if (previous.size != next.size || previous.indices.any { previous[it].name != next[it].name }) {
+                notifyDataSetChanged()
+            } else if (wasSelectable != selectable || (priorTest != null && priorTest.node == null) ||
+                (test != null && test.node == null)) {
+                notifyItemRangeChanged(0, next.size)
+            } else {
+                next.forEachIndexed { i, node ->
+                    if (previous[i] != node || (selected == node.name) != (parent.now == node.name) ||
+                        (priorTest?.node == node.name) != (test?.node == node.name)) {
+                        notifyItemChanged(i)
+                    }
+                }
+            }
+        }
+
         override fun getItemCount() = rows.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ProxyView(context, config))
 
@@ -366,7 +399,6 @@ class GroupQuickSheet(
                     if (state.selected) context.getString(R.string.sheet_selected) else null,
                     if (offline) null else state.delayDescription
                 ).joinToString(", ")
-                val selectable = !offline && group?.selectable == true
                 setOnClickListener(if (selectable) OnClickListener { act(GroupAction.Select(node.name)) } else null)
                 isClickable = selectable
                 isFocusable = !offline
