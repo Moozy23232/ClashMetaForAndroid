@@ -87,32 +87,47 @@ val prepareTrafficOverlay = tasks.register<Exec>("prepareTrafficOverlay") {
 val providerSource = file("src/foss/golang/clash/adapter/provider")
 val healthTools = file("overlays/healthcheck")
 val healthOutput = layout.buildDirectory.dir("generated/healthcheck").get().asFile
-val combinedOverlay = healthOutput.resolve("overlay.json")
+val healthOverlay = healthOutput.resolve("overlay.json")
 val prepareHealthCheckOverlay = tasks.register<Exec>("prepareHealthCheckOverlay") {
     dependsOn(prepareTrafficOverlay)
     inputs.files(providerSource.resolve("healthcheck.go"), rateOverlay)
     inputs.dir(healthTools)
-    outputs.files(combinedOverlay, healthOutput.resolve("healthcheck.go"))
+    outputs.files(healthOverlay, healthOutput.resolve("healthcheck.go"))
     workingDir(healthTools)
     commandLine("go", "run", "prepare.go", providerSource.absolutePath,
         rateOverlay.absolutePath, healthOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val fakeIpSource = file("src/foss/golang/clash/component/fakeip")
+val fakeIpTools = file("overlays/fakeip")
+val fakeIpOutput = layout.buildDirectory.dir("generated/fakeip").get().asFile
+val combinedOverlay = fakeIpOutput.resolve("overlay.json")
+val prepareFakeIpOverlay = tasks.register<Exec>("prepareFakeIpOverlay") {
     dependsOn(prepareHealthCheckOverlay)
+    inputs.files(fakeIpSource.resolve("cachefile.go"), healthOverlay)
+    inputs.dir(fakeIpTools)
+    outputs.files(combinedOverlay, fakeIpOutput.resolve("cachefile.go"))
+    workingDir(fakeIpTools)
+    commandLine("go", "run", "prepare.go", fakeIpSource.absolutePath,
+        healthOverlay.absolutePath, fakeIpOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareFakeIpOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
     inputs.dir(healthTools)
+    inputs.dir(fakeIpTools)
     inputs.files(combinedOverlay, timerOutput.resolve("client.go"), rateOutput.resolve("manager.go"),
-        healthOutput.resolve("healthcheck.go"))
+        healthOutput.resolve("healthcheck.go"), fakeIpOutput.resolve("cachefile.go"))
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
         val build = this as GolangBuildTask
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay, traffic clock, and lazy HealthCheck clock")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer, traffic clock, lazy HealthCheck clock, and FakeIP hot cache overlays")
     }
 }
 
