@@ -8,6 +8,8 @@ import (
 	"time"
 	"unsafe"
 
+	"cfa/native/config"
+
 	"github.com/metacubex/mihomo/log"
 )
 
@@ -23,6 +25,11 @@ func init() {
 		defer log.UnSubscribe(sub)
 
 		for msg := range sub {
+			// The observable also sends messages below the configured
+			// level. Skip them before allocating a C string or entering logd.
+			if !config.MirrorToLogcat(msg) {
+				continue
+			}
 			cPayload := C.CString(msg.Payload)
 
 			switch msg.LogLevel {

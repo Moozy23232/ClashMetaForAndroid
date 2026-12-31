@@ -58,6 +58,11 @@ func Parse(rawConfig *config.RawConfig) (*config.Config, error) {
 	return cfg, nil
 }
 
+func applyConfig(cfg *config.Config) {
+	configureLogcat(cfg)
+	hub.ApplyConfig(cfg)
+}
+
 func Load(path string) error {
 	rawCfg, err := UnmarshalAndPatch(path)
 	if err != nil {
@@ -76,7 +81,7 @@ func Load(path string) error {
 	}
 
 	// like hub.Parse()
-	hub.ApplyConfig(cfg)
+	applyConfig(cfg)
 
 	app.ApplySubtitlePattern(rawCfg.ClashForAndroid.UiSubtitlePattern)
 
@@ -91,5 +96,5 @@ func LoadDefault() {
 		panic(err.Error())
 	}
 
-	hub.ApplyConfig(cfg)
+	applyConfig(cfg)
 }
