@@ -25,6 +25,26 @@ var (
 	dirtyBackends = make(map[backendKey]*fastBackend)
 )
 
+// FlushPending commits all dirty FakeIP write-behind backends synchronously
+// and stops their flush timers before entering screen-off standby.
+func FlushPending() {
+	registryMu.Lock()
+	if len(dirtyBackends) == 0 {
+		registryMu.Unlock()
+		return
+	}
+	backends := make([]*fastBackend, 0, len(dirtyBackends))
+	for _, b := range dirtyBackends {
+		backends = append(backends, b)
+	}
+	registryMu.Unlock()
+	for _, b := range backends {
+		b.mu.Lock()
+		_ = b.flushLocked()
+		b.mu.Unlock()
+	}
+}
+
 type backendKey struct {
 	db  *bbolt.DB
 	is6 bool

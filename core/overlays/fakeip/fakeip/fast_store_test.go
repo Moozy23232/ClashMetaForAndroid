@@ -203,6 +203,61 @@ func TestFastStoreFlushCancelsPendingWrites(t *testing.T) {
 	})
 }
 
+func TestFlushPendingStopsTimersAndPersists(t *testing.T) {
+	db, path := openTestDB(t)
+	synctest.Test(t, func(t *testing.T) {
+		b := newFastBackend(db, bucketFakeip, backendKey{db: db, is6: false}, defaultFlushDelay, maxHotEntries, maxDirtyEntries)
+		ip := netip.MustParseAddr("198.18.0.7")
+		b.PutByIP(ip, "sleep.example")
+		b.PutByHost("sleep.example", ip)
+		b.mu.Lock()
+		armedBefore := b.timer != nil
+		b.mu.Unlock()
+		if !armedBefore {
+			t.Fatal("expected write-behind timer armed before FlushPending")
+		}
+
+		FlushPending()
+
+		b.mu.Lock()
+		armedAfter := b.timer != nil
+		flushes := b.flushes
+		b.mu.Unlock()
+		if armedAfter {
+			t.Fatal("timer remained armed after FlushPending")
+		}
+		if flushes != 1 {
+			t.Fatalf("flushes = %d, want 1", flushes)
+		}
+		registryMu.Lock()
+		remaining := len(dirtyBackends)
+		registryMu.Unlock()
+		if remaining != 0 {
+			t.Fatalf("dirtyBackends = %d, want 0", remaining)
+		}
+
+		// Verify persisted on disk without waiting for the timer.
+		_ = db.Close()
+		db2, err := bbolt.Open(path, 0o666, &bbolt.Options{Timeout: time.Second, NoStatistics: true})
+		if err != nil {
+			t.Fatalf("reopen bbolt: %v", err)
+		}
+		defer db2.Close()
+		var got string
+		_ = db2.View(func(tx *bbolt.Tx) error {
+			if bucket := tx.Bucket(bucketFakeip); bucket != nil {
+				if v := bucket.Get(ip.AsSlice()); v != nil {
+					got = string(v)
+				}
+			}
+			return nil
+		})
+		if got != "sleep.example" {
+			t.Fatalf("persisted host = %q, want %q", got, "sleep.example")
+		}
+	})
+}
+
 func BenchmarkFakeIPPersistentLookup(b *testing.B) {
 	b.Run("upstream-bbolt-batch", func(b *testing.B) {
 		path := filepath.Join(b.TempDir(), "upstream.db")

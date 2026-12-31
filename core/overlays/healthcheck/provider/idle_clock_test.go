@@ -192,6 +192,100 @@ func TestEagerNonLazyAndPreProcessTouchAndClose(t *testing.T) {
 	})
 }
 
+func TestScreenSuspendStopsLazyAndNonLazyTimers(t *testing.T) {
+	defer SetScreenSuspended(false)
+	synctest.Test(t, func(t *testing.T) {
+		SetScreenSuspended(false)
+		lazyProxy := newCountingProxy("lazy-suspend", 0)
+		lazyHC := NewHealthCheck([]C.Proxy{lazyProxy}, "https://cp.cloudflare.com/generate_204", 2000, 10, true, nil)
+		eagerProxy := newCountingProxy("eager-suspend", 0)
+		eagerHC := NewHealthCheck([]C.Proxy{eagerProxy}, "https://cp.cloudflare.com/generate_204", 2000, 10, false, nil)
+		defer lazyHC.close()
+		defer eagerHC.close()
+
+		go lazyHC.process()
+		go eagerHC.process()
+		synctest.Wait()
+		if lazyProxy.calls.Load() != 1 || eagerProxy.calls.Load() != 1 {
+			t.Fatalf("startup calls = (%d, %d), want (1, 1)", lazyProxy.calls.Load(), eagerProxy.calls.Load())
+		}
+
+		// Screen turns off while timers are armed.
+		lazyHC.touch()
+		synctest.Wait()
+		if !lazyHC.clock.active.Load() || !eagerHC.clock.active.Load() {
+			t.Fatal("expected both clocks armed before suspend")
+		}
+		SetScreenSuspended(true)
+		synctest.Wait()
+		if lazyHC.clock.active.Load() || eagerHC.clock.active.Load() {
+			t.Fatal("expected zero armed timers while screen is suspended")
+		}
+
+		// Over 10 intervals with repeated lazy touch() calls, zero periodic probes fire.
+		for i := 0; i < 10; i++ {
+			time.Sleep(10 * time.Second)
+			lazyHC.touch()
+			synctest.Wait()
+		}
+		if lazyProxy.calls.Load() != 1 || eagerProxy.calls.Load() != 1 {
+			t.Fatalf("suspended periodic calls = (%d, %d), want (1, 1)", lazyProxy.calls.Load(), eagerProxy.calls.Load())
+		}
+
+		// Direct failover check() must still run while suspended.
+		eagerHC.check()
+		synctest.Wait()
+		if eagerProxy.calls.Load() != 2 {
+			t.Fatalf("direct failover check calls = %d, want 2", eagerProxy.calls.Load())
+		}
+
+		// Move past singleDo's 1s coalescing window before unlocking so the
+		// resume catch-up probe is not deduplicated with the failover check above.
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if lazyProxy.calls.Load() != 1 || eagerProxy.calls.Load() != 2 {
+			t.Fatalf("pre-resume suspended calls = (%d, %d), want (1, 2)", lazyProxy.calls.Load(), eagerProxy.calls.Load())
+		}
+
+		// Screen turns on: single coalesced catch-up check runs on both, then resumes.
+		SetScreenSuspended(false)
+		synctest.Wait()
+		if lazyProxy.calls.Load() != 2 || eagerProxy.calls.Load() != 3 {
+			t.Fatalf("resume catch-up calls = (%d, %d), want (2, 3)", lazyProxy.calls.Load(), eagerProxy.calls.Load())
+		}
+		if lazyHC.clock.active.Load() {
+			t.Fatal("lazy clock should return to sleep after catch-up check")
+		}
+		if !eagerHC.clock.active.Load() {
+			t.Fatal("eager clock should re-arm after screen-on")
+		}
+
+		// Next interval fires only for eager, while lazy remains asleep.
+		time.Sleep(8 * time.Second)
+		synctest.Wait()
+		if lazyProxy.calls.Load() != 2 || eagerProxy.calls.Load() != 4 {
+			t.Fatalf("post-resume calls = (%d, %d), want (2, 4)", lazyProxy.calls.Load(), eagerProxy.calls.Load())
+		}
+
+		// Starting a HealthCheck while already suspended defers its initial probe until unlock.
+		SetScreenSuspended(true)
+		deferredProxy := newCountingProxy("deferred-suspend", 0)
+		deferredHC := NewHealthCheck([]C.Proxy{deferredProxy}, "https://cp.cloudflare.com/generate_204", 2000, 10, false, nil)
+		defer deferredHC.close()
+		go deferredHC.process()
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if deferredProxy.calls.Load() != 0 {
+			t.Fatalf("suspended startup calls = %d, want 0", deferredProxy.calls.Load())
+		}
+		SetScreenSuspended(false)
+		synctest.Wait()
+		if deferredProxy.calls.Load() != 1 {
+			t.Fatalf("deferred startup calls after resume = %d, want 1", deferredProxy.calls.Load())
+		}
+	})
+}
+
 func BenchmarkHealthCheckTouch(b *testing.B) {
 	p := newCountingProxy("bench-node", 0)
 	hc := NewHealthCheck([]C.Proxy{p}, "https://cp.cloudflare.com/generate_204", 2000, 300, true, nil)
