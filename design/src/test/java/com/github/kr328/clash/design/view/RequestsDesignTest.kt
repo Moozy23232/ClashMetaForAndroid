@@ -159,6 +159,55 @@ class RequestsDesignTest {
         assertTrue(page.requests.tryReceive().isFailure)
     }
 
+    @Test fun onlyCountersAndTimeQualifyForStatsPayloads() {
+        open(390, false, 1f, false)
+        val row = entry(0, Route.DIRECT)
+        assertTrue(row.sameMetadata(row.copy(seen = row.seen + 1, up = 0, down = 0,
+            upRate = null, downRate = null)))
+        for (changed in listOf(
+            row.copy(id = "other"), row.copy(start = 0), row.copy(host = ""), row.copy(ip = ""),
+            row.copy(port = 53), row.copy(network = "UDP"), row.copy(process = ""),
+            row.copy(uid = 0), row.copy(app = ""), row.copy(rule = ""), row.copy(payload = ""),
+            row.copy(icon = android.graphics.drawable.ColorDrawable(0xff123456.toInt()).constantState),
+            row.copy(path = emptyList()), row.copy(route = Route.PROXY),
+        )) assertFalse(row.sameMetadata(changed))
+    }
+
+    @Test fun elapsedClockHandlesCounterBoundsAndSortSurvivesRefresh() {
+        open(390, false, 1f, false)
+        val row = entry(0, Route.DIRECT)
+        val sort = find<ImageView>(R.id.requests_sort)
+        assertFalse(sort.isSelected)
+        sort.performClick()
+        for ((millis, expected) in listOf(-1L to "00:00", 59_999L to "00:59", 60_000L to "01:00",
+            3_599_999L to "59:59", 3_600_000L to "1:00:00", 363_661_000L to "101:01:01")) {
+            page.show(RequestScreen("a", active = listOf(row.copy(seen = row.start + millis)), total = 1))
+            flush()
+            assertTrue(expected in texts())
+            assertTrue(sort.isSelected)
+            assertEquals(page.root.context.getString(R.string.requests_oldest), sort.contentDescription)
+        }
+        sort.performClick()
+        assertFalse(sort.isSelected)
+        assertEquals(page.root.context.getString(R.string.requests_newest), sort.contentDescription)
+    }
+
+    @Test fun liveHeadingsAreReusedOnlyForTheSameMinute() {
+        open(390, true, 1f, false)
+        val adapter = find<RecyclerView>(R.id.requests_list).adapter as androidx.recyclerview.widget.ListAdapter<*, *>
+        fun heading(item: ObservedConnection): Any {
+            page.show(RequestScreen("a", active = listOf(item), total = 1))
+            flush()
+            // Status, minute heading, connection.
+            assertEquals(3, adapter.currentList.size)
+            return checkNotNull(adapter.currentList[1])
+        }
+        val row = entry(0, Route.DIRECT)
+        val original = heading(row)
+        assertSame(original, heading(row.copy(seen = row.seen + 1000)))
+        assertNotSame(original, heading(row.copy(start = row.start - 60_000)))
+    }
+
     @Test fun elapsedOnlyUpdatesDoNotHideLaterRateOrTotalChanges() {
         open(390, false, 1f, false)
         val original = entry(0, Route.DIRECT)

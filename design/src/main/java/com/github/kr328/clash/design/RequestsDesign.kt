@@ -44,6 +44,14 @@ data class ObservedConnection(
 ) {
     enum class Route { DIRECT, PROXY, UNKNOWN }
 
+    // DiffUtil asks for this payload on the main thread, also for offscreen rows.
+    // Only seen, bytes and rates may change without rebinding the identity and route.
+    internal fun sameMetadata(other: ObservedConnection): Boolean =
+        id == other.id && start == other.start && host == other.host && ip == other.ip &&
+            port == other.port && network == other.network && process == other.process &&
+            uid == other.uid && app == other.app && icon == other.icon && rule == other.rule &&
+            payload == other.payload && path == other.path && route == other.route
+
     fun matches(filter: Route?, text: String): Boolean {
         if (filter != null && route != filter) return false
         if (text.isBlank()) return true
@@ -143,7 +151,14 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     private val ended = pill(R.id.requests_ended, R.string.requests_all) { switchList(true) }
     private val sort = tool(R.id.requests_sort, R.drawable.ic_baseline_swap_vert, R.string.requests_newest) {
         newest = !newest
+        updateSort()
         redraw(true)
+    }
+
+    private fun updateSort() {
+        sort.contentDescription = context.getString(if (newest) R.string.requests_newest else R.string.requests_oldest)
+        sort.isSelected = !newest
+        sort.setColorFilter(if (newest) secondary else accent)
     }
 
     private val chips = listOf(
@@ -247,6 +262,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         val options = row()
         chips.forEach { options.addView(it) }
         filters.addView(strip(options), weight())
+        updateSort()
         filters.addView(sort)
         filters.setPaddingRelative(dp(6), 0, dp(4), 0)
         root.addView(filters, MATCH_PARENT, WRAP_CONTENT)
@@ -353,9 +369,6 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     private fun redraw(reset: Boolean) {
         if (live.isSelected != !past) live.mark(!past)
         if (ended.isSelected != past || ended.background == null) ended.mark(past)
-        sort.contentDescription = context.getString(if (newest) R.string.requests_newest else R.string.requests_oldest)
-        sort.isSelected = !newest
-        sort.setColorFilter(if (newest) secondary else accent)
         val query = search.text.toString().trim()
         val entries = if (past) screen.ended else screen.active
         chips[0].update(context.getString(R.string.requests_all) + " " + entries.size)
@@ -368,8 +381,12 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             for (item in shown) {
                 val key = item.start / 60000
                 if (key != last) {
-                    val text = minute.format(Date(item.start))
-                    visible += Cell("t$key", text)
+                    // A live tick usually leaves each minute heading at the same index.
+                    // Reuse the immutable heading only on an exact epoch-minute match.
+                    val heading = "t$key"
+                    val current = adapter.currentList.getOrNull(visible.size)
+                    visible += if (current != null && current.item == null && current.key == heading) current
+                    else Cell(heading, minute.format(Date(item.start)))
                     last = key
                 }
                 visible += Cell(item.id, "", item, past)
@@ -410,14 +427,21 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
 
     private fun duration(ms: Long): String {
         val seconds = ms.coerceAtLeast(0) / 1000
-        return if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d",
-            seconds / 3600, seconds / 60 % 60, seconds % 60)
-        else String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+        val minutes = seconds / 60 % 60
+        val remainder = seconds % 60
+        return buildString(8) {
+            if (seconds >= 3600) append(seconds / 3600).append(':')
+            if (minutes < 10) append('0')
+            append(minutes).append(':')
+            if (remainder < 10) append('0')
+            append(remainder)
+        }
     }
+
+    private val units = arrayOf("KiB", "MiB", "GiB", "TiB")
 
     private fun bytes(n: Long): String {
         if (n < 1024) return "$n B"
-        val units = arrayOf("KiB", "MiB", "GiB", "TiB")
         var value = n / 1024.0
         var unit = 0
         while (unit < units.lastIndex && value >= 1024) {
@@ -480,6 +504,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         val name = label(12, secondary)
         val traffic = label(12, secondary).apply { maxLines = if (largeType) 5 else 2 }
         var bound: Cell? = null
+        private var shownRate = ""
 
         init {
             container.layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -531,7 +556,10 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             if (previous != null && previous.up == r.up && previous.down == r.down &&
                 previous.upRate == r.upRate && previous.downRate == r.downRate) return
             val summary = context.getString(R.string.requests_total, bytes(r.up + r.down))
-            val value = if (cell.closed) summary else rate(r) + (if (largeType) "\n" else "   ") + summary
+            if (!cell.closed && (previous == null || previous.upRate != r.upRate || previous.downRate != r.downRate)) {
+                shownRate = rate(r)
+            }
+            val value = if (cell.closed) summary else shownRate + (if (largeType) "\n" else "   ") + summary
             if (traffic.text != value) traffic.text = value
         }
     }
@@ -542,8 +570,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         override fun getChangePayload(a: Cell, b: Cell): Any? {
             val old = a.item ?: return null
             val next = b.item ?: return null
-            return if (old.copy(seen = next.seen, up = next.up, down = next.down,
-                    upRate = next.upRate, downRate = next.downRate) == next && a.closed == b.closed) "stats" else null
+            return if (a.closed == b.closed && old.sameMetadata(next)) "stats" else null
         }
     }) {
         private var statusText = ""
