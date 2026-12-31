@@ -104,7 +104,7 @@ class ProxySearchBar(context: Context, attrs: AttributeSet?) : LinearLayout(cont
                 else view(R.id.grouped_view).post { restoreSticky() }
             } else {
                 view(R.id.group_host).visibility = normal
-                view(R.id.tab_layout_view).visibility = normal
+                view(R.id.group_strip).visibility = normal
             }
             updateButtons()
         }

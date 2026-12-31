@@ -68,13 +68,16 @@ internal class ProxyGroupPicker(
         val w = View.MeasureSpec.makeMeasureSpec(
             (width - insets.left - insets.right).coerceAtLeast(0), View.MeasureSpec.EXACTLY
         )
+        val manager = list.layoutManager as LinearLayoutManager
+        // If the measured list consumes the entire popup height, RecyclerView may reuse
+        // this layout on attach. Include the selected group in that first pass as well.
+        manager.scrollToPosition(rows.checked)
         list.measure(w, View.MeasureSpec.makeMeasureSpec(
             (available - extra).coerceAtLeast(0), View.MeasureSpec.AT_MOST
         ))
         val rowHeight = list.getChildAt(0)?.measuredHeight ?: return
         val height = minOf(list.measuredHeight, rowHeight * 7)
         if (height <= 0) return
-        val manager = list.layoutManager as LinearLayoutManager
         manager.scrollToPositionWithOffset(rows.checked, (height - rowHeight).coerceAtLeast(0) / 2)
         val aligned = if (anchor.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
             xy[0]
