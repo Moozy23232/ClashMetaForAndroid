@@ -23,6 +23,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.ProxyPageAdapter
+import com.github.kr328.clash.design.component.ProxyPageFactory
 import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.design.adapter.SlidingPageAdapter
 import com.google.android.material.tabs.TabLayout
@@ -161,8 +162,11 @@ class ProxyGroupPickerTest {
 
     private fun <T : View> View.required(id: Int) = checkNotNull(findViewById<T>(id))
 
-    private fun page(offline: Boolean, grouped: Boolean?, count: Int = 31): Pair<ProxyDesign, UiStore> {
-        val base = activity.createConfigurationContext(Configuration(activity.resources.configuration))
+    private fun page(offline: Boolean, grouped: Boolean?, count: Int = 31,
+                     font: Float = 1f): Pair<ProxyDesign, UiStore> {
+        val base = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
+            fontScale = font
+        })
         val ctx = ContextThemeWrapper(base, if (offline) R.style.AppThemeLight else R.style.AppThemeDark)
         val prefs = UiStore(ctx).apply {
             if (grouped != null) proxyGrouped = grouped
@@ -232,6 +236,29 @@ class ProxyGroupPickerTest {
         assertTrue(saved.proxyGrouped)
         assertTrue(restored.root.required<View>(R.id.grouped_view).isShown)
         assertFalse(anchor.isShown)
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun offlineNoticeFitsScaledTextAndListStartsBelowTheHeader() {
+        for (grouped in listOf(true, false)) {
+            val (design, _) = page(true, grouped, font = 2f)
+            val notice = design.root.required<TextView>(R.id.offline_view)
+            assertTrue(notice.isShown)
+            assertEquals(1, notice.lineCount)
+            assertEquals(0, notice.layout.getEllipsisCount(0))
+            assertTrue(notice.height >= notice.layout.height + notice.paddingTop + notice.paddingBottom)
+
+            val list = if (grouped) design.root.required<RecyclerView>(R.id.grouped_view) else {
+                val pages = pager.getChildAt(0) as RecyclerView
+                (pages.findViewHolderForAdapterPosition(pager.currentItem) as ProxyPageFactory.Holder).recyclerView
+            }
+            val bounds = Rect()
+            assertTrue(notice.getGlobalVisibleRect(bounds))
+            assertEquals(notice.height, bounds.height())
+            val origin = IntArray(2)
+            list.getLocationOnScreen(origin)
+            assertEquals(bounds.bottom, origin[1] + list.paddingTop)
+        }
     }
 
     @Test fun groupedSingleAndEmptyToolbarsKeepTheirOriginalActions() {
