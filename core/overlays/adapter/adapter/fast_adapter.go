@@ -9,6 +9,12 @@ import (
 // SampleDelayForURL returns the effective test URL and latest delay status
 // without allocating an ExtraDelayHistories map or copying history slices.
 func (p *Proxy) SampleDelayForURL(target string) (string, int) {
+	if p.extra.Size() == 0 {
+		if target == "" {
+			return C.DefaultTestURL, 0
+		}
+		return target, 0
+	}
 	if target == "" {
 		var newest time.Time
 		p.extra.Range(func(key string, state *internalProxyState) bool {

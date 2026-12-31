@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/common/utils"
 	C "github.com/metacubex/mihomo/constant"
@@ -78,14 +79,24 @@ func groupChecks(group outboundgroup.ProxyGroup, manual bool) (checkTargets, uti
 	return urls, expected
 }
 
+type delaySampler interface {
+	SampleDelayForURL(target string) (string, int)
+}
+
 // With no primary URL (e.g. a provider with only registered extra checks),
 // use the most recent real sample. Give timestamp ties a stable ordering.
 func (urls checkTargets) sample(p C.Proxy) (string, int) {
-	if sampler, ok := p.(interface{ SampleDelayForURL(string) (string, int) }); ok {
-		return sampler.SampleDelayForURL(urls[p])
+	var target string
+	if len(urls) != 0 {
+		target = urls[p]
+	}
+	if ap, ok := p.(*adapter.Proxy); ok {
+		return ap.SampleDelayForURL(target)
+	}
+	if sampler, ok := p.(delaySampler); ok {
+		return sampler.SampleDelayForURL(target)
 	}
 	history := p.ExtraDelayHistories()
-	target := urls[p]
 	if target == "" {
 		var newest time.Time
 		for key, entry := range history {

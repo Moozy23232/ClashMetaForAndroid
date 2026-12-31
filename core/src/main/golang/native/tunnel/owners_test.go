@@ -128,3 +128,43 @@ func TestOwnerCallbackIsScopedToOneObjectAndSession(t *testing.T) {
 		t.Fatal("cross-session callback")
 	}
 }
+
+func TestOwnerSocketZeroAlloc(t *testing.T) {
+	tcpSrc := &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 50000}
+	tcpDst := &net.TCPAddr{IP: net.IPv4(198, 51, 100, 8), Port: 443}
+	udpSrc := &net.UDPAddr{IP: net.IPv4(192, 0, 2, 2), Port: 50001}
+	udpDst := &net.UDPAddr{IP: net.IPv4(198, 51, 100, 9), Port: 53}
+	mTCP := &C.Metadata{Type: C.TUN, NetWork: C.TCP, RawSrcAddr: tcpSrc, RawDstAddr: tcpDst}
+	mUDP := &C.Metadata{Type: C.TUN, NetWork: C.UDP, RawSrcAddr: udpSrc, RawDstAddr: udpDst}
+	if allocs := testing.AllocsPerRun(100, func() {
+		a, b, ok := ownerSocket(mTCP, nil)
+		if !ok || a.Port() != 50000 || b.Port() != 443 {
+			t.Fatal("bad tcp socket")
+		}
+		a, b, ok = ownerSocket(mUDP, nil)
+		if !ok || a.Port() != 50001 || b.Port() != 53 {
+			t.Fatal("bad udp socket")
+		}
+	}); allocs != 0 {
+		t.Fatalf("expected 0 allocs on ownerSocket with TCPAddr/UDPAddr, got %v", allocs)
+	}
+	zoned := &net.TCPAddr{IP: net.ParseIP("fe80::1"), Port: 443, Zone: "eth0"}
+	if socketAddress(zoned, netip.Addr{}, 0).IsValid() {
+		t.Fatal("zoned address must be rejected")
+	}
+}
+
+func BenchmarkOwnerSocketTCPAddr(b *testing.B) {
+	m := &C.Metadata{
+		Type:       C.TUN,
+		NetWork:    C.TCP,
+		RawSrcAddr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 50000},
+		RawDstAddr: &net.TCPAddr{IP: net.IPv4(198, 51, 100, 8), Port: 443},
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, _, ok := ownerSocket(m, nil); !ok {
+			b.Fatal("invalid socket")
+		}
+	}
+}

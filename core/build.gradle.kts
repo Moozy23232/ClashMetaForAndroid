@@ -241,9 +241,9 @@ val snifferOutput = layout.buildDirectory.dir("generated/sniffer").get().asFile
 val snifferOverlay = snifferOutput.resolve("overlay.json")
 val prepareSnifferOverlay = tasks.register<Exec>("prepareSnifferOverlay") {
     dependsOn(prepareTrieOverlay)
-    inputs.files(snifferSource.resolve("dispatcher.go"), trieOverlay)
+    inputs.files(snifferSource.resolve("dispatcher.go"), snifferSource.resolve("quic_sniffer.go"), trieOverlay)
     inputs.dir(snifferTools)
-    outputs.files(snifferOverlay, snifferOutput.resolve("dispatcher.go"))
+    outputs.files(snifferOverlay, snifferOutput.resolve("dispatcher.go"), snifferOutput.resolve("quic_sniffer.go"))
     workingDir(snifferTools)
     commandLine("go", "run", "prepare.go", snifferSource.absolutePath,
         trieOverlay.absolutePath, snifferOutput.absolutePath)
@@ -307,7 +307,7 @@ val prepareAdapterOverlay = tasks.register<Exec>("prepareAdapterOverlay") {
 val outboundGroupSource = file("src/foss/golang/clash/adapter/outboundgroup")
 val outboundGroupTools = file("overlays/outboundgroup")
 val outboundGroupOutput = layout.buildDirectory.dir("generated/outboundgroup").get().asFile
-val combinedOverlay = outboundGroupOutput.resolve("overlay.json")
+val outboundGroupOverlay = outboundGroupOutput.resolve("overlay.json")
 val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOverlay") {
     dependsOn(prepareAdapterOverlay)
     inputs.files(
@@ -317,7 +317,7 @@ val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOver
     )
     inputs.dir(outboundGroupTools)
     outputs.files(
-        combinedOverlay,
+        outboundGroupOverlay,
         outboundGroupOutput.resolve("groupbase.go"),
         outboundGroupOutput.resolve("selector.go"),
     )
@@ -326,8 +326,22 @@ val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOver
         adapterOverlay.absolutePath, outboundGroupOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val xsyncSource = file("src/foss/golang/clash/common/xsync")
+val xsyncTools = file("overlays/xsync")
+val xsyncOutput = layout.buildDirectory.dir("generated/xsync").get().asFile
+val combinedOverlay = xsyncOutput.resolve("overlay.json")
+val prepareXsyncOverlay = tasks.register<Exec>("prepareXsyncOverlay") {
     dependsOn(prepareOutboundGroupOverlay)
+    inputs.files(xsyncSource.resolve("map.go"), outboundGroupOverlay)
+    inputs.dir(xsyncTools)
+    outputs.files(combinedOverlay, xsyncOutput.resolve("map.go"))
+    workingDir(xsyncTools)
+    commandLine("go", "run", "prepare.go", xsyncSource.absolutePath,
+        outboundGroupOverlay.absolutePath, xsyncOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareXsyncOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -347,6 +361,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(queueTools)
     inputs.dir(adapterTools)
     inputs.dir(outboundGroupTools)
+    inputs.dir(xsyncTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -368,12 +383,14 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         trieOutput.resolve("domain.go"),
         trieOutput.resolve("domain_set.go"),
         snifferOutput.resolve("dispatcher.go"),
+        snifferOutput.resolve("quic_sniffer.go"),
         tunnelFastOutput.resolve("tunnel.go"),
         singledoOutput.resolve("singledo.go"),
         queueOutput.resolve("queue.go"),
         adapterOutput.resolve("adapter.go"),
         outboundGroupOutput.resolve("groupbase.go"),
         outboundGroupOutput.resolve("selector.go"),
+        xsyncOutput.resolve("map.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -381,7 +398,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, and outboundgroup overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, and xsync overlays")
     }
 }
 

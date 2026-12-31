@@ -12,7 +12,10 @@ import (
 )
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, LF checkout.
-const dispatcherSHA = "578d85345e733aa2863de588570f913cf63cba5e48ace54723e0640785b680b7"
+const (
+	dispatcherSHA  = "578d85345e733aa2863de588570f913cf63cba5e48ace54723e0640785b680b7"
+	quicSnifferSHA = "1b7cb7990ae0667885d2977d002c72422c5f36f61b5dca9616b71ece97e586a5"
+)
 
 func must(err error) {
 	if err != nil {
@@ -89,11 +92,25 @@ func main() {
 		"\t\tif log.Enabled(log.DEBUG) {\n\t\t\tlog.Debugln(\"[Sniffer] [%s] the data length not enough, error: %v\", metadata.DstIP, err)\n\t\t}\n",
 	)
 
+	quicFile := filepath.Join(src, "quic_sniffer.go")
+	quicData, err := os.ReadFile(quicFile)
+	must(err)
+	quicCode := strings.ReplaceAll(string(quicData), "\r\n", "\n")
+	if hash := fmt.Sprintf("%x", sha256.Sum256([]byte(quicCode))); hash != quicSnifferSHA {
+		log.Fatalf("component/sniffer/quic_sniffer.go changed (%s). Review sniffer overlay before updating the pin.", hash)
+	}
+	oldQuicDoSniff := "func (q *quicPacketSender) DoSniff(metadata *constant.Metadata) error {\n\tselect {\n\tcase <-q.done:\n\t\tq.lock.RLock()\n\t\tif r := q.result; r != \"\" {\n\t\t\tq.replaceDomain(metadata, r)\n\t\t}\n\t\tq.lock.RUnlock()\n\tcase <-time.After(quicWaitConn):\n\t\tq.close()\n\t}\n\n\treturn q.PacketSender.DoSniff(metadata)\n}"
+	newQuicDoSniff := "func (q *quicPacketSender) DoSniff(metadata *constant.Metadata) error {\n\tselect {\n\tcase <-q.done:\n\t\tq.lock.RLock()\n\t\tr := q.result\n\t\tq.lock.RUnlock()\n\t\tif r != \"\" {\n\t\t\tq.replaceDomain(metadata, r)\n\t\t}\n\t\treturn q.PacketSender.DoSniff(metadata)\n\tdefault:\n\t}\n\n\ttimer := time.NewTimer(quicWaitConn)\n\tdefer timer.Stop()\n\tselect {\n\tcase <-q.done:\n\t\tq.lock.RLock()\n\t\tr := q.result\n\t\tq.lock.RUnlock()\n\t\tif r != \"\" {\n\t\t\tq.replaceDomain(metadata, r)\n\t\t}\n\tcase <-timer.C:\n\t\tq.close()\n\t}\n\n\treturn q.PacketSender.DoSniff(metadata)\n}"
+	if strings.Count(quicCode, oldQuicDoSniff) != 1 {
+		log.Fatalf("expected one occurrence of quicPacketSender.DoSniff (found %d)", strings.Count(quicCode, oldQuicDoSniff))
+	}
+	quicCode = strings.Replace(quicCode, oldQuicDoSniff, newQuicDoSniff, 1)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	if len(overlay.Replace) == 0 || overlay.Replace[dispFile] != "" {
+	if len(overlay.Replace) == 0 || overlay.Replace[dispFile] != "" || overlay.Replace[quicFile] != "" {
 		log.Fatal("invalid input overlay")
 	}
 
@@ -101,6 +118,10 @@ func main() {
 	target := filepath.Join(out, "dispatcher.go")
 	must(os.WriteFile(target, []byte(code), 0o644))
 	overlay.Replace[dispFile] = target
+
+	quicTarget := filepath.Join(out, "quic_sniffer.go")
+	must(os.WriteFile(quicTarget, []byte(quicCode), 0o644))
+	overlay.Replace[quicFile] = quicTarget
 
 	for _, name := range []string{"fast_sniffer_test.go"} {
 		dest := filepath.Join(src, name)
@@ -113,5 +134,5 @@ func main() {
 	data, err = json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android zero-alloc Sniffer dispatcher overlay for dispatcher.go sha256", dispatcherSHA)
+	fmt.Println("Prepared Android zero-alloc Sniffer overlay for dispatcher.go and quic_sniffer.go")
 }

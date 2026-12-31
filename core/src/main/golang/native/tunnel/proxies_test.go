@@ -20,17 +20,14 @@ func makeBenchProxies(n int) []C.Proxy {
 }
 
 type namedBenchProxy struct {
-	C.Proxy
+	*adapter.Proxy
 	name string
 }
 
 func (n *namedBenchProxy) Name() string { return n.name }
 
 func (n *namedBenchProxy) SampleDelayForURL(target string) (string, int) {
-	if s, ok := n.Proxy.(interface{ SampleDelayForURL(string) (string, int) }); ok {
-		return s.SampleDelayForURL(target)
-	}
-	return C.DefaultTestURL, 0
+	return n.Proxy.SampleDelayForURL(target)
 }
 
 func TestConvertProxiesSlabAllocation(t *testing.T) {

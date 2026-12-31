@@ -61,3 +61,61 @@ func BenchmarkReplaceDomainSuppressed(b *testing.B) {
 		replaceDomain(meta, "api.example.com", true)
 	}
 }
+
+type noopPacketSender struct{}
+
+func (noopPacketSender) Send(C.PacketAdapter)                           {}
+func (noopPacketSender) Process(C.PacketConn, C.WriteBackProxy)         {}
+func (noopPacketSender) DoSniff(*C.Metadata) error                      { return nil }
+func (noopPacketSender) Close()                                         {}
+func (noopPacketSender) AddMapping(*C.Metadata, *C.Metadata)            {}
+func (noopPacketSender) RestoreReadFrom(addr netip.Addr) netip.Addr     { return addr }
+
+func TestQuicDoSniffCompletedZeroAlloc(t *testing.T) {
+	done := make(chan struct{})
+	close(done)
+	var replaced string
+	q := &quicPacketSender{
+		PacketSender: noopPacketSender{},
+		done:         done,
+		closed:       true,
+		result:       "quic.example.com",
+		replaceDomain: func(m *C.Metadata, host string) {
+			replaced = host
+			m.Host = host
+		},
+	}
+	meta := &C.Metadata{Host: "198.51.100.20"}
+	allocs := testing.AllocsPerRun(100, func() {
+		if err := q.DoSniff(meta); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocs on completed quicPacketSender.DoSniff, got %v", allocs)
+	}
+	if replaced != "quic.example.com" || meta.Host != "quic.example.com" {
+		t.Fatalf("unexpected replaced domain: %q / %q", replaced, meta.Host)
+	}
+}
+
+func BenchmarkQuicDoSniffCompleted(b *testing.B) {
+	done := make(chan struct{})
+	close(done)
+	q := &quicPacketSender{
+		PacketSender: noopPacketSender{},
+		done:         done,
+		closed:       true,
+		result:       "quic.example.com",
+		replaceDomain: func(m *C.Metadata, host string) {
+			m.Host = host
+		},
+	}
+	meta := &C.Metadata{}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if err := q.DoSniff(meta); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
