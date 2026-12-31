@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.design.databinding.DesignShellBinding
@@ -20,6 +21,7 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import com.github.kr328.clash.design.view.DashboardList
 import com.github.kr328.clash.design.view.NavSlider
+import com.github.kr328.clash.design.view.StatusCardLayout
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -126,6 +128,8 @@ class ShellDesign(context: Context) : Design<Int>(context) {
                     if (state == ViewPager2.SCROLL_STATE_DRAGGING) {
                         slider.cancel()
                         binding.shellSlide.settle()
+                    } else if (state == ViewPager2.SCROLL_STATE_IDLE) {
+                        updateVisibleStatus()
                     }
                 }
             })
@@ -204,10 +208,20 @@ class ShellDesign(context: Context) : Design<Int>(context) {
         binding.shellSlide.select(binding.shellPages, index, animate)
     }
 
+    private fun updateVisibleStatus() {
+        dashboardList?.takeIf { it.pageSelected }
+            ?.findViewById<StatusCardLayout>(R.id.status_card)?.motion?.updateVisibility()
+    }
+
     private fun updateNavSelection(selected: Int) {
         if (selectedTab == selected) return
         selectedTab = selected
         dashboardList?.pageSelected = selected == TAB_DASHBOARD
+        // A tap selects the dashboard before its retained pager child is moved
+        // on screen. Recheck once after layout. Swipes also settle through IDLE.
+        if (selected == TAB_DASHBOARD && dashboardList != null) {
+            binding.shellPages.doOnPreDraw { updateVisibleStatus() }
+        }
         val accent = context.resolveThemedColor(R.attr.dashAccentInk)
         val secondary = context.resolveThemedColor(R.attr.dashTextSecondary)
 

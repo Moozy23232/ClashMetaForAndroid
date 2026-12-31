@@ -10,8 +10,10 @@ import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
+import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.ShellDesign
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -120,6 +122,52 @@ class ShellPageSlideTest {
             frames(2)
             assertEquals(ShellDesign.bottomOverlayHeight(bar.context) + 37, overlay.height)
             assertEquals(690, overlay.bottom)
+        }
+    }
+
+    @Test fun visibleDashboardResumesItsRingAndFlagAfterLeavingTheRetainedPage() {
+        val shell = shell(390, false)
+        val home = MainDesign(shell.root.context)
+        try {
+            shell.setPageView(0, home.root)
+            frames(6)
+            val power = checkNotNull(home.root.findViewById<StatusPowerButton>(R.id.power_button))
+            val flag = checkNotNull(home.root.findViewById<ExitFlag>(R.id.exit_probe_refresh))
+            power.setRunning(true)
+            frames(48)
+            fun checkMotion(active: Boolean) {
+                assertEquals(active, flag.motionEnabled)
+                assertEquals(active, power.rotating)
+                val phase = power.rotationPhase
+                frames(8)
+                assertEquals(active, power.rotationPhase != phase)
+            }
+            checkMotion(true)
+            for ((target, animated) in listOf(1 to true, 3 to true, 2 to false)) {
+                shell.selectTab(target, animated)
+                frames(24)
+                checkMotion(false)
+                shell.selectTab(0, animated)
+                frames(24)
+                checkMotion(true)
+            }
+            shell.selectTab(3)
+            frames(23)
+            shell.selectTab(0)
+            shell.selectTab(1)
+            frames(25)
+            checkMotion(false)
+            shell.selectTab(0)
+            frames(24)
+            checkMotion(true)
+            power.setRunning(false)
+            assertFalse(power.rotating)
+            // Exit lookups can still run over a confirmed system route.
+            assertTrue(flag.motionEnabled)
+            assertFalse(flag.spinning)
+        } finally {
+            home.cancel()
+            shell.cancel()
         }
     }
 
