@@ -565,7 +565,7 @@ class MainActivity : BaseActivity<ShellDesign>() {
                                             update(p.uuid)
                                     }
                                 } finally {
-                                    withContext(Dispatchers.Main) {
+                                    withContext(Dispatchers.Main.immediate) {
                                         profiles.finishUpdateAll()
                                     }
                                 }

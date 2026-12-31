@@ -252,7 +252,7 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
             return
         }
 
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             val binding = DialogProfileQrCodeBinding.inflate(context.layoutInflater)
             binding.qrCode.setImageBitmap(bitmap)
 

@@ -116,6 +116,18 @@ class LogcatDesignTest {
         val warning = row(2).child<TextView>(R.id.level_view).currentTextColor
         val error = row(3).child<TextView>(R.id.level_view).currentTextColor
         assertEquals(3, setOf(neutral, warning, error).size)
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        if (dir != null) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 390, 844)
+            val bmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            java.io.FileOutputStream(java.io.File(dir, "logcat_dark.png")).use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bmp.recycle()
+        }
         list.scrollToPosition(1200)
         flush()
         val message = row(1200)

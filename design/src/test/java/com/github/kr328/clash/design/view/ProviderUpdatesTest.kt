@@ -77,6 +77,18 @@ class ProviderUpdatesTest {
         assertTrue(first.performClick())
         assertEquals(0, next().index)
         assertFalse(first.isEnabled)
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        if (dir != null) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 390, 844)
+            val bmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            java.io.FileOutputStream(java.io.File(dir, "providers_dark.png")).use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bmp.recycle()
+        }
         first.performClick()
         assertEquals(View.GONE, row(1).child<View>(R.id.end_view).visibility)
         row(1).child<View>(R.id.end_view).performClick()

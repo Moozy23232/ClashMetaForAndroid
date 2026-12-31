@@ -200,6 +200,17 @@ class AccessListTest {
                 assertEquals(ctx.getString(R.string.access_count, 2), root.child<TextView>(R.id.access_count).text)
                 val bitmap = Bitmap.createBitmap(width, 720, Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
+                val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+                if (dir != null && dark && ((width == 390 && !rtl) || (width == 720 && rtl) || (width == 320 && !rtl))) {
+                    val name = when {
+                        width == 320 -> "access_large_ltr.png"
+                        rtl -> "access_dark_rtl.png"
+                        else -> "access_dark_ltr.png"
+                    }
+                    java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                }
                 bitmap.recycle()
                 root.child<View>(R.id.search_view).performClick()
                 flush()
