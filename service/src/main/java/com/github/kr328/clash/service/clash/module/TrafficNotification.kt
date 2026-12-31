@@ -4,12 +4,14 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.core.util.trafficDownload
 import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.service.R
+import java.util.Locale
 
 /** This gate controls optional traffic samples only. Foreground service startup is unconditional. */
 internal fun Context.canShowTraffic(): Boolean {
@@ -36,6 +38,13 @@ internal class TrafficNotification(
     private var previous: Content? = null
     private data class Content(val title: String, val speed: String, val totals: String)
 
+    // Inputs for the last successful render. A tick still verifies visibility
+    // and samples both counters, including when notification text is unchanged.
+    private var lastSpeed = 0L
+    private var lastSum = 0L
+    private var lastLocale: Locale? = null
+    private var lastConfiguration: Configuration? = null
+
     var active = false
         private set
 
@@ -59,6 +68,12 @@ internal class TrafficNotification(
         val title = profile ?: return
         val speed = now()
         val sum = total()
+        val locale = Locale.getDefault()
+        val configuration = context.resources.configuration
+        val old = previous
+        val sameFormat = old != null && locale == lastLocale && configuration == lastConfiguration
+        if (sameFormat && old?.title == title && speed == lastSpeed && sum == lastSum) return
+
         val display = Content(title,
             context.getString(R.string.clash_notification_content,
                 "${speed.trafficUpload()}/s", "${speed.trafficDownload()}/s"),
@@ -66,12 +81,16 @@ internal class TrafficNotification(
                 R.string.clash_notification_content, sum.trafficUpload(), sum.trafficDownload()
             ))
         )
-        if (display == previous) return
         try {
-            post(display.title, display.speed, display.totals)
+            if (display != old) post(display.title, display.speed, display.totals)
             previous = display
+            lastSpeed = speed
+            lastSum = sum
+            lastLocale = locale
+            if (!sameFormat) lastConfiguration = Configuration(configuration)
         } catch (_: SecurityException) {
             // A permission can be withdrawn between the visibility check and notify().
+            previous = null
             active = false
         }
     }

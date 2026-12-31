@@ -6,6 +6,9 @@ import android.app.Service
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -22,6 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -95,6 +99,96 @@ class NotificationTest {
         status.sync()
         status.tick()
         assertEquals(2, posts)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun identicalTrafficSkipsFormattingButStillChecksVisibilityAndSamples() {
+        val counting = object : Resources(context.assets, context.resources.displayMetrics,
+            Configuration(context.resources.configuration)) {
+            var formats = 0
+            override fun getString(id: Int, vararg formatArgs: Any): String {
+                formats++
+                return context.resources.getString(id, *formatArgs)
+            }
+        }
+        val wrapped = object : ContextWrapper(context) {
+            override fun getResources(): Resources = counting
+        }
+        var allowed = true
+        var sum = 1024L
+        var reads = 0
+        val posts = mutableListOf<List<String>>()
+        val status = TrafficNotification(wrapped, { true }, { allowed },
+            { reads++; 0L }, { reads++; sum }
+        ) { title, rate, total -> posts.add(listOf(title, rate, total)) }
+        status.loaded("Example")
+        repeat(3600) { status.tick() }
+        assertEquals(7200, reads)
+        assertEquals(3, counting.formats)
+        assertEquals(1, posts.size)
+        // These values render to the same two decimal places.
+        sum++
+        repeat(10) { status.tick() }
+        assertEquals(6, counting.formats)
+        assertEquals(1, posts.size)
+        status.loaded("New profile")
+        status.tick()
+        assertEquals("New profile", posts.last().first())
+        val before = reads
+        allowed = false
+        status.tick()
+        assertFalse(status.active)
+        assertEquals(before, reads)
+        allowed = true
+        status.sync()
+        status.tick()
+        assertEquals(3, posts.size)
+    }
+
+    @Test fun unchangedTrafficUsesCurrentResourceAndNumberLocales() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            var localized: Context = context
+            val wrapped = object : ContextWrapper(context) {
+                override fun getResources(): Resources = localized.resources
+            }
+            val totals = mutableListOf<String>()
+            val status = TrafficNotification(wrapped, { true }, { true }, { 0L }, { 1536L }
+            ) { _, _, total -> totals.add(total) }
+            status.loaded("Example")
+            status.tick()
+            assertTrue(totals.single().contains("1.50 KiB"))
+            Locale.setDefault(Locale.FRANCE)
+            status.tick()
+            assertEquals(2, totals.size)
+            assertTrue(totals.last().contains("1,50 KiB"))
+            val config = Configuration(context.resources.configuration)
+            config.setLocale(Locale.SIMPLIFIED_CHINESE)
+            localized = context.createConfigurationContext(config)
+            status.tick()
+            assertEquals(3, totals.size)
+            assertTrue(totals.last().contains("累计"))
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test fun permissionRaceAfterAnEarlierPostInvalidatesThePreviousContent() {
+        var attempts = 0
+        var rate = 0L
+        val status = TrafficNotification(context, { true }, { true }, { rate }, { 0L }) { _, _, _ ->
+            if (++attempts == 2) throw SecurityException()
+        }
+        status.loaded("Example")
+        status.tick()
+        rate++
+        status.tick()
+        assertFalse(status.active)
+        rate = 0L
+        status.sync()
+        status.tick()
+        assertEquals(3, attempts)
     }
 
     class ForegroundService : Service() {
