@@ -313,6 +313,9 @@ val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOver
     inputs.files(
         outboundGroupSource.resolve("groupbase.go"),
         outboundGroupSource.resolve("selector.go"),
+        outboundGroupSource.resolve("loadbalance.go"),
+        outboundGroupSource.resolve("fallback.go"),
+        outboundGroupSource.resolve("urltest.go"),
         adapterOverlay,
     )
     inputs.dir(outboundGroupTools)
@@ -320,6 +323,9 @@ val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOver
         outboundGroupOverlay,
         outboundGroupOutput.resolve("groupbase.go"),
         outboundGroupOutput.resolve("selector.go"),
+        outboundGroupOutput.resolve("loadbalance.go"),
+        outboundGroupOutput.resolve("fallback.go"),
+        outboundGroupOutput.resolve("urltest.go"),
     )
     workingDir(outboundGroupTools)
     commandLine("go", "run", "prepare.go", outboundGroupSource.absolutePath,
@@ -390,6 +396,9 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         adapterOutput.resolve("adapter.go"),
         outboundGroupOutput.resolve("groupbase.go"),
         outboundGroupOutput.resolve("selector.go"),
+        outboundGroupOutput.resolve("loadbalance.go"),
+        outboundGroupOutput.resolve("fallback.go"),
+        outboundGroupOutput.resolve("urltest.go"),
         xsyncOutput.resolve("map.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"

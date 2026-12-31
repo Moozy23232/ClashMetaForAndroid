@@ -353,6 +353,18 @@ class ProxySearchTest {
             val list = results.getChildAt(0) as RecyclerView
             val adapter = list.adapter as GroupedProxyAdapter
             assertEquals(1, list.itemDecorationCount)
+            if (dark && android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                val outDir = java.io.File(dir).apply { mkdirs() }
+                val bmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                val tv = TypedValue()
+                screen.context.theme.resolveAttribute(R.attr.dashBackground, tv, true)
+                canvas.drawColor(tv.data)
+                screen.draw(canvas)
+                val name = if (rtl) "proxy_search_dark_rtl.png" else "proxy_search_dark_ltr.png"
+                java.io.File(outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             val image = Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
             list.draw(Canvas(image))
             val first = list.findViewHolderForAdapterPosition(1)!!.itemView as ProxyView

@@ -96,3 +96,124 @@ func BenchmarkSelectorUnwrapParallel(b *testing.B) {
 		}
 	})
 }
+
+func TestIsLikelyDomainHostAndGetKey(t *testing.T) {
+	if !isLikelyDomainHost("api.example.com") || !isLikelyDomainHost("EXAMPLE.IO") {
+		t.Fatal("expected domains to be classified as likely domain hosts")
+	}
+	for _, nonDomain := range []string{"", "192.0.2.1", "2001:db8::1", "fe80::1%eth0"} {
+		if isLikelyDomainHost(nonDomain) {
+			t.Fatalf("unexpected domain classification for %q", nonDomain)
+		}
+	}
+	mDomain := &C.Metadata{Host: "sub.api.example.com"}
+	if got := getKey(mDomain); got != "example.com" {
+		t.Fatalf("getKey(domain)=%q want example.com", got)
+	}
+	mIPv4 := &C.Metadata{Host: "198.51.100.7"}
+	if got := getKey(mIPv4); got != "198.51.100.7" {
+		t.Fatalf("getKey(ipv4)=%q", got)
+	}
+	mIPv6 := &C.Metadata{Host: "2001:db8::1"}
+	if got := getKey(mIPv6); got != "2001:db8::1" {
+		t.Fatalf("getKey(ipv6)=%q", got)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if getKey(mIPv4) != "198.51.100.7" {
+			t.Fatal("bad ipv4 key")
+		}
+	}); allocs != 0 {
+		t.Fatalf("expected 0 allocs on getKey(ipv4), got %v", allocs)
+	}
+}
+
+func TestFallbackURLTestSelectorConcurrentRaceFree(t *testing.T) {
+	list := make([]C.Proxy, 6)
+	names := make([]string, 6)
+	for i := range list {
+		names[i] = fmt.Sprintf("Node-%d", i)
+		list[i] = &namedTestProxy{Proxy: adapter.NewProxy(outbound.NewDirect()), name: names[i]}
+	}
+	pd := &fakeGroupProvider{}
+	pd.version.Store(1)
+	pd.proxies.Store(&list)
+	empty := adapter.NewProxy(outbound.NewReject())
+	fb, err := NewFallback(GroupCommonOption{Name: "FB"}, FallbackOption{}, empty, []P.ProxyProvider{pd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ut, err := NewURLTest(GroupCommonOption{Name: "UT"}, URLTestOption{}, empty, []P.ProxyProvider{pd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel, err := NewSelector(GroupCommonOption{Name: "SEL"}, SelectorOption{DefaultSelected: names[0]}, empty, []P.ProxyProvider{pd})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for g := 0; g < 6; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				n := names[(i+id)%len(names)]
+				fb.ForceSet(n)
+				_ = fb.Unwrap(nil, false)
+				ut.ForceSet(n)
+				_ = ut.Unwrap(nil, false)
+				sel.ForceSet(n)
+				_ = sel.Unwrap(nil, false)
+				if i%25 == 0 {
+					_, _ = fb.MarshalJSON()
+					_, _ = ut.MarshalJSON()
+					_, _ = sel.MarshalJSON()
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+}
+
+func BenchmarkLoadBalanceConsistentHashDomain(b *testing.B) {
+	list := make([]C.Proxy, 16)
+	for i := range list {
+		list[i] = &namedTestProxy{Proxy: adapter.NewProxy(outbound.NewDirect()), name: fmt.Sprintf("Node-%02d", i)}
+	}
+	pd := &fakeGroupProvider{}
+	pd.version.Store(1)
+	pd.proxies.Store(&list)
+	lb, err := NewLoadBalance(GroupCommonOption{Name: "LB"}, LoadBalanceOption{Strategy: "consistent-hashing"}, adapter.NewProxy(outbound.NewReject()), []P.ProxyProvider{pd})
+	if err != nil {
+		b.Fatal(err)
+	}
+	meta := &C.Metadata{Host: "api.example.com"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if lb.Unwrap(meta, false) == nil {
+			b.Fatal("nil proxy")
+		}
+	}
+}
+
+func BenchmarkLoadBalanceRoundRobinParallel(b *testing.B) {
+	list := make([]C.Proxy, 16)
+	for i := range list {
+		list[i] = &namedTestProxy{Proxy: adapter.NewProxy(outbound.NewDirect()), name: fmt.Sprintf("Node-%02d", i)}
+	}
+	pd := &fakeGroupProvider{}
+	pd.version.Store(1)
+	pd.proxies.Store(&list)
+	lb, err := NewLoadBalance(GroupCommonOption{Name: "RR"}, LoadBalanceOption{Strategy: "round-robin"}, adapter.NewProxy(outbound.NewReject()), []P.ProxyProvider{pd})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if lb.Unwrap(nil, true) == nil {
+				b.Fatal("nil proxy")
+			}
+		}
+	})
+}
