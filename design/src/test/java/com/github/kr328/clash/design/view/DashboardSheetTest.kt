@@ -219,6 +219,87 @@ class DashboardSheetTest {
         assertEquals(5, actions.size)
     }
 
+    @Test fun oneTestOrSelectionOnlyChangesAffectedRowsAndKeepsSearchReadOnlyWhenRequired() {
+        val actions = mutableListOf<GroupAction>()
+        val sheet = GroupQuickSheet(theme(), listOf(group.name), group.name, false, {}, {}) { _, action ->
+            actions += action
+        }
+        sheet.start()
+        sheet.complete(group.name, group)
+        sheet.place()
+        val input = sheet.views().filterIsInstance<EditText>().single()
+        val list = sheet.views().filterIsInstance<RecyclerView>().single()
+        val changed = mutableListOf<Int>()
+        var reloads = 0
+        list.adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() { reloads++ }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                changed += (positionStart until positionStart + itemCount)
+            }
+        })
+        fun node(index: Int) = list.findViewHolderForAdapterPosition(index)!!.itemView as ProxyView
+
+        node(2).performClick()
+        val selected = group.copy(current = "Zone 2", nodes = group.nodes.map { it.copy() })
+        sheet.complete(group.name, selected)
+        sheet.place()
+        assertEquals(listOf(1, 2), changed)
+        assertFalse(node(1).state!!.selected)
+        assertTrue(node(2).state!!.selected)
+        changed.clear()
+
+        node(3).performLongClick()
+        sheet.place()
+        assertEquals(listOf(3), changed)
+        assertTrue(node(3).state!!.testing)
+        assertFalse(node(2).state!!.testing)
+        changed.clear()
+        sheet.complete(group.name, selected)
+        sheet.place()
+        assertEquals(listOf(3), changed)
+        assertFalse(node(3).state!!.testing)
+        changed.clear()
+        sheet.complete(group.name, selected)
+        assertTrue(changed.isEmpty())
+        assertEquals(0, reloads)
+
+        node(2).onDelayClick!!.invoke()
+        input.setText("Zone 2")
+        sheet.place()
+        assertTrue(node(0).state!!.testing)
+        val updated = selected.copy(selectable = false, nodes = selected.nodes.mapIndexed { i, proxy ->
+            if (i == 2) proxy.copy(delay = 65535) else proxy
+        })
+        sheet.complete(group.name, updated)
+        sheet.place()
+        assertTrue(node(0).state!!.failed)
+        assertFalse(node(0).state!!.testing)
+        assertFalse(node(1).isClickable)
+        assertTrue(node(1).isLongClickable)
+        assertEquals(GroupAction.Test("Zone 2"), actions.last())
+    }
+
+    @Test fun reorderedResultsRebindClicksAndGroupTestReachesEveryRow() {
+        val actions = mutableListOf<GroupAction>()
+        val sheet = GroupQuickSheet(theme(), listOf(group.name), group.name, false, {}, {}) { _, action ->
+            actions += action
+        }
+        sheet.start()
+        sheet.complete(group.name, group)
+        sheet.place()
+        val list = sheet.views().filterIsInstance<RecyclerView>().single()
+        sheet.button(R.string.delay_test).performClick()
+        sheet.place()
+        assertTrue((0 until list.childCount).all { (list.getChildAt(it) as ProxyView).state!!.testing })
+        sheet.complete(group.name, group.copy(nodes = group.nodes.reversed()))
+        sheet.place()
+        val first = list.getChildAt(0) as ProxyView
+        assertFalse(first.state!!.testing)
+        assertEquals("Zone 27", first.state!!.title)
+        first.performClick()
+        assertEquals(GroupAction.Select("Zone 27"), actions.last())
+    }
+
     @Test fun offlineAndAutomaticGroupsCannotChangeSelection() {
         for (offline in listOf(false, true)) {
             val actions = mutableListOf<GroupAction>()
