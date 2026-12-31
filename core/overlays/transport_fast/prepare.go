@@ -18,7 +18,10 @@ const (
 	socks5SHA      = "d1a79ea49d3567e4cd3d42477cb3984b1fee38fd3ccea6f5b435c70701e104fd"
 	vmessChunkSHA  = "dcb819d97c47b8951ac69c3a6d0539944f9181219c4a87955e76c12962ac13a9"
 	vmessAEADSHA        = "e3955162842ad32fd56cdeb02c2e7f889930e05b8d99510493db6cf95d332737"
-	shadowaeadStreamSHA = "96b3f0af2380560a686bf8f5da2bd15f1756c350199420e91d0b321e671c9639"
+	shadowaeadStreamSHA   = "96b3f0af2380560a686bf8f5da2bd15f1756c350199420e91d0b321e671c9639"
+	hysteriaProtocolSHA   = "626c361016dc9f07047b807ca744938d22775b0336b335a4de1c6217adca54a2"
+	shadowaeadPacketSHA   = "a57be213f360f4110a4a7be1c7f4bc58ccb13d1801fd023b5c06be8991f6f4e0"
+	shadowstreamPacketSHA = "6c728d301378d88df2eb38f678c673fa552f4f8c49f8522dc68658a7c30aaedd"
 )
 
 func must(err error) {
@@ -192,11 +195,51 @@ func main() {
 		"shadowaead Conn.initWriter stack salt",
 	)
 
+	// 7. transport/hysteria/core/protocol.go: zero-reflection ReadClientRequest and udpMessage Pack/Unpack.
+	hyProtoPath, hyProtoCode := loadVerified("transport/hysteria/core/protocol.go", hysteriaProtocolSHA)
+	hyProtoCode = replaceOne(hyProtoCode, "\t\"bytes\"\n", "", "hysteria protocol bytes import")
+	hyProtoCode = replaceOne(
+		hyProtoCode,
+		"func ReadClientRequest(stream io.Reader) (*ClientRequest, error) {\n\tvar clientRequest ClientRequest\n\terr := binary.Read(stream, binary.BigEndian, &clientRequest.UDP)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tvar hostLen uint16\n\terr = binary.Read(stream, binary.BigEndian, &hostLen)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\thost := make([]byte, hostLen)\n\t_, err = io.ReadFull(stream, host)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tclientRequest.Host = string(host)\n\terr = binary.Read(stream, binary.BigEndian, &clientRequest.Port)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn &clientRequest, nil\n}",
+		"func ReadClientRequest(stream io.Reader) (*ClientRequest, error) {\n\tvar hdr [3]byte\n\tif _, err := io.ReadFull(stream, hdr[:]); err != nil {\n\t\treturn nil, err\n\t}\n\tvar clientRequest ClientRequest\n\tclientRequest.UDP = hdr[0] != 0\n\thostLen := binary.BigEndian.Uint16(hdr[1:3])\n\thost := make([]byte, int(hostLen)+2)\n\tif _, err := io.ReadFull(stream, host); err != nil {\n\t\treturn nil, err\n\t}\n\tclientRequest.Host = string(host[:hostLen])\n\tclientRequest.Port = binary.BigEndian.Uint16(host[hostLen:])\n\treturn &clientRequest, nil\n}",
+		"hysteria ReadClientRequest",
+	)
+	hyProtoCode = replaceOne(
+		hyProtoCode,
+		"func (m udpMessage) Pack() []byte {\n\tdata := make([]byte, 0, m.Size())\n\tbuffer := bytes.NewBuffer(data)\n\t_ = binary.Write(buffer, binary.BigEndian, m.SessionID)\n\t_ = binary.Write(buffer, binary.BigEndian, uint16(len(m.Host)))\n\tbuffer.WriteString(m.Host)\n\t_ = binary.Write(buffer, binary.BigEndian, m.Port)\n\t_ = binary.Write(buffer, binary.BigEndian, m.MsgID)\n\t_ = binary.Write(buffer, binary.BigEndian, m.FragID)\n\t_ = binary.Write(buffer, binary.BigEndian, m.FragCount)\n\t_ = binary.Write(buffer, binary.BigEndian, uint16(len(m.Data)))\n\tbuffer.Write(m.Data)\n\treturn buffer.Bytes()\n}",
+		"func (m udpMessage) Pack() []byte {\n\tbuf := make([]byte, m.Size())\n\tbinary.BigEndian.PutUint32(buf[0:4], m.SessionID)\n\tbinary.BigEndian.PutUint16(buf[4:6], uint16(len(m.Host)))\n\toff := 6 + copy(buf[6:], m.Host)\n\tbinary.BigEndian.PutUint16(buf[off:off+2], m.Port)\n\tbinary.BigEndian.PutUint16(buf[off+2:off+4], m.MsgID)\n\tbuf[off+4] = m.FragID\n\tbuf[off+5] = m.FragCount\n\tbinary.BigEndian.PutUint16(buf[off+6:off+8], uint16(len(m.Data)))\n\tcopy(buf[off+8:], m.Data)\n\treturn buf\n}",
+		"hysteria udpMessage.Pack",
+	)
+	hyProtoCode = replaceOne(
+		hyProtoCode,
+		"func (m *udpMessage) Unpack(data []byte) error {\n\treader := bytes.NewReader(data)\n\terr := binary.Read(reader, binary.BigEndian, &m.SessionID)\n\tif err != nil {\n\t\treturn err\n\t}\n\tvar hostLen uint16\n\terr = binary.Read(reader, binary.BigEndian, &hostLen)\n\tif err != nil {\n\t\treturn err\n\t}\n\thostBytes := make([]byte, hostLen)\n\t_, err = io.ReadFull(reader, hostBytes)\n\tif err != nil {\n\t\treturn err\n\t}\n\tm.Host = string(hostBytes)\n\terr = binary.Read(reader, binary.BigEndian, &m.Port)\n\tif err != nil {\n\t\treturn err\n\t}\n\terr = binary.Read(reader, binary.BigEndian, &m.MsgID)\n\tif err != nil {\n\t\treturn err\n\t}\n\terr = binary.Read(reader, binary.BigEndian, &m.FragID)\n\tif err != nil {\n\t\treturn err\n\t}\n\terr = binary.Read(reader, binary.BigEndian, &m.FragCount)\n\tif err != nil {\n\t\treturn err\n\t}\n\tvar dataLen uint16\n\terr = binary.Read(reader, binary.BigEndian, &dataLen)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif reader.Len() != int(dataLen) {\n\t\treturn errors.New(\"invalid data length\")\n\t}\n\tm.Data = data[len(data)-reader.Len():]\n\treturn nil\n}",
+		"func (m *udpMessage) Unpack(data []byte) error {\n\tif len(data) < 6 {\n\t\treturn io.EOF\n\t}\n\tm.SessionID = binary.BigEndian.Uint32(data[0:4])\n\thostLen := int(binary.BigEndian.Uint16(data[4:6]))\n\toff := 6 + hostLen\n\tif len(data) < off+8 {\n\t\treturn io.ErrUnexpectedEOF\n\t}\n\tm.Host = string(data[6:off])\n\tm.Port = binary.BigEndian.Uint16(data[off : off+2])\n\tm.MsgID = binary.BigEndian.Uint16(data[off+2 : off+4])\n\tm.FragID = data[off+4]\n\tm.FragCount = data[off+5]\n\tdataLen := int(binary.BigEndian.Uint16(data[off+6 : off+8]))\n\tif len(data)-(off+8) != dataLen {\n\t\treturn errors.New(\"invalid data length\")\n\t}\n\tm.Data = data[off+8:]\n\treturn nil\n}",
+		"hysteria udpMessage.Unpack",
+	)
+
+	// 8. transport/shadowsocks/shadowaead/packet.go: right-size pool.Get instead of 64 KB.
+	ssAeadPktPath, ssAeadPktCode := loadVerified("transport/shadowsocks/shadowaead/packet.go", shadowaeadPacketSHA)
+	ssAeadPktCode = replaceOne(
+		ssAeadPktCode,
+		"func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {\n\tbuf := pool.Get(maxPacketSize)\n\tdefer pool.Put(buf)\n\tbuf, err := Pack(buf, b, c)",
+		"func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {\n\tneed := c.SaltSize() + len(b) + 32\n\tif need > maxPacketSize {\n\t\treturn 0, io.ErrShortBuffer\n\t}\n\traw := pool.Get(need)\n\tdefer pool.Put(raw)\n\tbuf, err := Pack(raw, b, c)",
+		"shadowaead PacketConn.WriteTo pool size",
+	)
+
+	// 9. transport/shadowsocks/shadowstream/packet.go: right-size pool.Get instead of 64 KB.
+	ssStrPktPath, ssStrPktCode := loadVerified("transport/shadowsocks/shadowstream/packet.go", shadowstreamPacketSHA)
+	ssStrPktCode = replaceOne(
+		ssStrPktCode,
+		"func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {\n\tbuf := pool.Get(maxPacketSize)\n\tdefer pool.Put(buf)\n\tbuf, err := Pack(buf, b, c.Cipher)",
+		"func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {\n\tneed := c.IVSize() + len(b)\n\tif need > maxPacketSize {\n\t\treturn 0, io.ErrShortBuffer\n\t}\n\traw := pool.Get(need)\n\tdefer pool.Put(raw)\n\tbuf, err := Pack(raw, b, c.Cipher)",
+		"shadowstream PacketConn.WriteTo pool size",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath, ssStreamPath} {
+	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath, ssStreamPath, hyProtoPath, ssAeadPktPath, ssStrPktPath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -214,6 +257,9 @@ func main() {
 	writeOut(chunkPath, "vmess_chunk.go", chunkCode)
 	writeOut(aeadPath, "vmess_aead.go", aeadCode)
 	writeOut(ssStreamPath, "shadowaead_stream.go", ssStreamCode)
+	writeOut(hyProtoPath, "hysteria_protocol.go", hyProtoCode)
+	writeOut(ssAeadPktPath, "shadowaead_packet.go", ssAeadPktCode)
+	writeOut(ssStrPktPath, "shadowstream_packet.go", ssStrPktCode)
 
 	extras := [][2]string{
 		{"transport/vless/fast_packet_test.go", "vless/fast_packet_test.go"},
@@ -222,6 +268,7 @@ func main() {
 		{"transport/socks5/fast_socks5_test.go", "socks5/fast_socks5_test.go"},
 		{"transport/vmess/fast_vmess_test.go", "vmess/fast_vmess_test.go"},
 		{"transport/shadowsocks/shadowaead/fast_stream_test.go", "shadowaead/fast_stream_test.go"},
+		{"transport/hysteria/core/fast_protocol_test.go", "hysteria_core/fast_protocol_test.go"},
 	}
 	for _, pair := range extras {
 		dest := filepath.Join(root, filepath.FromSlash(pair[0]))
@@ -234,5 +281,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android transport_fast overlay (vless, trojan, socks5, vmess chunk/aead, shadowaead stream)")
+	fmt.Println("Prepared Android transport_fast overlay (vless, trojan, socks5, vmess, shadowaead, shadowstream, hysteria core)")
 }

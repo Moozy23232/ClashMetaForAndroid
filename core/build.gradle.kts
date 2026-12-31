@@ -63,9 +63,9 @@ val timerTools = file("overlays/anytls")
 val timerOutput = layout.buildDirectory.dir("generated/anytls").get().asFile
 val timerOverlay = timerOutput.resolve("overlay.json")
 val prepareAnyTlsOverlay = tasks.register<Exec>("prepareAnyTlsOverlay") {
-    inputs.file(sessionSource.resolve("client.go"))
+    inputs.files(sessionSource.resolve("client.go"), sessionSource.resolve("session.go"))
     inputs.dir(timerTools)
-    outputs.files(timerOverlay, timerOutput.resolve("client.go"))
+    outputs.files(timerOverlay, timerOutput.resolve("client.go"), timerOutput.resolve("session.go"))
     workingDir(timerTools)
     commandLine("go", "run", "prepare.go", sessionSource.absolutePath, timerOutput.absolutePath)
 }
@@ -443,6 +443,9 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         clashRoot.resolve("transport/vmess/chunk.go"),
         clashRoot.resolve("transport/vmess/aead.go"),
         clashRoot.resolve("transport/shadowsocks/shadowaead/stream.go"),
+        clashRoot.resolve("transport/hysteria/core/protocol.go"),
+        clashRoot.resolve("transport/shadowsocks/shadowaead/packet.go"),
+        clashRoot.resolve("transport/shadowsocks/shadowstream/packet.go"),
         mmdbOverlay,
     )
     inputs.dir(transportFastTools)
@@ -454,6 +457,9 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         transportFastOutput.resolve("vmess_chunk.go"),
         transportFastOutput.resolve("vmess_aead.go"),
         transportFastOutput.resolve("shadowaead_stream.go"),
+        transportFastOutput.resolve("hysteria_protocol.go"),
+        transportFastOutput.resolve("shadowaead_packet.go"),
+        transportFastOutput.resolve("shadowstream_packet.go"),
     )
     workingDir(transportFastTools)
     commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
@@ -481,7 +487,7 @@ val prepareMetadataOverlay = tasks.register<Exec>("prepareMetadataOverlay") {
 
 val tuicTools = file("overlays/tuic")
 val tuicOutput = layout.buildDirectory.dir("generated/tuic").get().asFile
-val combinedOverlay = tuicOutput.resolve("overlay.json")
+val tuicOverlay = tuicOutput.resolve("overlay.json")
 val prepareTuicOverlay = tasks.register<Exec>("prepareTuicOverlay") {
     dependsOn(prepareMetadataOverlay)
     inputs.files(
@@ -494,7 +500,7 @@ val prepareTuicOverlay = tasks.register<Exec>("prepareTuicOverlay") {
     )
     inputs.dir(tuicTools)
     outputs.files(
-        combinedOverlay,
+        tuicOverlay,
         tuicOutput.resolve("pool_client.go"),
         tuicOutput.resolve("v4_client.go"),
         tuicOutput.resolve("v4_protocol.go"),
@@ -506,8 +512,33 @@ val prepareTuicOverlay = tasks.register<Exec>("prepareTuicOverlay") {
         metadataOverlay.absolutePath, tuicOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val inboundTools = file("overlays/inbound")
+val inboundOutput = layout.buildDirectory.dir("generated/inbound").get().asFile
+val combinedOverlay = inboundOutput.resolve("overlay.json")
+val prepareInboundOverlay = tasks.register<Exec>("prepareInboundOverlay") {
     dependsOn(prepareTuicOverlay)
+    inputs.files(
+        clashRoot.resolve("adapter/inbound/util.go"),
+        clashRoot.resolve("adapter/inbound/socket.go"),
+        clashRoot.resolve("adapter/inbound/packet.go"),
+        clashRoot.resolve("adapter/inbound/addition.go"),
+        tuicOverlay,
+    )
+    inputs.dir(inboundTools)
+    outputs.files(
+        combinedOverlay,
+        inboundOutput.resolve("util.go"),
+        inboundOutput.resolve("socket.go"),
+        inboundOutput.resolve("packet.go"),
+        inboundOutput.resolve("addition.go"),
+    )
+    workingDir(inboundTools)
+    commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
+        tuicOverlay.absolutePath, inboundOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareInboundOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -536,9 +567,11 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(transportFastTools)
     inputs.dir(metadataTools)
     inputs.dir(tuicTools)
+    inputs.dir(inboundTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
+        timerOutput.resolve("session.go"),
         rateOutput.resolve("manager.go"),
         healthOutput.resolve("healthcheck.go"),
         fakeIpOutput.resolve("cachefile.go"),
@@ -586,12 +619,19 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         transportFastOutput.resolve("vmess_chunk.go"),
         transportFastOutput.resolve("vmess_aead.go"),
         transportFastOutput.resolve("shadowaead_stream.go"),
+        transportFastOutput.resolve("hysteria_protocol.go"),
+        transportFastOutput.resolve("shadowaead_packet.go"),
+        transportFastOutput.resolve("shadowstream_packet.go"),
         metadataOutput.resolve("metadata.go"),
         tuicOutput.resolve("pool_client.go"),
         tuicOutput.resolve("v4_client.go"),
         tuicOutput.resolve("v4_protocol.go"),
         tuicOutput.resolve("v5_client.go"),
         tuicOutput.resolve("v5_protocol.go"),
+        inboundOutput.resolve("util.go"),
+        inboundOutput.resolve("socket.go"),
+        inboundOutput.resolve("packet.go"),
+        inboundOutput.resolve("addition.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -599,7 +639,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, transport_fast, metadata, and tuic overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, transport_fast, metadata, tuic, and inbound overlays")
     }
 }
 
