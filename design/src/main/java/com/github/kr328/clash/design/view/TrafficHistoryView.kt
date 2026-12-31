@@ -40,7 +40,7 @@ class TrafficHistoryView @JvmOverloads constructor(
         val wasNonzero = nonzero != 0
         // When the whole full history is unchanged, shifting it cannot
         // affect the visual result. Leave the existing display list intact.
-        if (count == samples.size && samples.all { it == value }) return
+        if (count == samples.size && ((value == 0L && nonzero == 0) || samples.all { it == value })) return
         if (count == samples.size && samples[next] != 0L) nonzero--
         samples[next] = value
         if (value != 0L) nonzero++

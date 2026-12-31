@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.github.kr328.clash.service.clash.module.NotificationVisibilityGate
 import com.github.kr328.clash.service.clash.module.StaticNotificationModule
 import com.github.kr328.clash.service.clash.module.TrafficNotification
 import com.github.kr328.clash.service.clash.module.canShowTraffic
@@ -276,5 +277,35 @@ class NotificationTest {
             context.profileFailureNotice("private-example deadline exceeded"))
         assertEquals(context.getString(R.string.update_notice_other),
             context.profileFailureNotice("unexpected response with private-example"))
+    }
+
+    @Test fun visibilityGateCoalescesBinderChecksUntilTtlOrInvalidation() {
+        var now = 0L
+        var allowed = true
+        var checks = 0
+        val gate = NotificationVisibilityGate({ now }, { checks++; allowed }, ttlMs = 10_000L)
+
+        repeat(600) {
+            assertTrue(gate.get())
+            now += 1_000L
+        }
+        assertEquals(60, checks)
+
+        // Immediate invalidation bypasses TTL.
+        allowed = false
+        gate.invalidate()
+        assertFalse(gate.get())
+        assertEquals(61, checks)
+
+        // Repeated calls within TTL stay cached.
+        now += 5_000L
+        allowed = true
+        assertFalse(gate.get())
+        assertEquals(61, checks)
+
+        // Monotonic rollback triggers a safe refresh.
+        now -= 6_000L
+        assertTrue(gate.get())
+        assertEquals(62, checks)
     }
 }

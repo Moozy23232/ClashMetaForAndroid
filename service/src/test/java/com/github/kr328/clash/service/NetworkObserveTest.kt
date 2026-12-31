@@ -68,7 +68,7 @@ class NetworkObserveTest {
     }
 
     private fun servers(vararg addresses: String) = LinkProperties().apply {
-        addresses.forEach { addDnsServer(InetAddress.getByName(it)) }
+        setDnsServers(addresses.map(InetAddress::getByName))
     }
 
     private fun start(network: Network, type: Int, address: String, report: Boolean = true) {
@@ -163,7 +163,7 @@ class NetworkObserveTest {
         start(wifi, NetworkCapabilities.TRANSPORT_WIFI, "192.0.2.1")
         for (scope in listOf(4, 4, 7)) {
             val link = servers("192.0.2.1")
-            link.addDnsServer(Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").address, scope))
+            link.setDnsServers(link.dnsServers + Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").address, scope))
             callback.onLinkPropertiesChanged(wifi, link)
         }
         assertEquals(3, updates.size)
