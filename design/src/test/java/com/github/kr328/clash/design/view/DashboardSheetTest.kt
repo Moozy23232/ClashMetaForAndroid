@@ -486,4 +486,28 @@ class DashboardSheetTest {
             }
         }
     }
+
+    @Test fun groupQuickSheetEnablesBottomFadingEdge() {
+        val ctx = theme(dark = true, scale = 1f)
+        val sheet = GroupQuickSheet(ctx, listOf(group.name), group.name, false, {}, {}) { _, _ -> }
+        sheet.start()
+        sheet.complete(group.name, group)
+        sheet.place(390, 560)
+        val rv = sheet.views().filterIsInstance<RecyclerView>().single()
+        assertTrue(rv.isVerticalFadingEdgeEnabled)
+        assertEquals(ctx.dp(18), rv.verticalFadingEdgeLength)
+
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        if (dir != null) {
+            rv.scrollBy(0, 60)
+            sheet.place(390, 560)
+            val bitmap = Bitmap.createBitmap(390, sheet.height, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(ctx.resolveThemedColor(R.attr.dashCard))
+            sheet.draw(Canvas(bitmap))
+            java.io.FileOutputStream(java.io.File(dir, "group_quick_sheet_fixed.png")).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bitmap.recycle()
+        }
+    }
 }

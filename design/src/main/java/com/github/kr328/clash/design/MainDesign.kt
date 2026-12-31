@@ -70,6 +70,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     )
 
     fun cancelEditing() = widgets.cancel()
+    fun setSheetOccluded(occluded: Boolean) { binding.dashboardList.occluded = occluded }
     fun shows(widget: DashboardWidget): Boolean = widgets.contains(widget)
     val exitVisible get() = widgets.exitVisible
     val durationVisible get() = widgets.durationVisible
@@ -91,7 +92,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
      * hidden instead of showing invented values.
      */
     suspend fun setActiveProfile(profile: Profile?) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             binding.profileName = profile?.name
             binding.canRefreshProfile =
                 profile != null && profile.imported &&
@@ -152,7 +153,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     /** Strategy-group card: real group count + first-letter chips. */
     suspend fun setProxyGroups(names: List<String>) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             if (lastGroupNames == names) return@withContext
             lastGroupNames = names.toList()
             binding.proxyGroupCount = names.size.toString()
@@ -192,7 +193,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     private var lastRunning: Boolean? = null
 
     suspend fun setClashRunning(running: Boolean) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             lastRunning = running
             status.setRunning(running)
             setWidget(DashboardWidget.Service, context.getString(if (running) R.string.running else R.string.stopped),
@@ -210,7 +211,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         lastSampleAt < 0 || at - lastSampleAt >= 900L
 
     suspend fun setTraffic(now: Long, total: Long, recordHistory: Boolean = false) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             if (lastTrafficNow != now) {
                 val speed = now.decodeTraffic()
                 if (lastTrafficNow == null || speed.upload != lastSpeed.upload) {
@@ -268,7 +269,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     suspend fun setMode(mode: TunnelState.Mode) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             binding.outboundModes.showMode(when (mode) {
                 TunnelState.Mode.Rule -> R.id.segment_rule
                 TunnelState.Mode.Global -> R.id.segment_global

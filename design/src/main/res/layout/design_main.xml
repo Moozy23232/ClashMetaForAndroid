@@ -131,6 +131,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:layout_marginStart="8dp"
+                            android:textAlignment="viewStart"
                             android:text="@string/dash_network_speed"
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="16sp"
@@ -233,6 +234,7 @@
                                     android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:maxLines="1"
+                                    android:textAlignment="viewStart"
                                     android:text="@{@string/dash_format_cumulative(uploadTotal)}"
                                     android:textColor="?attr/dashTextSecondary"
                                     android:textSize="12sp" />
@@ -317,6 +319,7 @@
                                     android:layout_marginTop="1dp"
                                     android:ellipsize="end"
                                     android:maxLines="1"
+                                    android:textAlignment="viewStart"
                                     android:text="@{@string/dash_format_cumulative(downloadTotal)}"
                                     android:textColor="?attr/dashTextSecondary"
                                     android:textSize="12sp" />
@@ -494,6 +497,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
+                            android:textAlignment="viewStart"
                             android:text="@string/dash_profile_card"
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="16sp"
@@ -517,7 +521,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_dash_chevron_right"
+                            android:src="@drawable/ic_dash_chevron_forward"
                             android:tint="?attr/dashTextSecondary" />
                     </LinearLayout>
 
@@ -534,6 +538,7 @@
                             android:layout_height="wrap_content"
                             android:ellipsize="end"
                             android:maxLines="1"
+                            android:textAlignment="viewStart"
                             android:text="@{profileName != null ? profileName : @string/not_selected}"
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="20sp"
@@ -565,6 +570,7 @@
                             android:layout_weight="1"
                             android:ellipsize="end"
                             android:maxLines="2"
+                            android:textAlignment="viewStart"
                             android:text="@{profileUpdated}"
                             android:textColor="?attr/dashTextSecondary"
                             android:textSize="13sp"
@@ -591,6 +597,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:textAlignment="viewStart"
                             android:text="@{profileUsedPercent}"
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="18sp"
@@ -646,6 +653,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
+                            android:textAlignment="viewStart"
                             android:text="@string/dash_proxy_groups"
                             android:textColor="?attr/dashTextPrimary"
                             android:textSize="16sp"
@@ -655,7 +663,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_dash_chevron_right"
+                            android:src="@drawable/ic_dash_chevron_forward"
                             android:tint="?attr/dashTextSecondary" />
                     </LinearLayout>
 
@@ -715,6 +723,7 @@
                 android:layout_weight="1"
                 android:maxLines="1"
                 android:ellipsize="end"
+                android:textAlignment="viewStart"
                 android:text="@string/dashboard"
                 android:textColor="?attr/dashTextPrimary"
                 android:textSize="26sp"

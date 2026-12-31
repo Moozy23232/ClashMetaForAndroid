@@ -22,20 +22,48 @@ class ProxyView(
     config: ProxyViewConfig,
 ) : View(context) {
 
+    companion object {
+        private val MEDIUM_TYPEFACE: Typeface by lazy {
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+    }
+
     init {
         // Rounded ripple matching the card, never a square press block.
         background = context.getDrawableCompat(R.drawable.bg_dash_ripple_rounded)
         stateListAnimator =
             AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val cfg = state?.config ?: return
+                val pad = cfg.layoutPadding.toInt()
+                if (view.width > pad * 2 && view.height > pad * 2) {
+                    outline.setRoundRect(pad, pad, view.width - pad, view.height - pad, cfg.cardRadius)
+                }
+            }
+        }
+        clipToOutline = true
     }
+
+    private var lastOutlinePad = Float.NaN
+    private var lastOutlineRadius = Float.NaN
 
     var state: ProxyViewState? = null
         set(value) {
             field = value
-            // With large fonts two column preferences may still produce the same cell
-            // width. RecyclerView can then reuse the old measure specs after a rebind.
-            if (value != null && measuredHeight > 0 && measuredHeight != value.config.rowHeight)
-                requestLayout()
+            if (value != null) {
+                val pad = value.config.layoutPadding
+                val radius = value.config.cardRadius
+                if (pad != lastOutlinePad || radius != lastOutlineRadius) {
+                    lastOutlinePad = pad
+                    lastOutlineRadius = radius
+                    invalidateOutline()
+                }
+                // With large fonts two column preferences may still produce the same cell
+                // width. RecyclerView can then reuse the old measure specs after a rebind.
+                if (measuredHeight > 0 && measuredHeight != value.config.rowHeight)
+                    requestLayout()
+            }
         }
 
     /** Tapping the latency area is independent of node selection. */
@@ -45,10 +73,11 @@ class ProxyView(
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val textMetrics = Paint.FontMetrics()
+    private val cardRect = RectF()
     private val cardPath = Path()
     private val checkPath = Path()
     private val bolt = Path()
-    private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val medium get() = MEDIUM_TYPEFACE
     private val latencyRect = RectF()
     private val delayHitRect = RectF()
     private var latencyVisible = false
@@ -206,10 +235,13 @@ class ProxyView(
         if (hiddenTop > 0) canvas.clipRect(0, hiddenTop, width.toInt(), height.toInt())
         val pad = state.config.layoutPadding
         val radius = state.config.cardRadius
-        cardPath.rewind()
-        cardPath.addRoundRect(pad, pad, width - pad, height - pad, radius, radius, Path.Direction.CW)
-        canvas.drawPath(cardPath, paint)
-        canvas.clipPath(cardPath)
+        cardRect.set(pad, pad, width - pad, height - pad)
+        canvas.drawRoundRect(cardRect, radius, radius, paint)
+        if (!canvas.isHardwareAccelerated || hiddenTop > 0) {
+            cardPath.rewind()
+            cardPath.addRoundRect(cardRect, radius, radius, Path.Direction.CW)
+            canvas.clipPath(cardPath)
+        }
         super.draw(canvas)
         canvas.restoreToCount(save)
     }

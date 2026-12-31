@@ -88,6 +88,14 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
             }
             sway?.sync()
         }
+    var occluded = false
+        set(value) {
+            if (field == value) return
+            field = value
+            findViewById<StatusCardLayout>(R.id.status_card)?.motion?.sync()
+            if (value) resetContact()
+            sway?.sync()
+        }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
@@ -425,7 +433,10 @@ internal class DashboardBoard(
         stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
         setPaddingRelative(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
         addView(context.glyph(card.icon), context.dp(22), context.dp(22))
-        addView(context.widgetText(16, true).apply { setText(card.label) },
+        addView(context.widgetText(16, true).apply {
+            setText(card.label)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 marginStart = context.dp(12)
                 marginEnd = context.dp(8)
@@ -444,8 +455,12 @@ internal class DashboardBoard(
 }
 
 internal class DashboardMetric(context: Context, widget: DashboardWidget) : LinearLayout(context) {
-    private val value = context.widgetText(22, true)
-    private val caption = context.widgetText(13)
+    private val value = context.widgetText(22, true).apply {
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    }
+    private val caption = context.widgetText(13).apply {
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    }
 
     init {
         orientation = VERTICAL
@@ -457,7 +472,10 @@ internal class DashboardMetric(context: Context, widget: DashboardWidget) : Line
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(context.glyph(widget.icon), context.dp(18), context.dp(18))
-            addView(context.widgetText(16, true).apply { setText(widget.label) },
+            addView(context.widgetText(16, true).apply {
+                setText(widget.label)
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            },
                 LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = context.dp(8) })
         })
         addView(value, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })

@@ -223,6 +223,8 @@ class GroupQuickSheet(
         list.layoutManager = manager
         list.adapter = nodes
         list.itemAnimator = null
+        list.isVerticalFadingEdgeEnabled = true
+        list.setFadingEdgeLength(context.dp(18))
         addView(list, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val footer = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         input.apply {
