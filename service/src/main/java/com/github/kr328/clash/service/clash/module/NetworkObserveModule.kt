@@ -8,15 +8,21 @@ import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.service.util.asSocketAddressText
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 
-class NetworkObserveModule(service: Service) : Module<Network>(service) {
+class NetworkObserveModule(
+    service: Service,
+    private val updateDns: (List<String>) -> Unit = { Clash.notifyDnsChanged(it) },
+) : Module<Network>(service) {
     private val connectivity = service.getSystemService<ConnectivityManager>()!!
-    private val networks: Channel<Network> = Channel(Channel.UNLIMITED)
+    // Only the API 22–28 VPN service uses these events to set underlying networks.
+    private val networks = if (service is VpnService && Build.VERSION.SDK_INT in 22..28)
+        Channel<Network>(Channel.UNLIMITED) else null
     private val request = NetworkRequest.Builder().apply {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -26,7 +32,8 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
     }.build()
 
-    private data class NetworkInfo(
+    private class NetworkInfo(
+        @Volatile var priority: Int? = null,
         @Volatile var losingMs: Long = 0,
         @Volatile var dnsList: List<InetAddress> = emptyList()
     ) {
@@ -36,7 +43,7 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
     private val networkInfos = ConcurrentHashMap<Network, NetworkInfo>()
 
     @Volatile
-    private var curDnsList = emptyList<String>()
+    private var curDnsList = emptyList<InetAddress>()
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -44,12 +51,20 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
             networkInfos[network] = NetworkInfo()
         }
 
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            // Since O the framework supplies this snapshot immediately after onAvailable.
+            // A synchronous lookup from inside the callback can be stale during handovers.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                networkInfos[network]?.priority = transportPriority(networkCapabilities)
+            }
+        }
+
         override fun onLosing(network: Network, maxMsToLive: Int) {
             Log.i("NetworkObserve onLosing network=$network")
             networkInfos[network]?.losingMs = System.currentTimeMillis() + maxMsToLive
             notifyDnsChange()
 
-            networks.trySend(network)
+            networks?.trySend(network)
         }
 
         override fun onLost(network: Network) {
@@ -57,15 +72,14 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
             networkInfos.remove(network)
             notifyDnsChange()
 
-            networks.trySend(network)
+            networks?.trySend(network)
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            Log.i("NetworkObserve onLinkPropertiesChanged network=$network $linkProperties")
             networkInfos[network]?.dnsList = linkProperties.dnsServers
             notifyDnsChange()
 
-            networks.trySend(network)
+            networks?.trySend(network)
         }
 
         override fun onUnavailable() {
@@ -97,8 +111,7 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
         return false
     }
 
-    private fun networkToInt(entry: Map.Entry<Network, NetworkInfo>): Int {
-        val capabilities = connectivity.getNetworkCapabilities(entry.key)
+    private fun transportPriority(capabilities: NetworkCapabilities?): Int {
         // calculate priority based on transport type, available state
         // lower value means higher priority
         // wifi > ethernet > usb tethering > bluetooth tethering > cellular > satellite > other
@@ -113,42 +126,45 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE) -> 5
             // TRANSPORT_LOWPAN / TRANSPORT_THREAD / TRANSPORT_WIFI_AWARE are not for general internet access, which will not set as default route.
             else -> 20
-        } + (if (entry.value.isAvailable()) 0 else 10)
+        }
+    }
+
+    private fun sameServers(previous: List<InetAddress>, selected: List<InetAddress>): Boolean {
+        if (previous.size != selected.size) return false
+        for (i in selected.indices) {
+            val address = selected[i]
+            val old = previous[i]
+            if (address != old) return false
+            // Inet6Address.equals ignores the interface scope of a link-local address.
+            if (address is Inet6Address && (old as? Inet6Address)?.scopeId != address.scopeId) return false
+        }
+        return true
     }
 
     private fun notifyDnsChange() {
-        val dnsList = (networkInfos.asSequence().minByOrNull { networkToInt(it) }?.value?.dnsList
-            ?: emptyList()).map { x -> x.asSocketAddressText(53) }
-        val prevDnsList = curDnsList
-        if (dnsList.isNotEmpty() && prevDnsList != dnsList) {
-            Log.i("notifyDnsChange $prevDnsList -> $dnsList")
-            curDnsList = dnsList
-            Clash.notifyDnsChanged(dnsList)
-        }
+        val selected = networkInfos.asSequence().minByOrNull { (network, info) ->
+            val priority = info.priority ?: transportPriority(connectivity.getNetworkCapabilities(network))
+            priority + if (info.isAvailable()) 0 else 10
+        }?.value?.dnsList ?: return
+        if (selected.isEmpty()) return
+        if (sameServers(curDnsList, selected)) return
+
+        curDnsList = selected.toList()
+        updateDns(selected.map { it.asSocketAddressText(53) })
     }
 
     override suspend fun run() {
         register()
 
         try {
-            while (true) {
-                val quit = select {
-                    networks.onReceive {
-                        enqueueEvent(it)
-
-                        false
-                    }
-                }
-                if (quit) {
-                    return
-                }
-            }
+            val events = networks ?: awaitCancellation()
+            for (network in events) enqueueEvent(network)
         } finally {
             withContext(NonCancellable) {
                 unregister()
 
                 Log.i("NetworkObserve dns = []")
-                Clash.notifyDnsChanged(emptyList())
+                updateDns(emptyList())
             }
         }
     }
