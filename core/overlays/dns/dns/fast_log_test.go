@@ -87,6 +87,53 @@ func TestLookupIPDualStackCacheHitNoTimer(t *testing.T) {
 	if _, err := r.LookupIP(context.Background(), "miss.example.com"); err != resolver.ErrIPNotFound {
 		t.Fatalf("LookupIP empty cache = %v, want ErrIPNotFound", err)
 	}
+
+	// Literal IPv4 and IPv6 fast paths.
+	if got, err := r.LookupIP(context.Background(), "1.1.1.1"); err != nil || len(got) != 1 || got[0].String() != "1.1.1.1" {
+		t.Fatalf("LookupIP IPv4 literal = (%v, %v)", got, err)
+	}
+	if got, err := r.LookupIP(context.Background(), "2001:db8::1"); err != nil || len(got) != 1 || got[0].String() != "2001:db8::1" {
+		t.Fatalf("LookupIP IPv6 literal = (%v, %v)", got, err)
+	}
+	if got, err := r.LookupIPPrimaryIPv4(context.Background(), "dual.example.com"); err != nil || len(got) != 1 || got[0].String() != "93.184.216.34" {
+		t.Fatalf("LookupIPPrimaryIPv4 cached = (%v, %v)", got, err)
+	}
+	if got, err := r.LookupIPv4(context.Background(), "dual.example.com"); err != nil || len(got) != 1 {
+		t.Fatalf("LookupIPv4 cached = (%v, %v)", got, err)
+	}
+	if got, err := r.LookupIPv6(context.Background(), "dual.example.com"); err != nil || len(got) != 1 {
+		t.Fatalf("LookupIPv6 cached = (%v, %v)", got, err)
+	}
+	if _, err := r.LookupIPv6(context.Background(), "1.1.1.1"); err != resolver.ErrIPVersion {
+		t.Fatalf("LookupIPv6 on IPv4 literal = %v, want ErrIPVersion", err)
+	}
+
+	// A-only cached + AAAA-empty cached.
+	qaOnly := D.Question{Name: "v4only.example.com.", Qtype: D.TypeA, Qclass: D.ClassINET}
+	qaaaaNone := D.Question{Name: "v4only.example.com.", Qtype: D.TypeAAAA, Qclass: D.ClassINET}
+	cache.SetWithExpire(qaOnly, &D.Msg{Question: []D.Question{qaOnly}, Answer: []D.RR{&D.A{
+		Hdr: D.RR_Header{Name: qaOnly.Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 300},
+		A:   net.IPv4(198, 51, 100, 1).To4(),
+	}}}, time.Now().Add(time.Hour))
+	cache.SetWithExpire(qaaaaNone, &D.Msg{Question: []D.Question{qaaaaNone}}, time.Now().Add(time.Hour))
+	if got, err := r.LookupIP(context.Background(), "v4only.example.com"); err != nil || len(got) != 1 || got[0].String() != "198.51.100.1" {
+		t.Fatalf("LookupIP v4only = (%v, %v)", got, err)
+	}
+
+	// singleflightQuestionKey uniqueness across (Name, Qtype, Qclass).
+	kA := singleflightQuestionKey(D.Question{Name: "a.example.", Qtype: D.TypeA, Qclass: D.ClassINET})
+	kAAAA := singleflightQuestionKey(D.Question{Name: "a.example.", Qtype: D.TypeAAAA, Qclass: D.ClassINET})
+	kHTTPS := singleflightQuestionKey(D.Question{Name: "a.example.", Qtype: D.TypeHTTPS, Qclass: D.ClassINET})
+	kTXT := singleflightQuestionKey(D.Question{Name: "a.example.", Qtype: D.TypeTXT, Qclass: D.ClassINET})
+	kOtherClass := singleflightQuestionKey(D.Question{Name: "a.example.", Qtype: D.TypeA, Qclass: D.ClassCHAOS})
+	kOtherName := singleflightQuestionKey(D.Question{Name: "b.example.", Qtype: D.TypeA, Qclass: D.ClassINET})
+	seen := map[string]struct{}{}
+	for _, k := range []string{kA, kAAAA, kHTTPS, kTXT, kOtherClass, kOtherName} {
+		if _, dup := seen[k]; dup {
+			t.Fatalf("duplicate singleflightQuestionKey %q", k)
+		}
+		seen[k] = struct{}{}
+	}
 }
 
 func BenchmarkDNSCacheHit(b *testing.B) {

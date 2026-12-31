@@ -1,8 +1,11 @@
 package common
 
 import (
+	"net/netip"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/metacubex/mihomo/component/mmdb"
 )
 
 func asciiLowerByte(b byte) byte {
@@ -90,4 +93,16 @@ func matchDomainKeyword(host, lowerKeyword string) bool {
 		return false
 	}
 	return strings.Contains(lowerASCIIOrUnicode(host), lowerKeyword)
+}
+
+func lookupGeoIPCodes(ip netip.Addr) []string {
+	if ip.Is4() {
+		a4 := ip.As4()
+		return mmdb.IPInstance().LookupCode(a4[:])
+	}
+	if ip.Is6() {
+		a16 := ip.As16()
+		return mmdb.IPInstance().LookupCode(a16[:])
+	}
+	return mmdb.IPInstance().LookupCode(nil)
 }

@@ -21,6 +21,7 @@ const (
 	ipsuffixSHA      = "c4dacf95e6f5c8df770c0beb3f26bc20191a25ce0bd7d92357b6946beb517943"
 	uidSHA           = "5ca81bd516b46b1e3bf955af31937e09a8f3c80a3fabf3c489bc715c91dbcaaf"
 	geositeSHA       = "b8e567636eebc185543f89a7dc280d5eda4fe17ef001ce6528341cd01d6df84f"
+	geoipSHA         = "3fad2722bb1af00f0b23c27caf164de261be9e9b8a0ff5a34dace2647b74e66b"
 )
 
 func must(err error) {
@@ -152,11 +153,18 @@ func main() {
 		"GEOSITE.Match lowerASCIIOrUnicode",
 	)
 
+	geoipPath, geoipCode := loadVerified("geoip.go", geoipSHA)
+	geoipCode = replaceOne(geoipCode, "\t\"github.com/metacubex/mihomo/component/mmdb\"\n", "", "geoip mmdb import")
+	if strings.Count(geoipCode, "mmdb.IPInstance().LookupCode(ip.AsSlice())") != 3 {
+		log.Fatalf("expected 3 LookupCode(ip.AsSlice()) calls in geoip.go, got %d", strings.Count(geoipCode, "mmdb.IPInstance().LookupCode(ip.AsSlice())"))
+	}
+	geoipCode = strings.ReplaceAll(geoipCode, "mmdb.IPInstance().LookupCode(ip.AsSlice())", "lookupGeoIPCodes(ip)")
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath, ipcidrPath, ipsuffixPath, uidPath, geositePath} {
+	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath, ipcidrPath, ipsuffixPath, uidPath, geositePath, geoipPath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -176,6 +184,7 @@ func main() {
 	writeOut(ipsuffixPath, "ipsuffix.go", ipsuffixCode)
 	writeOut(uidPath, "uid.go", uidCode)
 	writeOut(geositePath, "geosite.go", geositeCode)
+	writeOut(geoipPath, "geoip.go", geoipCode)
 
 	for _, name := range []string{"fast_rules.go", "fast_rules_test.go"} {
 		dest := filepath.Join(src, name)
@@ -188,5 +197,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android zero-alloc domain, process, ipcidr, ipsuffix, uid & geosite rule matching overlay")
+	fmt.Println("Prepared Android zero-alloc domain, process, ipcidr, ipsuffix, uid, geosite & geoip rule matching overlay")
 }

@@ -56,7 +56,7 @@ func main() {
 		return strings.Replace(code, from, to, 1)
 	}
 
-	// resolver.go: value-type D.Question cache key, debug-only msgToDomain, single time.Now() on hit.
+	// resolver.go: value-type D.Question cache key, sync cache-hit LookupIP fast path, compact singleflight key, debug-only msgToDomain.
 	resolverPath, resolverCode := loadVerified("resolver.go", resolverSHA)
 	resolverCode = replaceOne(
 		resolverCode,
@@ -78,6 +78,18 @@ func main() {
 	)
 	resolverCode = replaceOne(
 		resolverCode,
+		"func (r *Resolver) LookupIPPrimaryIPv4(ctx context.Context, host string) (ips []netip.Addr, err error) {\n\tch := make(chan []netip.Addr, 1)\n",
+		"func (r *Resolver) LookupIPPrimaryIPv4(ctx context.Context, host string) (ips []netip.Addr, err error) {\n\tif ips, ok := r.tryLookupPrimaryIPv4Fast(host); ok {\n\t\treturn ips, nil\n\t}\n\tch := make(chan []netip.Addr, 1)\n",
+		"resolver.go LookupIPPrimaryIPv4 fast path",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
+		"func (r *Resolver) LookupIP(ctx context.Context, host string) (ips []netip.Addr, err error) {\n\tch := make(chan []netip.Addr, 1)\n",
+		"func (r *Resolver) LookupIP(ctx context.Context, host string) (ips []netip.Addr, err error) {\n\tif ips, err, ok := r.tryLookupIPFast(host); ok {\n\t\treturn ips, err\n\t}\n\tch := make(chan []netip.Addr, 1)\n",
+		"resolver.go LookupIP sync fast path",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
 		"\tips, err = r.lookupIP(ctx, host, D.TypeA)\n\tvar waitIPv6 *time.Timer\n",
 		"\tips, err = r.lookupIP(ctx, host, D.TypeA)\n\tselect {\n\tcase ipv6s, open := <-ch:\n\t\tif !open && err != nil {\n\t\t\treturn nil, resolver.ErrIPNotFound\n\t\t}\n\t\treturn append(ips, ipv6s...), nil\n\tdefault:\n\t}\n\tvar waitIPv6 *time.Timer\n",
 		"resolver.go LookupIP ready fast path",
@@ -87,6 +99,22 @@ func main() {
 		"\tdomain := msgToDomain(m)\n\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", domain, msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(time.Until(expireTime).Seconds()))\n\t\t}\n\t\treturn\n\t}",
 		"\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tif log.Enabled(log.DEBUG) {\n\t\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", msgToDomain(m), msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\t}\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(expireTime.Sub(now).Seconds()))\n\t\t}\n\t\treturn\n\t}",
 		"resolver.go cache-hit fast path",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
+		"\tq := m.Question[0]\n\n\tretryNum := 0\n",
+		"\tq := m.Question[0]\n\tsfKey := singleflightQuestionKey(q)\n\n\tretryNum := 0\n",
+		"resolver.go sfKey init",
+	)
+	if strings.Count(resolverCode, "r.group.DoChan(q.String(), fn)") != 3 {
+		log.Fatalf("expected 3 occurrences of r.group.DoChan(q.String(), fn), got %d", strings.Count(resolverCode, "r.group.DoChan(q.String(), fn)"))
+	}
+	resolverCode = strings.ReplaceAll(resolverCode, "r.group.DoChan(q.String(), fn)", "r.group.DoChan(sfKey, fn)")
+	resolverCode = replaceOne(
+		resolverCode,
+		"func (r *Resolver) lookupIP(ctx context.Context, host string, dnsType uint16) (ips []netip.Addr, err error) {\n\tip, err := netip.ParseAddr(host)\n\tif err == nil {\n\t\tip = ip.Unmap()\n\t\tisIPv4 := ip.Is4()\n\t\tif dnsType == D.TypeAAAA && !isIPv4 {\n\t\t\treturn []netip.Addr{ip}, nil\n\t\t} else if dnsType == D.TypeA && isIPv4 {\n\t\t\treturn []netip.Addr{ip}, nil\n\t\t} else {\n\t\t\treturn []netip.Addr{}, resolver.ErrIPVersion\n\t\t}\n\t}\n",
+		"func (r *Resolver) lookupIP(ctx context.Context, host string, dnsType uint16) (ips []netip.Addr, err error) {\n\tif ips, err, ok := r.tryLookupSingleFast(host, dnsType); ok {\n\t\treturn ips, err\n\t}\n",
+		"resolver.go lookupIP single fast path",
 	)
 
 	// util.go: D.Question key, zero-alloc minRecordsTTL/minMsgTTL/filterOutOPT, debug guards.

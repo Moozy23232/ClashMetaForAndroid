@@ -210,6 +210,7 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesCommonSource.resolve("ipsuffix.go"),
         rulesCommonSource.resolve("uid.go"),
         rulesCommonSource.resolve("geosite.go"),
+        rulesCommonSource.resolve("geoip.go"),
         trackerOverlay,
     )
     inputs.dir(rulesTools)
@@ -223,6 +224,7 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesOutput.resolve("ipsuffix.go"),
         rulesOutput.resolve("uid.go"),
         rulesOutput.resolve("geosite.go"),
+        rulesOutput.resolve("geoip.go"),
     )
     workingDir(rulesTools)
     commandLine("go", "run", "prepare.go", rulesCommonSource.absolutePath,
@@ -399,19 +401,33 @@ val prepareKcptunOverlay = tasks.register<Exec>("prepareKcptunOverlay") {
 val hysteriaUdpSource = file("src/foss/golang/clash/transport/hysteria/conns/udp")
 val hysteriaUdpTools = file("overlays/hysteria_udp")
 val hysteriaUdpOutput = layout.buildDirectory.dir("generated/hysteria_udp").get().asFile
-val combinedOverlay = hysteriaUdpOutput.resolve("overlay.json")
+val hysteriaUdpOverlay = hysteriaUdpOutput.resolve("overlay.json")
 val prepareHysteriaUdpOverlay = tasks.register<Exec>("prepareHysteriaUdpOverlay") {
     dependsOn(prepareKcptunOverlay)
     inputs.files(hysteriaUdpSource.resolve("hop.go"), kcptunOverlay)
     inputs.dir(hysteriaUdpTools)
-    outputs.files(combinedOverlay, hysteriaUdpOutput.resolve("hop.go"))
+    outputs.files(hysteriaUdpOverlay, hysteriaUdpOutput.resolve("hop.go"))
     workingDir(hysteriaUdpTools)
     commandLine("go", "run", "prepare.go", hysteriaUdpSource.absolutePath,
         kcptunOverlay.absolutePath, hysteriaUdpOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val mmdbSource = file("src/foss/golang/clash/component/mmdb")
+val mmdbTools = file("overlays/mmdb")
+val mmdbOutput = layout.buildDirectory.dir("generated/mmdb").get().asFile
+val combinedOverlay = mmdbOutput.resolve("overlay.json")
+val prepareMmdbOverlay = tasks.register<Exec>("prepareMmdbOverlay") {
     dependsOn(prepareHysteriaUdpOverlay)
+    inputs.files(mmdbSource.resolve("reader.go"), hysteriaUdpOverlay)
+    inputs.dir(mmdbTools)
+    outputs.files(combinedOverlay, mmdbOutput.resolve("reader.go"))
+    workingDir(mmdbTools)
+    commandLine("go", "run", "prepare.go", mmdbSource.absolutePath,
+        hysteriaUdpOverlay.absolutePath, mmdbOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareMmdbOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -436,6 +452,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(dialerTools)
     inputs.dir(kcptunTools)
     inputs.dir(hysteriaUdpTools)
+    inputs.dir(mmdbTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -458,6 +475,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         rulesOutput.resolve("ipsuffix.go"),
         rulesOutput.resolve("uid.go"),
         rulesOutput.resolve("geosite.go"),
+        rulesOutput.resolve("geoip.go"),
         trieOutput.resolve("domain.go"),
         trieOutput.resolve("domain_set.go"),
         snifferOutput.resolve("dispatcher.go"),
@@ -476,6 +494,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         dialerOutput.resolve("dialer.go"),
         kcptunOutput.resolve("client.go"),
         hysteriaUdpOutput.resolve("hop.go"),
+        mmdbOutput.resolve("reader.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -483,7 +502,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, and hysteria_udp overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, and mmdb overlays")
     }
 }
 
