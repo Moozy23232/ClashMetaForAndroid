@@ -13,8 +13,9 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, LF checkout.
 const (
-	resolverSHA = "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912"
-	utilSHA     = "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e"
+	resolverSHA   = "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912"
+	utilSHA       = "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e"
+	middlewareSHA = "1a5441041b42f7298fe75267839d3979e85ebd9c418adfc75b4e83d29565afff"
 )
 
 func must(err error) {
@@ -43,7 +44,7 @@ func main() {
 		must(err)
 		code := strings.ReplaceAll(string(data), "\r\n", "\n")
 		if hash := fmt.Sprintf("%x", sha256.Sum256([]byte(code))); hash != wantHash {
-			log.Fatalf("dns/%s changed (%s). Review DNS debug guards before updating the pin.", name, hash)
+			log.Fatalf("dns/%s changed (%s). Review DNS overlay before updating the pin.", name, hash)
 		}
 		return path, code
 	}
@@ -55,15 +56,65 @@ func main() {
 		return strings.Replace(code, from, to, 1)
 	}
 
+	// resolver.go: value-type D.Question cache key, debug-only msgToDomain, single time.Now() on hit.
 	resolverPath, resolverCode := loadVerified("resolver.go", resolverSHA)
 	resolverCode = replaceOne(
 		resolverCode,
-		"\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", domain, msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n",
-		"\t\tif log.Enabled(log.DEBUG) {\n\t\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", domain, msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\t}\n",
-		"resolver.go cache-hit debug log",
+		"type dnsCache interface {\n\tGetWithExpire(key string) (*D.Msg, time.Time, bool)\n\tSetWithExpire(key string, value *D.Msg, expire time.Time)\n\tClear()\n}",
+		"type dnsCache interface {\n\tGetWithExpire(key D.Question) (*D.Msg, time.Time, bool)\n\tSetWithExpire(key D.Question, value *D.Msg, expire time.Time)\n\tClear()\n}",
+		"dnsCache interface",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
+		"\t\treturn arc.New(arc.WithSize[string, *D.Msg](config.CacheMaxSize))\n",
+		"\t\treturn arc.New(arc.WithSize[D.Question, *D.Msg](config.CacheMaxSize))\n",
+		"newCache arc",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
+		"\t\treturn lru.New(lru.WithSize[string, *D.Msg](config.CacheMaxSize), lru.WithStale[string, *D.Msg](true))\n",
+		"\t\treturn lru.New(lru.WithSize[D.Question, *D.Msg](config.CacheMaxSize), lru.WithStale[D.Question, *D.Msg](true))\n",
+		"newCache lru",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
+		"\tdomain := msgToDomain(m)\n\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", domain, msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(time.Until(expireTime).Seconds()))\n\t\t}\n\t\treturn\n\t}",
+		"\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tif log.Enabled(log.DEBUG) {\n\t\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", msgToDomain(m), msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\t}\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(expireTime.Sub(now).Seconds()))\n\t\t}\n\t\treturn\n\t}",
+		"resolver.go cache-hit fast path",
 	)
 
+	// util.go: D.Question key, zero-alloc minRecordsTTL/minMsgTTL/filterOutOPT, debug guards.
 	utilPath, utilCode := loadVerified("util.go", utilSHA)
+	utilCode = replaceOne(
+		utilCode,
+		"func minimalTTL(records []D.RR) uint32 {\n\trr := lo.MinBy(records, func(r1 D.RR, r2 D.RR) bool {\n\t\treturn r1.Header().Ttl < r2.Header().Ttl\n\t})\n\tif rr == nil {\n\t\treturn 0\n\t}\n\treturn rr.Header().Ttl\n}",
+		"func minimalTTL(records []D.RR) uint32 {\n\treturn minRecordsTTL(records)\n}",
+		"util.go minimalTTL",
+	)
+	utilCode = replaceOne(
+		utilCode,
+		"\tmsg, expireTime, hit := c.GetWithExpire(q.String())\n",
+		"\tmsg, expireTime, hit := c.GetWithExpire(q)\n",
+		"util.go getMsgFromCache key",
+	)
+	utilCode = replaceOne(
+		utilCode,
+		"\tmsg.Extra = lo.Filter(msg.Extra, func(rr D.RR, index int) bool {\n\t\treturn rr.Header().Rrtype != D.TypeOPT\n\t})\n",
+		"\tmsg.Extra = filterOutOPT(msg.Extra)\n",
+		"util.go filterOutOPT",
+	)
+	utilCode = replaceOne(
+		utilCode,
+		"\t\tttl = minimalTTL(lo.Concat(msg.Answer, msg.Ns, msg.Extra))\n",
+		"\t\tttl = minMsgTTL(msg.Answer, msg.Ns, msg.Extra)\n",
+		"util.go minMsgTTL",
+	)
+	utilCode = replaceOne(
+		utilCode,
+		"\tc.SetWithExpire(q.String(), msg, time.Now().Add(time.Duration(ttl)*time.Second))\n",
+		"\tc.SetWithExpire(q, msg, time.Now().Add(time.Duration(ttl)*time.Second))\n",
+		"util.go putMsgToCache key",
+	)
 	utilCode = replaceOne(
 		utilCode,
 		"\t\t\tlog.Debugln(\"[DNS] resolve %s %s from %s\", domain, qTypeStr, client.Address())\n",
@@ -77,30 +128,55 @@ func main() {
 		"util.go response debug log",
 	)
 
+	// middleware.go: hoist time.Now() out of answer loop, guard q.String() on error.
+	middlewarePath, middlewareCode := loadVerified("middleware.go", middlewareSHA)
+	middlewareCode = replaceOne(
+		middlewareCode,
+		"\t\t\thost := strings.TrimRight(q.Name, \".\")\n\n\t\t\tfor _, ans := range msg.Answer {\n",
+		"\t\t\thost := strings.TrimRight(q.Name, \".\")\n\t\t\tvar now time.Time\n\n\t\t\tfor _, ans := range msg.Answer {\n",
+		"middleware.go now declaration",
+	)
+	middlewareCode = replaceOne(
+		middlewareCode,
+		"\t\t\t\tmapping.SetWithExpire(ip, host, time.Now().Add(time.Second*time.Duration(ttl)))\n",
+		"\t\t\t\tif now.IsZero() {\n\t\t\t\t\tnow = time.Now()\n\t\t\t\t}\n\t\t\t\tmapping.SetWithExpire(ip, host, now.Add(time.Second*time.Duration(ttl)))\n",
+		"middleware.go lazy now reuse",
+	)
+	middlewareCode = replaceOne(
+		middlewareCode,
+		"\t\t\tlog.Debugln(\"[DNS Server] Exchange %s failed: %v\", q.String(), err)\n",
+		"\t\t\tif log.Enabled(log.DEBUG) {\n\t\t\t\tlog.Debugln(\"[DNS Server] Exchange %s failed: %v\", q.String(), err)\n\t\t\t}\n",
+		"middleware.go withResolver debug guard",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	if len(overlay.Replace) == 0 || overlay.Replace[resolverPath] != "" || overlay.Replace[utilPath] != "" {
+	if len(overlay.Replace) == 0 || overlay.Replace[resolverPath] != "" || overlay.Replace[utilPath] != "" || overlay.Replace[middlewarePath] != "" {
 		log.Fatal("invalid input overlay")
 	}
 
 	must(os.MkdirAll(out, 0o755))
-	resolverOut := filepath.Join(out, "resolver.go")
-	utilOut := filepath.Join(out, "util.go")
-	must(os.WriteFile(resolverOut, []byte(resolverCode), 0o644))
-	must(os.WriteFile(utilOut, []byte(utilCode), 0o644))
-	overlay.Replace[resolverPath] = resolverOut
-	overlay.Replace[utilPath] = utilOut
-
-	testDest := filepath.Join(src, "fast_log_test.go")
-	if _, err := os.Stat(testDest); !os.IsNotExist(err) || overlay.Replace[testDest] != "" {
-		log.Fatalf("unexpected file %s", testDest)
+	writeOut := func(orig, name, content string) {
+		dest := filepath.Join(out, name)
+		must(os.WriteFile(dest, []byte(content), 0o644))
+		overlay.Replace[orig] = dest
 	}
-	overlay.Replace[testDest] = filepath.Join(here, "dns", "fast_log_test.go")
+	writeOut(resolverPath, "resolver.go", resolverCode)
+	writeOut(utilPath, "util.go", utilCode)
+	writeOut(middlewarePath, "middleware.go", middlewareCode)
+
+	for _, name := range []string{"fast_dns.go", "fast_log_test.go"} {
+		dest := filepath.Join(src, name)
+		if _, err := os.Stat(dest); !os.IsNotExist(err) || overlay.Replace[dest] != "" {
+			log.Fatalf("unexpected file %s", dest)
+		}
+		overlay.Replace[dest] = filepath.Join(here, "dns", name)
+	}
 
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android DNS debug-log guard overlay for resolver.go and util.go")
+	fmt.Println("Prepared Android DNS D.Question cache key, in-place TTL/OPT, and debug-guard overlay")
 }

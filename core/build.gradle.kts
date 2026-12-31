@@ -146,9 +146,9 @@ val dnsOutput = layout.buildDirectory.dir("generated/dns").get().asFile
 val dnsOverlay = dnsOutput.resolve("overlay.json")
 val prepareDnsOverlay = tasks.register<Exec>("prepareDnsOverlay") {
     dependsOn(prepareLogOverlay)
-    inputs.files(dnsSource.resolve("resolver.go"), dnsSource.resolve("util.go"), logOverlay)
+    inputs.files(dnsSource.resolve("resolver.go"), dnsSource.resolve("util.go"), dnsSource.resolve("middleware.go"), logOverlay)
     inputs.dir(dnsTools)
-    outputs.files(dnsOverlay, dnsOutput.resolve("resolver.go"), dnsOutput.resolve("util.go"))
+    outputs.files(dnsOverlay, dnsOutput.resolve("resolver.go"), dnsOutput.resolve("util.go"), dnsOutput.resolve("middleware.go"))
     workingDir(dnsTools)
     commandLine("go", "run", "prepare.go", dnsSource.absolutePath,
         logOverlay.absolutePath, dnsOutput.absolutePath)
@@ -251,19 +251,33 @@ val prepareSnifferOverlay = tasks.register<Exec>("prepareSnifferOverlay") {
 
 val tunnelFastTools = file("overlays/tunnel_fast")
 val tunnelFastOutput = layout.buildDirectory.dir("generated/tunnel_fast").get().asFile
-val combinedOverlay = tunnelFastOutput.resolve("overlay.json")
+val tunnelFastOverlay = tunnelFastOutput.resolve("overlay.json")
 val prepareTunnelFastOverlay = tasks.register<Exec>("prepareTunnelFastOverlay") {
     dependsOn(prepareSnifferOverlay)
     inputs.files(udpSource.resolve("tunnel.go"), snifferOverlay)
     inputs.dir(tunnelFastTools)
-    outputs.files(combinedOverlay, tunnelFastOutput.resolve("tunnel.go"))
+    outputs.files(tunnelFastOverlay, tunnelFastOutput.resolve("tunnel.go"))
     workingDir(tunnelFastTools)
     commandLine("go", "run", "prepare.go", udpSource.absolutePath,
         snifferOverlay.absolutePath, tunnelFastOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val singledoSource = file("src/foss/golang/clash/common/singledo")
+val singledoTools = file("overlays/singledo")
+val singledoOutput = layout.buildDirectory.dir("generated/singledo").get().asFile
+val combinedOverlay = singledoOutput.resolve("overlay.json")
+val prepareSingledoOverlay = tasks.register<Exec>("prepareSingledoOverlay") {
     dependsOn(prepareTunnelFastOverlay)
+    inputs.files(singledoSource.resolve("singledo.go"), tunnelFastOverlay)
+    inputs.dir(singledoTools)
+    outputs.files(combinedOverlay, singledoOutput.resolve("singledo.go"))
+    workingDir(singledoTools)
+    commandLine("go", "run", "prepare.go", singledoSource.absolutePath,
+        tunnelFastOverlay.absolutePath, singledoOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareSingledoOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -279,6 +293,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(trieTools)
     inputs.dir(snifferTools)
     inputs.dir(tunnelFastTools)
+    inputs.dir(singledoTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -289,6 +304,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         logOutput.resolve("log.go"),
         dnsOutput.resolve("resolver.go"),
         dnsOutput.resolve("util.go"),
+        dnsOutput.resolve("middleware.go"),
         lruOutput.resolve("lrucache.go"),
         udpOutput.resolve("connection.go"),
         trackerOutput.resolve("tracker.go"),
@@ -300,6 +316,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         trieOutput.resolve("domain_set.go"),
         snifferOutput.resolve("dispatcher.go"),
         tunnelFastOutput.resolve("tunnel.go"),
+        singledoOutput.resolve("singledo.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -307,7 +324,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, and tunnel_fast overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, and singledo overlays")
     }
 }
 
