@@ -429,7 +429,7 @@ val prepareMmdbOverlay = tasks.register<Exec>("prepareMmdbOverlay") {
 val clashRoot = file("src/foss/golang/clash")
 val transportFastTools = file("overlays/transport_fast")
 val transportFastOutput = layout.buildDirectory.dir("generated/transport_fast").get().asFile
-val combinedOverlay = transportFastOutput.resolve("overlay.json")
+val transportFastOverlay = transportFastOutput.resolve("overlay.json")
 val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOverlay") {
     dependsOn(prepareMmdbOverlay)
     inputs.files(
@@ -442,7 +442,7 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
     )
     inputs.dir(transportFastTools)
     outputs.files(
-        combinedOverlay,
+        transportFastOverlay,
         transportFastOutput.resolve("vless_packet.go"),
         transportFastOutput.resolve("trojan.go"),
         transportFastOutput.resolve("socks5.go"),
@@ -454,8 +454,54 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         mmdbOverlay.absolutePath, transportFastOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val metadataTools = file("overlays/metadata")
+val metadataOutput = layout.buildDirectory.dir("generated/metadata").get().asFile
+val metadataOverlay = metadataOutput.resolve("overlay.json")
+val prepareMetadataOverlay = tasks.register<Exec>("prepareMetadataOverlay") {
     dependsOn(prepareTransportFastOverlay)
+    inputs.files(
+        clashRoot.resolve("constant/metadata.go"),
+        transportFastOverlay,
+    )
+    inputs.dir(metadataTools)
+    outputs.files(
+        metadataOverlay,
+        metadataOutput.resolve("metadata.go"),
+    )
+    workingDir(metadataTools)
+    commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
+        transportFastOverlay.absolutePath, metadataOutput.absolutePath)
+}
+
+val tuicTools = file("overlays/tuic")
+val tuicOutput = layout.buildDirectory.dir("generated/tuic").get().asFile
+val combinedOverlay = tuicOutput.resolve("overlay.json")
+val prepareTuicOverlay = tasks.register<Exec>("prepareTuicOverlay") {
+    dependsOn(prepareMetadataOverlay)
+    inputs.files(
+        clashRoot.resolve("transport/tuic/pool_client.go"),
+        clashRoot.resolve("transport/tuic/v4/client.go"),
+        clashRoot.resolve("transport/tuic/v4/protocol.go"),
+        clashRoot.resolve("transport/tuic/v5/client.go"),
+        clashRoot.resolve("transport/tuic/v5/protocol.go"),
+        metadataOverlay,
+    )
+    inputs.dir(tuicTools)
+    outputs.files(
+        combinedOverlay,
+        tuicOutput.resolve("pool_client.go"),
+        tuicOutput.resolve("v4_client.go"),
+        tuicOutput.resolve("v4_protocol.go"),
+        tuicOutput.resolve("v5_client.go"),
+        tuicOutput.resolve("v5_protocol.go"),
+    )
+    workingDir(tuicTools)
+    commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
+        metadataOverlay.absolutePath, tuicOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareTuicOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -482,6 +528,8 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(hysteriaUdpTools)
     inputs.dir(mmdbTools)
     inputs.dir(transportFastTools)
+    inputs.dir(metadataTools)
+    inputs.dir(tuicTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -529,6 +577,12 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         transportFastOutput.resolve("socks5.go"),
         transportFastOutput.resolve("vmess_chunk.go"),
         transportFastOutput.resolve("vmess_aead.go"),
+        metadataOutput.resolve("metadata.go"),
+        tuicOutput.resolve("pool_client.go"),
+        tuicOutput.resolve("v4_client.go"),
+        tuicOutput.resolve("v4_protocol.go"),
+        tuicOutput.resolve("v5_client.go"),
+        tuicOutput.resolve("v5_protocol.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -536,7 +590,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, and transport_fast overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, transport_fast, metadata, and tuic overlays")
     }
 }
 

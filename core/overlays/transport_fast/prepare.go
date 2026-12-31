@@ -69,7 +69,7 @@ func main() {
 	vlessCode = replaceOne(
 		vlessCode,
 		"\tvar length uint16\n\terr := binary.Read(c.Conn, binary.BigEndian, &length)\n\tif err != nil {\n\t\treturn 0, nil, err\n\t}",
-		"\tvar hdr [2]byte\n\t_, err := io.ReadFull(c.Conn, hdr[:])\n\tif err != nil {\n\t\treturn 0, nil, err\n\t}\n\tlength := binary.BigEndian.Uint16(hdr[:])",
+		"\tvar hdr []byte\n\tif len(b) >= 2 {\n\t\thdr = b[:2]\n\t} else {\n\t\tvar tmp [2]byte\n\t\thdr = tmp[:]\n\t}\n\t_, err := io.ReadFull(c.Conn, hdr)\n\tif err != nil {\n\t\treturn 0, nil, err\n\t}\n\tlength := binary.BigEndian.Uint16(hdr)",
 		"vless PacketConn.ReadFrom",
 	)
 	vlessCode = replaceOne(
