@@ -30,6 +30,11 @@ func configureLogcat(cfg *config.Config) {
 	logcatLevel.Store(int32(level))
 }
 
+// LogcatFloorLevel returns the minimum log level mirrored to Android logd.
+func LogcatFloorLevel() log.LogLevel {
+	return log.LogLevel(logcatLevel.Load())
+}
+
 // MirrorToLogcat only governs Android's system log, not the app's log subscriber.
 func MirrorToLogcat(event log.Event) bool {
 	return event.LogLevel >= log.LogLevel(logcatLevel.Load()) || strings.HasPrefix(event.Payload, "[APP]")

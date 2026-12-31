@@ -20,13 +20,9 @@ type message struct {
 }
 
 func init() {
+	mirrorCh := make(chan log.Event, 256)
 	go func() {
-		sub := log.Subscribe()
-		defer log.UnSubscribe(sub)
-
-		for msg := range sub {
-			// The observable also sends messages below the configured
-			// level. Skip them before allocating a C string or entering logd.
+		for msg := range mirrorCh {
 			if !config.MirrorToLogcat(msg) {
 				continue
 			}
@@ -46,6 +42,12 @@ func init() {
 			}
 		}
 	}()
+	log.SetMirror(config.LogcatFloorLevel, func(msg log.Event) {
+		select {
+		case mirrorCh <- msg:
+		default:
+		}
+	})
 }
 
 //export subscribeLogcat
