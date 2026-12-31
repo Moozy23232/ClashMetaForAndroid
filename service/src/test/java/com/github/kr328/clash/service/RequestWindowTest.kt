@@ -131,6 +131,40 @@ class RequestWindowTest {
         assertTrue(pages > 1)
         assertEquals(RequestWindow.HISTORY, ids.size)
         assertEquals(1200L, cursor)
+        // The bounded deque has wrapped. The last two rows and a one-row append
+        // must be read relative to its logical head, not its backing array.
+        assertEquals(listOf("1198", "1199"), w.page("window", 1198, true, uptime)
+            .rows("ended").map { it.getString("id") })
+        frame = sample(1201)
+        w.sample(600_500, 600_500)
+        val incremental = w.page("window", cursor, true, uptime)
+        assertTrue(incremental.rows("live").isEmpty())
+        assertEquals("1200", incremental.rows("ended").single().getString("id"))
+        assertFalse(incremental.getBoolean("more"))
+        assertEquals(1201L, incremental.getLong("cursor"))
+        assertEquals("177", w.page("window", 0, true, uptime).rows("ended").first().getString("id"))
+    }
+
+    @Test fun failedFrameKeepsPreviousRowsAndRatesOnlyUseValidConsecutiveCounters() {
+        val w = RequestWindow("session", { frame }, { -1 })
+        fun live(t: Long, value: String): JSONObject {
+            frame = value
+            w.sample(t, t)
+            return w.page("session", 0, false, t).rows("live").single()
+        }
+        assertFalse(live(0, sample(7, 100)).has("upRate"))
+        val good = live(500, sample(7, 200))
+        assertEquals(200, good.getInt("upRate"))
+        assertEquals(0, good.getInt("downRate"))
+        val bad = """{"total":2,"rows":[{"id":"8","start":0,"route":"proxy"},{}]}"""
+        assertEquals(good.toString(), live(1000, bad).toString())
+        assertTrue(w.failure)
+        assertFalse(live(1500, sample(7, 250)).has("upRate"))
+        val reset = live(2000, sample(7, 5).replace("\"down\":90", "\"down\":130"))
+        assertFalse(reset.has("upRate"))
+        assertEquals(80, reset.getInt("downRate"))
+        assertFalse(live(5001, sample(7, 6)).has("upRate"))
+        assertTrue(w.page("session", 0, false, 5001).rows("ended").isEmpty())
     }
 
     @Test fun immutableFirstClassificationSurvivesPartialAndLateReads() {

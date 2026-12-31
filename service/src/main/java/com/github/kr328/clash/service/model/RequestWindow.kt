@@ -2,7 +2,6 @@ package com.github.kr328.clash.service.model
 
 import android.os.Bundle
 import org.json.JSONObject
-import java.util.ArrayDeque
 
 /**
  * Only the VPN process retains samples. The tracker has no Leave subscription, so an
@@ -14,7 +13,7 @@ internal class RequestWindow(
     private val read: () -> String,
     private val owner: (String) -> Int,
 ) {
-    private val active = linkedMapOf<String, JSONObject>()
+    private var active = linkedMapOf<String, JSONObject>()
     // The same active ID may briefly leave a truncated window. Keep its first
     // observation across gaps, never reinterpret it using a new same-named adapter.
     private data class First(
@@ -74,6 +73,11 @@ internal class RequestWindow(
         }
     }
 
+    private fun JSONObject.addRate(previous: JSONObject, elapsed: Long, bytes: String, rate: String) {
+        val delta = getLong(bytes) - previous.getLong(bytes)
+        if (delta >= 0) put(rate, (delta * 1000.0 / elapsed).toLong())
+    }
+
     fun sample(time: Long, wall: Long, lookupOwners: Boolean = true) {
         try {
             val frame = JSONObject(read())
@@ -90,10 +94,8 @@ internal class RequestWindow(
                 row.getString("route")
                 row.put("seen", wall)
                 if (previous != null && time > sampledAt && time - sampledAt <= 3000 && !failure) {
-                    for (field in listOf("up", "down")) {
-                        val delta = row.getLong(field) - previous.getLong(field)
-                        if (delta >= 0) row.put(field + "Rate", (delta * 1000.0 / (time - sampledAt)).toLong())
-                    }
+                    row.addRate(previous, time - sampledAt, "up", "upRate")
+                    row.addRate(previous, time - sampledAt, "down", "downRate")
                 }
                 next[key] = row
             }
@@ -111,8 +113,8 @@ internal class RequestWindow(
             } else partial = true
             if (total == next.size) firstRoutes.keys.retainAll(next.keys)
             while (firstRoutes.size > HISTORY) firstRoutes.remove(firstRoutes.keys.first())
-            active.clear()
-            active.putAll(next)
+            // Publish the complete frame only after resolving against the previous one.
+            active = next
             count = total
             sampledAt = time
             failure = false
@@ -136,17 +138,13 @@ internal class RequestWindow(
                 chars += value.length
             }
         }
-        if (cursor < serial) {
-            val skip = (cursor - first).toInt()
-            val iterator = ended.iterator()
-            repeat(skip) { iterator.next() }
-            while (iterator.hasNext()) {
-                val value = iterator.next()
-                if (chars + value.length > PAGE) break
-                chars += value.length
-                history += value
-                cursor++
-            }
+        // Kotlin ArrayDeque indexes from the logical head, including after wraparound.
+        while (cursor < serial) {
+            val value = ended[(cursor - first).toInt()]
+            if (chars + value.length > PAGE) break
+            chars += value.length
+            history += value
+            cursor++
         }
         return Bundle().apply {
             putString("session", id)
