@@ -157,19 +157,33 @@ val prepareDnsOverlay = tasks.register<Exec>("prepareDnsOverlay") {
 val lruSource = file("src/foss/golang/clash/common/lru")
 val lruTools = file("overlays/lru")
 val lruOutput = layout.buildDirectory.dir("generated/lru").get().asFile
-val combinedOverlay = lruOutput.resolve("overlay.json")
+val lruOverlay = lruOutput.resolve("overlay.json")
 val prepareLruOverlay = tasks.register<Exec>("prepareLruOverlay") {
     dependsOn(prepareDnsOverlay)
     inputs.files(lruSource.resolve("lrucache.go"), dnsOverlay)
     inputs.dir(lruTools)
-    outputs.files(combinedOverlay, lruOutput.resolve("lrucache.go"))
+    outputs.files(lruOverlay, lruOutput.resolve("lrucache.go"))
     workingDir(lruTools)
     commandLine("go", "run", "prepare.go", lruSource.absolutePath,
         dnsOverlay.absolutePath, lruOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val udpSource = file("src/foss/golang/clash/tunnel")
+val udpTools = file("overlays/udp")
+val udpOutput = layout.buildDirectory.dir("generated/udp").get().asFile
+val combinedOverlay = udpOutput.resolve("overlay.json")
+val prepareUdpOverlay = tasks.register<Exec>("prepareUdpOverlay") {
     dependsOn(prepareLruOverlay)
+    inputs.files(udpSource.resolve("connection.go"), lruOverlay)
+    inputs.dir(udpTools)
+    outputs.files(combinedOverlay, udpOutput.resolve("connection.go"))
+    workingDir(udpTools)
+    commandLine("go", "run", "prepare.go", udpSource.absolutePath,
+        lruOverlay.absolutePath, udpOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareUdpOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -179,6 +193,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(logTools)
     inputs.dir(dnsTools)
     inputs.dir(lruTools)
+    inputs.dir(udpTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -190,6 +205,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         dnsOutput.resolve("resolver.go"),
         dnsOutput.resolve("util.go"),
         lruOutput.resolve("lrucache.go"),
+        udpOutput.resolve("connection.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -197,7 +213,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, and LRU overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, and UDP overlays")
     }
 }
 
