@@ -81,6 +81,9 @@ func groupChecks(group outboundgroup.ProxyGroup, manual bool) (checkTargets, uti
 // With no primary URL (e.g. a provider with only registered extra checks),
 // use the most recent real sample. Give timestamp ties a stable ordering.
 func (urls checkTargets) sample(p C.Proxy) (string, int) {
+	if sampler, ok := p.(interface{ SampleDelayForURL(string) (string, int) }); ok {
+		return sampler.SampleDelayForURL(urls[p])
+	}
 	history := p.ExtraDelayHistories()
 	target := urls[p]
 	if target == "" {

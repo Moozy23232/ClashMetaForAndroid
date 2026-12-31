@@ -265,19 +265,69 @@ val prepareTunnelFastOverlay = tasks.register<Exec>("prepareTunnelFastOverlay") 
 val singledoSource = file("src/foss/golang/clash/common/singledo")
 val singledoTools = file("overlays/singledo")
 val singledoOutput = layout.buildDirectory.dir("generated/singledo").get().asFile
-val combinedOverlay = singledoOutput.resolve("overlay.json")
+val singledoOverlay = singledoOutput.resolve("overlay.json")
 val prepareSingledoOverlay = tasks.register<Exec>("prepareSingledoOverlay") {
     dependsOn(prepareTunnelFastOverlay)
     inputs.files(singledoSource.resolve("singledo.go"), tunnelFastOverlay)
     inputs.dir(singledoTools)
-    outputs.files(combinedOverlay, singledoOutput.resolve("singledo.go"))
+    outputs.files(singledoOverlay, singledoOutput.resolve("singledo.go"))
     workingDir(singledoTools)
     commandLine("go", "run", "prepare.go", singledoSource.absolutePath,
         tunnelFastOverlay.absolutePath, singledoOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val queueSource = file("src/foss/golang/clash/common/queue")
+val queueTools = file("overlays/queue")
+val queueOutput = layout.buildDirectory.dir("generated/queue").get().asFile
+val queueOverlay = queueOutput.resolve("overlay.json")
+val prepareQueueOverlay = tasks.register<Exec>("prepareQueueOverlay") {
     dependsOn(prepareSingledoOverlay)
+    inputs.files(queueSource.resolve("queue.go"), singledoOverlay)
+    inputs.dir(queueTools)
+    outputs.files(queueOverlay, queueOutput.resolve("queue.go"))
+    workingDir(queueTools)
+    commandLine("go", "run", "prepare.go", queueSource.absolutePath,
+        singledoOverlay.absolutePath, queueOutput.absolutePath)
+}
+
+val adapterSource = file("src/foss/golang/clash/adapter")
+val adapterTools = file("overlays/adapter")
+val adapterOutput = layout.buildDirectory.dir("generated/adapter").get().asFile
+val adapterOverlay = adapterOutput.resolve("overlay.json")
+val prepareAdapterOverlay = tasks.register<Exec>("prepareAdapterOverlay") {
+    dependsOn(prepareQueueOverlay)
+    inputs.files(adapterSource.resolve("adapter.go"), queueOverlay)
+    inputs.dir(adapterTools)
+    outputs.files(adapterOverlay, adapterOutput.resolve("adapter.go"))
+    workingDir(adapterTools)
+    commandLine("go", "run", "prepare.go", adapterSource.absolutePath,
+        queueOverlay.absolutePath, adapterOutput.absolutePath)
+}
+
+val outboundGroupSource = file("src/foss/golang/clash/adapter/outboundgroup")
+val outboundGroupTools = file("overlays/outboundgroup")
+val outboundGroupOutput = layout.buildDirectory.dir("generated/outboundgroup").get().asFile
+val combinedOverlay = outboundGroupOutput.resolve("overlay.json")
+val prepareOutboundGroupOverlay = tasks.register<Exec>("prepareOutboundGroupOverlay") {
+    dependsOn(prepareAdapterOverlay)
+    inputs.files(
+        outboundGroupSource.resolve("groupbase.go"),
+        outboundGroupSource.resolve("selector.go"),
+        adapterOverlay,
+    )
+    inputs.dir(outboundGroupTools)
+    outputs.files(
+        combinedOverlay,
+        outboundGroupOutput.resolve("groupbase.go"),
+        outboundGroupOutput.resolve("selector.go"),
+    )
+    workingDir(outboundGroupTools)
+    commandLine("go", "run", "prepare.go", outboundGroupSource.absolutePath,
+        adapterOverlay.absolutePath, outboundGroupOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareOutboundGroupOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -294,6 +344,9 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(snifferTools)
     inputs.dir(tunnelFastTools)
     inputs.dir(singledoTools)
+    inputs.dir(queueTools)
+    inputs.dir(adapterTools)
+    inputs.dir(outboundGroupTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -317,6 +370,10 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         snifferOutput.resolve("dispatcher.go"),
         tunnelFastOutput.resolve("tunnel.go"),
         singledoOutput.resolve("singledo.go"),
+        queueOutput.resolve("queue.go"),
+        adapterOutput.resolve("adapter.go"),
+        outboundGroupOutput.resolve("groupbase.go"),
+        outboundGroupOutput.resolve("selector.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -324,7 +381,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, and singledo overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, and outboundgroup overlays")
     }
 }
 

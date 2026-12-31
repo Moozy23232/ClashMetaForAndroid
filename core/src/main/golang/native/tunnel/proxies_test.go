@@ -26,6 +26,13 @@ type namedBenchProxy struct {
 
 func (n *namedBenchProxy) Name() string { return n.name }
 
+func (n *namedBenchProxy) SampleDelayForURL(target string) (string, int) {
+	if s, ok := n.Proxy.(interface{ SampleDelayForURL(string) (string, int) }); ok {
+		return s.SampleDelayForURL(target)
+	}
+	return C.DefaultTestURL, 0
+}
+
 func TestConvertProxiesSlabAllocation(t *testing.T) {
 	proxies := makeBenchProxies(20)
 	got := convertProxies(proxies, nil, nil)
@@ -38,9 +45,9 @@ func TestConvertProxiesSlabAllocation(t *testing.T) {
 	allocs := testing.AllocsPerRun(50, func() {
 		_ = convertProxies(proxies, nil, nil)
 	})
-	// 2 allocations for result/backing slabs + 1 per proxy from upstream adapter.Proxy.ExtraDelayHistories().
-	if allocs > 22 {
-		t.Fatalf("expected slab allocation (<=22 allocs for 20 proxies), got %v", allocs)
+	// 2 allocations for result/backing slabs; SampleDelayForURL is zero-alloc.
+	if allocs > 3 {
+		t.Fatalf("expected slab allocation (<=3 allocs for 20 proxies), got %v", allocs)
 	}
 }
 
