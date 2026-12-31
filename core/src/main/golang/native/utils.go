@@ -1,10 +1,15 @@
 package main
 
+/*
+#include <stdlib.h>
+#include <string.h>
+*/
 import "C"
 
 import (
 	"encoding/json"
 	"reflect"
+	"unsafe"
 )
 
 func marshalJson(obj any) *C.char {
@@ -13,7 +18,15 @@ func marshalJson(obj any) *C.char {
 		panic(err.Error())
 	}
 
-	return C.CString(string(res))
+	ptr := C.malloc(C.size_t(len(res) + 1))
+	if ptr == nil {
+		panic("out of memory")
+	}
+	if len(res) > 0 {
+		C.memcpy(ptr, unsafe.Pointer(&res[0]), C.size_t(len(res)))
+	}
+	*(*byte)(unsafe.Add(ptr, len(res))) = 0
+	return (*C.char)(ptr)
 }
 
 func marshalString(obj any) *C.char {

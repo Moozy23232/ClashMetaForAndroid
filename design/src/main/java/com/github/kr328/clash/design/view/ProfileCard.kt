@@ -30,6 +30,12 @@ internal fun Context.profileColumns(width: Int): Int {
 class ProfileCard @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
+    companion object {
+        private val TITLE_TYPEFACE: Typeface by lazy {
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+    }
+
     private val accent = context.resolveThemedColor(R.attr.dashAccent)
     private val warning = context.resolveThemedColor(R.attr.dashDelayBad)
     private val chip = GradientDrawable().apply { cornerRadius = context.dp(16).toFloat() }
@@ -39,7 +45,7 @@ class ProfileCard @JvmOverloads constructor(
     private var lastTint = 0
     private var ageBucket = Long.MIN_VALUE
     private val title = context.widgetText(17, true).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = TITLE_TYPEFACE
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }

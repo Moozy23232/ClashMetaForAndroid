@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"bytes"
 	"container/heap"
 	"net/netip"
 	"sort"
@@ -47,7 +48,7 @@ type recentTrackers []*statistic.TrackerInfo
 func (q recentTrackers) Len() int { return len(q) }
 func (q recentTrackers) Less(i, j int) bool {
 	if q[i].Start.Equal(q[j].Start) {
-		return q[i].UUID.String() < q[j].UUID.String()
+		return bytes.Compare(q[i].UUID[:], q[j].UUID[:]) < 0
 	}
 	return q[i].Start.Before(q[j].Start)
 }
@@ -56,6 +57,22 @@ func (q *recentTrackers) Push(x any)   { *q = append(*q, x.(*statistic.TrackerIn
 func (q *recentTrackers) Pop() any     { old := *q; i := len(old) - 1; *q = old[:i]; return old[i] }
 
 func label(value string, limit int) string {
+	// Single-pass ASCII fast path for typical hostnames, process names, and rule labels.
+	asciiClean := true
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b < 0x20 || b >= 0x7f || b == '@' || b == '?' || b == '\\' || b == '/' {
+			asciiClean = false
+			break
+		}
+	}
+	if asciiClean {
+		if len(value) <= limit {
+			return value
+		}
+		return value[:limit] + "…"
+	}
+
 	if !utf8.ValidString(value) || strings.ContainsAny(value, "@?\\") ||
 		strings.Contains(value, "://") || strings.IndexFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 {
 		return ""
@@ -230,7 +247,7 @@ func sampleConnections(m *statistic.Manager, index adapterIndex) connectionSampl
 		batch.Total++
 		if len(newest) < maxLive {
 			heap.Push(&newest, info)
-		} else if info.Start.After(newest[0].Start) || (info.Start.Equal(newest[0].Start) && info.UUID.String() > newest[0].UUID.String()) {
+		} else if info.Start.After(newest[0].Start) || (info.Start.Equal(newest[0].Start) && bytes.Compare(info.UUID[:], newest[0].UUID[:]) > 0) {
 			newest[0] = info
 			heap.Fix(&newest, 0)
 		}
