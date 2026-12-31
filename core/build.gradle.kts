@@ -57,9 +57,31 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-afterEvaluate {
-    tasks.withType(GolangBuildTask::class.java).forEach {
-        it.inputs.dir(golangSource)
+// Only the generated Go build receives this overlay. Keep the pinned checkout intact.
+val sessionSource = file("src/foss/golang/clash/transport/anytls/session")
+val timerTools = file("overlays/anytls")
+val timerOutput = layout.buildDirectory.dir("generated/anytls").get().asFile
+val timerOverlay = timerOutput.resolve("overlay.json")
+val prepareAnyTlsOverlay = tasks.register<Exec>("prepareAnyTlsOverlay") {
+    inputs.file(sessionSource.resolve("client.go"))
+    inputs.dir(timerTools)
+    outputs.files(timerOverlay, timerOutput.resolve("client.go"))
+    workingDir(timerTools)
+    commandLine("go", "run", "prepare.go", sessionSource.absolutePath, timerOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareAnyTlsOverlay)
+    inputs.dir(golangSource)
+    inputs.dir(timerTools)
+    inputs.files(timerOverlay, timerOutput.resolve("client.go"))
+    val option = "-overlay=${timerOverlay.absolutePath}"
+    doFirst {
+        val build = this as GolangBuildTask
+        val command = build.commandLine
+        check(command.take(2) == listOf("go", "build"))
+        build.commandLine(command.take(2) + option + command.drop(2))
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay")
     }
 }
 
