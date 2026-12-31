@@ -171,19 +171,72 @@ val prepareLruOverlay = tasks.register<Exec>("prepareLruOverlay") {
 val udpSource = file("src/foss/golang/clash/tunnel")
 val udpTools = file("overlays/udp")
 val udpOutput = layout.buildDirectory.dir("generated/udp").get().asFile
-val combinedOverlay = udpOutput.resolve("overlay.json")
+val udpOverlay = udpOutput.resolve("overlay.json")
 val prepareUdpOverlay = tasks.register<Exec>("prepareUdpOverlay") {
     dependsOn(prepareLruOverlay)
     inputs.files(udpSource.resolve("connection.go"), lruOverlay)
     inputs.dir(udpTools)
-    outputs.files(combinedOverlay, udpOutput.resolve("connection.go"))
+    outputs.files(udpOverlay, udpOutput.resolve("connection.go"))
     workingDir(udpTools)
     commandLine("go", "run", "prepare.go", udpSource.absolutePath,
         lruOverlay.absolutePath, udpOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val trackerTools = file("overlays/tracker")
+val trackerOutput = layout.buildDirectory.dir("generated/tracker").get().asFile
+val trackerOverlay = trackerOutput.resolve("overlay.json")
+val prepareTrackerOverlay = tasks.register<Exec>("prepareTrackerOverlay") {
     dependsOn(prepareUdpOverlay)
+    inputs.files(statisticSource.resolve("tracker.go"), udpOverlay)
+    inputs.dir(trackerTools)
+    outputs.files(trackerOverlay, trackerOutput.resolve("tracker.go"))
+    workingDir(trackerTools)
+    commandLine("go", "run", "prepare.go", statisticSource.absolutePath,
+        udpOverlay.absolutePath, trackerOutput.absolutePath)
+}
+
+val rulesCommonSource = file("src/foss/golang/clash/rules/common")
+val rulesTools = file("overlays/rules")
+val rulesOutput = layout.buildDirectory.dir("generated/rules").get().asFile
+val rulesOverlay = rulesOutput.resolve("overlay.json")
+val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
+    dependsOn(prepareTrackerOverlay)
+    inputs.files(
+        rulesCommonSource.resolve("domain_suffix.go"),
+        rulesCommonSource.resolve("domain_keyword.go"),
+        rulesCommonSource.resolve("domain.go"),
+        rulesCommonSource.resolve("process.go"),
+        trackerOverlay,
+    )
+    inputs.dir(rulesTools)
+    outputs.files(
+        rulesOverlay,
+        rulesOutput.resolve("domain_suffix.go"),
+        rulesOutput.resolve("domain_keyword.go"),
+        rulesOutput.resolve("domain.go"),
+        rulesOutput.resolve("process.go"),
+    )
+    workingDir(rulesTools)
+    commandLine("go", "run", "prepare.go", rulesCommonSource.absolutePath,
+        trackerOverlay.absolutePath, rulesOutput.absolutePath)
+}
+
+val trieSource = file("src/foss/golang/clash/component/trie")
+val trieTools = file("overlays/trie")
+val trieOutput = layout.buildDirectory.dir("generated/trie").get().asFile
+val combinedOverlay = trieOutput.resolve("overlay.json")
+val prepareTrieOverlay = tasks.register<Exec>("prepareTrieOverlay") {
+    dependsOn(prepareRulesOverlay)
+    inputs.files(trieSource.resolve("domain.go"), trieSource.resolve("domain_set.go"), rulesOverlay)
+    inputs.dir(trieTools)
+    outputs.files(combinedOverlay, trieOutput.resolve("domain.go"), trieOutput.resolve("domain_set.go"))
+    workingDir(trieTools)
+    commandLine("go", "run", "prepare.go", trieSource.absolutePath,
+        rulesOverlay.absolutePath, trieOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareTrieOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -194,6 +247,9 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(dnsTools)
     inputs.dir(lruTools)
     inputs.dir(udpTools)
+    inputs.dir(trackerTools)
+    inputs.dir(rulesTools)
+    inputs.dir(trieTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -206,6 +262,13 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         dnsOutput.resolve("util.go"),
         lruOutput.resolve("lrucache.go"),
         udpOutput.resolve("connection.go"),
+        trackerOutput.resolve("tracker.go"),
+        rulesOutput.resolve("domain_suffix.go"),
+        rulesOutput.resolve("domain_keyword.go"),
+        rulesOutput.resolve("domain.go"),
+        rulesOutput.resolve("process.go"),
+        trieOutput.resolve("domain.go"),
+        trieOutput.resolve("domain_set.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -213,7 +276,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, and UDP overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, and trie overlays")
     }
 }
 
