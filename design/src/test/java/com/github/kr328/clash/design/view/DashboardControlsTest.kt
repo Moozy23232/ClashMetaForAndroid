@@ -318,6 +318,23 @@ class DashboardControlsTest {
             slider.selected(2) // page selected by swipe
             settle(2)
             assertEquals(4, ticks.size)
+
+            // Begin on an unselected tab. Only candidate changes tick, never the
+            // initial pickup, repeated moves over one candidate or the release.
+            changes.clear()
+            ticks.clear()
+            send(1, MotionEvent.ACTION_DOWN)
+            send(1, MotionEvent.ACTION_MOVE, pitch * 0.37f)
+            assertTrue(ticks.isEmpty())
+            send(1, MotionEvent.ACTION_MOVE, pitch * 0.84f)
+            send(1, MotionEvent.ACTION_MOVE, pitch * 1.06f)
+            send(1, MotionEvent.ACTION_MOVE, pitch * 1.82f)
+            assertEquals(listOf(tick, tick), ticks)
+            assertTrue(changes.isEmpty())
+            send(1, MotionEvent.ACTION_UP, pitch * 1.94f)
+            settle(3)
+            assertEquals(listOf(3), changes)
+            assertEquals(listOf(tick, tick), ticks)
         }
     }
 }

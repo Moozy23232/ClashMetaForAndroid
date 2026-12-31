@@ -6,6 +6,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import kotlin.math.abs
@@ -30,6 +31,9 @@ internal class NavSlider(
     private var pressedIcon: View? = null
 
     init {
+        // Keep a second finger over another icon in this gesture, so POINTER_DOWN
+        // cancels the slide instead of dispatching a second independent click.
+        (row as? ViewGroup)?.isMotionEventSplittingEnabled = false
         row.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (dragging && (l != oldL || t != oldT || r != oldR || b != oldB)) endPress()
             position(animate = false)
@@ -68,10 +72,6 @@ internal class NavSlider(
                         endPress()
                     } else if (dragging || abs(dx) > slop) {
                         if (!dragging) {
-                            if (selected != index) {
-                                endPress()
-                                return@setOnTouchListener true
-                            }
                             dragging = true
                             row.parent?.requestDisallowInterceptTouchEvent(true)
                             indicator.animate().cancel()
