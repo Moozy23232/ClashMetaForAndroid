@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -131,6 +132,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         minHeight = dp(48)
         gravity = Gravity.CENTER
         setPadding(dp(13), dp(4), dp(13), dp(4))
+        minWidth = dp(48)
         isFocusable = true
         setOnClickListener { click() }
     }
@@ -183,9 +185,10 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         setPaddingRelative(dp(16), dp(6), 0, dp(6))
     }
     private val adapter = Rows()
+    private val manager = LinearLayoutManager(context)
     private val list = RecyclerView(context).apply {
         id = R.id.requests_list
-        layoutManager = LinearLayoutManager(context)
+        layoutManager = manager
         adapter = this@RequestsDesign.adapter
         itemAnimator = null
         setHasFixedSize(true)
@@ -198,9 +201,25 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
     private var windowEdges = Insets.NONE
+    private var keyboardOpen = false
+    private var compactSearch = false
+    private var firstMatch = RecyclerView.NO_POSITION
+    private fun atFirstMatch() = firstMatch != RecyclerView.NO_POSITION &&
+        list.scrollState == RecyclerView.SCROLL_STATE_IDLE && manager.findViewByPosition(firstMatch)?.top == list.paddingTop
+
     private val bar = row()
     private val controls = row()
     private val filters = row()
+    private val options = row()
+    // Reserve four count digits (1,024 history entries) so live updates never
+    // flip the number of rows. No text measuring on the refresh path.
+    private val filterWidths = chips.map {
+        val text = if (it.id == R.id.requests_all) "${it.text} 1024" else it.text
+        kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, it.paint)).toInt()
+    }
+    private val singleRowWidth = chips.indices.sumOf { i ->
+        maxOf(dp(48), filterWidths[i] + chips[i].paddingLeft + chips[i].paddingRight)
+    }
     private val tabStrip = strip(row().apply {
         addView(live)
         addView(ended)
@@ -236,9 +255,32 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             if (controls.orientation != direction) {
                 controls.orientation = direction
                 tabStrip.layoutParams = if (stack) LayoutParams(MATCH_PARENT, WRAP_CONTENT) else weight()
-                record.layoutParams = LayoutParams(if (stack) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT)
+                record.layoutParams = LayoutParams(if (stack) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT).apply {
+                    if (stack) topMargin = dp(4)
+                }
             }
-            controls.visibility = if (height < dp(232)) GONE else VISIBLE
+            // Keep the sort target outside both rows. The strip can still scroll if
+            // even two labels exceed the available width (e.g. split screen).
+            val room = width - filters.paddingLeft - filters.paddingRight - sort.layoutParams.width
+            // In a short split window there may be no keyboard to dismiss.
+            // Keep the session controls and a scrollable strip in that case.
+            val wrap = height >= dp(if (keyboardOpen) 240 else 376) && room < singleRowWidth
+            val flow = if (wrap) VERTICAL else HORIZONTAL
+            if (options.orientation != flow) {
+                options.orientation = flow
+                val inset = dp(if (wrap) 8 else 13)
+                chips.forEachIndexed { i, chip ->
+                    chip.setPadding(inset, chip.paddingTop, inset, chip.paddingBottom)
+                    chip.minWidth = if (wrap) {
+                        maxOf(dp(48), maxOf(filterWidths[i % 2], filterWidths[i % 2 + 2]) + 2 * inset)
+                    } else dp(48)
+                }
+                for (i in 0 until options.childCount) {
+                    options.getChildAt(i).layoutParams = LayoutParams(if (wrap) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT)
+                }
+            }
+            // A short IME viewport must still have room for a target and its route.
+            controls.visibility = if (height < dp(if (wrap) 376 else 232)) GONE else VISIBLE
             bar.visibility = if (height < dp(184)) GONE else VISIBLE
             filters.visibility = if (height < dp(132)) GONE else VISIBLE
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -259,9 +301,12 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         controls.addView(record)
         controls.setPaddingRelative(dp(6), dp(4), dp(10), dp(4))
         root.addView(controls, MATCH_PARENT, WRAP_CONTENT)
-        val options = row()
-        chips.forEach { options.addView(it) }
-        filters.addView(strip(options), weight())
+        for (pair in chips.chunked(2)) {
+            options.addView(row().apply {
+                pair.forEach { addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f)) }
+            }, WRAP_CONTENT, WRAP_CONTENT)
+        }
+        filters.addView(strip(options).apply { isFillViewport = true }, weight())
         updateSort()
         filters.addView(sort)
         filters.setPaddingRelative(dp(6), 0, dp(4), 0)
@@ -272,6 +317,24 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             addView(empty, MATCH_PARENT, MATCH_PARENT)
         }
         root.addView(pane, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // On Android 10 a posted click may run between a consumed dispatch
+        // and the IME insets. Track the last laid-out keyboard viewport.
+        list.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            if (keyboardOpen) {
+                val short = bottom - top in 1 until dp(if (largeType) 240 else 128)
+                // Opening the keyboard again need not change the query. Only
+                // advance from the very top, never from a user's reading position.
+                if (short && !compactSearch && search.hasFocus() && search.text.isNotBlank()) {
+                    list.post {
+                        if (compactSearch && search.hasFocus() && search.text.isNotBlank() &&
+                            list.scrollState == RecyclerView.SCROLL_STATE_IDLE && !list.canScrollVertically(-1)) {
+                            anchorMatch(adapter.currentList)
+                        }
+                    }
+                }
+                compactSearch = short
+            }
+        }
         val field = row().apply {
             background = shape(card, 28)
             addView(search, weight())
@@ -303,9 +366,22 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     }
 
     private fun applyWindowInsets(insets: WindowInsetsCompat) {
+        // No window geometry survives consumption. Keep the last layout and
+        // keyboard state, but still accept real zero edges in immersive windows.
+        if (insets.isConsumed) return
         val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
         // Insets are physical window edges. The keyboard overlaps navigation.
+        // Before Android 11 the reported system-bar bottom can include the IME.
+        val open = ime > insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
+        // An empty system-bar dispatch alone is not evidence of keyboard dismissal.
+        if (!open && safe != Insets.NONE && firstMatch != RecyclerView.NO_POSITION) {
+            // Restore the recording status and minute only if the reader hasn't scrolled.
+            if (atFirstMatch()) manager.scrollToPositionWithOffset(0, 0)
+            firstMatch = RecyclerView.NO_POSITION
+        }
+        if (!open && safe != Insets.NONE) compactSearch = false
+        keyboardOpen = open
         val next = Insets.of(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime))
         if (windowEdges != next) {
             windowEdges = next
@@ -318,6 +394,15 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         isHorizontalFadingEdgeEnabled = true
         setFadingEdgeLength(dp(12))
         addView(content)
+        // A split window can collapse two rows into one horizontal strip.
+        // Keep its selection in view on resize, without fighting manual scrolling.
+        addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (content.width > width && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                val selected = if (content === options) chips[(filter?.ordinal ?: -1) + 1]
+                    else if (past) ended else live
+                selected.requestRectangleOnScreen(Rect(0, 0, selected.width, selected.height), true)
+            }
+        }
     }
 
     private fun TextView.update(next: String) {
@@ -366,6 +451,11 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         redraw(true)
     }
 
+    private fun anchorMatch(rows: List<Cell>) {
+        firstMatch = rows.indexOfFirst { it.item != null }
+        if (firstMatch != RecyclerView.NO_POSITION) manager.scrollToPositionWithOffset(firstMatch, 0)
+    }
+
     private fun redraw(reset: Boolean) {
         if (live.isSelected != !past) live.mark(!past)
         if (ended.isSelected != past || ended.background == null) ended.mark(past)
@@ -400,8 +490,18 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             past -> R.string.requests_none_ended
             else -> R.string.requests_none
         })
-        val top = reset || (!list.canScrollVertically(-1) && list.scrollState == RecyclerView.SCROLL_STATE_IDLE)
-        adapter.submitList(visible) { if (top && visible.isNotEmpty()) list.scrollToPosition(0) }
+        val follow = !reset && atFirstMatch()
+        val top = reset || follow || (!list.canScrollVertically(-1) && list.scrollState == RecyclerView.SCROLL_STATE_IDLE)
+        adapter.submitList(visible) {
+            if (top && visible.isNotEmpty() && (!follow || atFirstMatch())) {
+                // With a large keyboard the recording status and minute can fill the
+                // viewport. Anchor a filtered search on its first match. Both headings
+                // stay reachable above it, and clearing the query returns to the top.
+                val shortSearch = (reset || follow) && query.isNotEmpty() && search.hasFocus() && compactSearch
+                if (shortSearch) anchorMatch(visible) else firstMatch = RecyclerView.NO_POSITION
+                if (firstMatch == RecyclerView.NO_POSITION) list.scrollToPosition(0)
+            }
+        }
     }
 
     private fun confirm(title: Int, body: Int, action: Action) {
@@ -450,8 +550,14 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         }
         return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
     }
-    private fun rate(row: ObservedConnection) = if (row.upRate == null || row.downRate == null) "—"
-        else "↑ ${bytes(row.upRate)}/s   ↓ ${bytes(row.downRate)}/s"
+    private fun rate(row: ObservedConnection, compact: Boolean = false): String {
+        val up = row.upRate ?: return "—"
+        val down = row.downRate ?: return "—"
+        if (!compact) return "↑ ${bytes(up)}/s   ↓ ${bytes(down)}/s"
+        // Allow a wrap between directions, not between the value and its unit.
+        fun speed(n: Long) = bytes(n).replace(' ', '\u202f') + "/\u2060s"
+        return "↑\u202f${speed(up)}  ↓\u202f${speed(down)}"
+    }
 
     private fun owner(row: ObservedConnection) = row.app.ifEmpty {
         if (row.uid > 0) "UID ${row.uid}" else row.process.ifEmpty { context.getString(R.string.requests_incomplete) }
@@ -500,8 +606,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         val icon = ImageView(context)
         val host = label(16, primary, true)
         val time = label(12, secondary).apply { typeface = Typeface.MONOSPACE }
-        val chain = label(14)
-        val name = label(12, secondary)
+        val chain = label(14).apply { if (largeType) maxLines = 2 }
+        val name = label(12, secondary).apply { if (largeType) maxLines = 2 }
         val traffic = label(12, secondary).apply { maxLines = if (largeType) 5 else 2 }
         var bound: Cell? = null
         private var shownRate = ""
@@ -514,16 +620,26 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             container.background = ripple(card, 22)
             container.minimumHeight = dp(76)
             container.isFocusable = true
-            container.addView(icon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
+            // Keep the icon beside the host. At large scales give the route, app
+            // and counters the full card width below that two-line heading.
+            val top = if (largeType) row().also { container.addView(it, MATCH_PARENT, WRAP_CONTENT) } else container
+            top.addView(icon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
             val info = row(true)
-            val header = row()
-            header.addView(host, weight())
-            if (!largeType) header.addView(time, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) })
-            info.addView(header, MATCH_PARENT, WRAP_CONTENT)
-            if (largeType) info.addView(time, MATCH_PARENT, WRAP_CONTENT)
-            for (field in listOf(chain, name, traffic)) info.addView(field,
+            top.addView(info, weight())
+            val details = if (largeType) {
+                for (field in listOf(host, time, chain, name, traffic)) field.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                info.addView(host, MATCH_PARENT, WRAP_CONTENT)
+                info.addView(time, MATCH_PARENT, WRAP_CONTENT)
+                container
+            } else {
+                val header = row()
+                header.addView(host, weight())
+                header.addView(time, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) })
+                info.addView(header, MATCH_PARENT, WRAP_CONTENT)
+                info
+            }
+            for (field in listOf(chain, name, traffic)) details.addView(field,
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
-            container.addView(info, weight())
             container.setOnClickListener { bound?.let { cell -> cell.item?.let { detail(it, cell.closed) } } }
         }
 
@@ -557,7 +673,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                 previous.upRate == r.upRate && previous.downRate == r.downRate) return
             val summary = context.getString(R.string.requests_total, bytes(r.up + r.down))
             if (!cell.closed && (previous == null || previous.upRate != r.upRate || previous.downRate != r.downRate)) {
-                shownRate = rate(r)
+                shownRate = rate(r, compact = largeType)
             }
             val value = if (cell.closed) summary else shownRate + (if (largeType) "\n" else "   ") + summary
             if (traffic.text != value) traffic.text = value
@@ -585,7 +701,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
 
         override fun getItemViewType(position: Int) = if (getItem(position).item == null) 0 else 1
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
-            if (type == 1) ConnectionHolder(row()) else Heading(label(13, secondary).apply {
+            if (type == 1) ConnectionHolder(row(largeType)) else Heading(label(13, secondary).apply {
                 maxLines = 4
                 setPadding(dp(8), dp(9), dp(8), dp(8))
                 layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
