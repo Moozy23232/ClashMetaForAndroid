@@ -211,6 +211,8 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesCommonSource.resolve("uid.go"),
         rulesCommonSource.resolve("geosite.go"),
         rulesCommonSource.resolve("geoip.go"),
+        rulesCommonSource.resolve("ipasn.go"),
+        rulesCommonSource.resolve("domain_wildcard.go"),
         trackerOverlay,
     )
     inputs.dir(rulesTools)
@@ -225,6 +227,8 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesOutput.resolve("uid.go"),
         rulesOutput.resolve("geosite.go"),
         rulesOutput.resolve("geoip.go"),
+        rulesOutput.resolve("ipasn.go"),
+        rulesOutput.resolve("domain_wildcard.go"),
     )
     workingDir(rulesTools)
     commandLine("go", "run", "prepare.go", rulesCommonSource.absolutePath,
@@ -438,6 +442,7 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         clashRoot.resolve("transport/socks5/socks5.go"),
         clashRoot.resolve("transport/vmess/chunk.go"),
         clashRoot.resolve("transport/vmess/aead.go"),
+        clashRoot.resolve("transport/shadowsocks/shadowaead/stream.go"),
         mmdbOverlay,
     )
     inputs.dir(transportFastTools)
@@ -448,6 +453,7 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         transportFastOutput.resolve("socks5.go"),
         transportFastOutput.resolve("vmess_chunk.go"),
         transportFastOutput.resolve("vmess_aead.go"),
+        transportFastOutput.resolve("shadowaead_stream.go"),
     )
     workingDir(transportFastTools)
     commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
@@ -553,6 +559,8 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         rulesOutput.resolve("uid.go"),
         rulesOutput.resolve("geosite.go"),
         rulesOutput.resolve("geoip.go"),
+        rulesOutput.resolve("ipasn.go"),
+        rulesOutput.resolve("domain_wildcard.go"),
         trieOutput.resolve("domain.go"),
         trieOutput.resolve("domain_set.go"),
         snifferOutput.resolve("dispatcher.go"),
@@ -577,6 +585,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         transportFastOutput.resolve("socks5.go"),
         transportFastOutput.resolve("vmess_chunk.go"),
         transportFastOutput.resolve("vmess_aead.go"),
+        transportFastOutput.resolve("shadowaead_stream.go"),
         metadataOutput.resolve("metadata.go"),
         tuicOutput.resolve("pool_client.go"),
         tuicOutput.resolve("v4_client.go"),

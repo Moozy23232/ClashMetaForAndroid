@@ -214,3 +214,57 @@ func TestUidNonMatchNoWarnAndZeroAlloc(t *testing.T) {
 		t.Fatalf("UID=0 emitted %d warnings, want 1", warns)
 	}
 }
+
+func TestIPASNCachedAndDomainWildcard(t *testing.T) {
+	aDst := &ASN{asn: "13335", adapter: "PROXY", noResolveIP: true}
+	mDst := &C.Metadata{DstIP: netip.MustParseAddr("1.1.1.1"), DstIPASN: "13335 Cloudflare"}
+	if ok, ad := aDst.Match(mDst, C.RuleMatchHelper{}); !ok || ad != "PROXY" {
+		t.Fatalf("cached DstIPASN match = (%v, %q), want (true, PROXY)", ok, ad)
+	}
+	mDstMiss := &C.Metadata{DstIP: netip.MustParseAddr("8.8.8.8"), DstIPASN: "15169 Google"}
+	if ok, _ := aDst.Match(mDstMiss, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected DstIPASN match")
+	}
+	aSrc := &ASN{asn: "15169", adapter: "DIRECT", isSourceIP: true, noResolveIP: true}
+	mSrc := &C.Metadata{SrcIP: netip.MustParseAddr("8.8.8.8"), SrcIPASN: "15169"}
+	if ok, ad := aSrc.Match(mSrc, C.RuleMatchHelper{}); !ok || ad != "DIRECT" {
+		t.Fatalf("cached SrcIPASN match = (%v, %q), want (true, DIRECT)", ok, ad)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if ok, _ := aDst.Match(mDst, C.RuleMatchHelper{}); !ok {
+			t.Fatal("expected match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("cached ASN.Match allocs = %v, want 0", allocs)
+	}
+
+	dw, err := NewDomainWildcard("*.example.com", "PROXY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mWild := &C.Metadata{Host: "api.example.com"}
+	if ok, ad := dw.Match(mWild, C.RuleMatchHelper{}); !ok || ad != "PROXY" {
+		t.Fatalf("DomainWildcard lower ASCII = (%v, %q)", ok, ad)
+	}
+	if ok, _ := dw.Match(&C.Metadata{Host: "API.Example.COM"}, C.RuleMatchHelper{}); !ok {
+		t.Fatal("DomainWildcard upper ASCII failed")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if ok, _ := dw.Match(mWild, C.RuleMatchHelper{}); !ok {
+			t.Fatal("expected match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("DomainWildcard.Match lower ASCII allocs = %v, want 0", allocs)
+	}
+}
+
+func BenchmarkIPASNCached(b *testing.B) {
+	a := &ASN{asn: "13335", adapter: "PROXY", noResolveIP: true}
+	m := &C.Metadata{DstIP: netip.MustParseAddr("1.1.1.1"), DstIPASN: "13335 Cloudflare"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if ok, _ := a.Match(m, C.RuleMatchHelper{}); !ok {
+			b.Fatal("expected match")
+		}
+	}
+}

@@ -17,7 +17,8 @@ const (
 	trojanSHA      = "7bee68a84c0f01d4e4962787cd816b84a40f321c21e4bd299470b0ddd2f5f4c8"
 	socks5SHA      = "d1a79ea49d3567e4cd3d42477cb3984b1fee38fd3ccea6f5b435c70701e104fd"
 	vmessChunkSHA  = "dcb819d97c47b8951ac69c3a6d0539944f9181219c4a87955e76c12962ac13a9"
-	vmessAEADSHA   = "e3955162842ad32fd56cdeb02c2e7f889930e05b8d99510493db6cf95d332737"
+	vmessAEADSHA        = "e3955162842ad32fd56cdeb02c2e7f889930e05b8d99510493db6cf95d332737"
+	shadowaeadStreamSHA = "96b3f0af2380560a686bf8f5da2bd15f1756c350199420e91d0b321e671c9639"
 )
 
 func must(err error) {
@@ -164,11 +165,38 @@ func main() {
 		"vmess aeadReader Open err pool.Put",
 	)
 
+	// 6. transport/shadowsocks/shadowaead/stream.go: fix 17KB pool leaks + stack salt buffers.
+	ssStreamPath, ssStreamCode := loadVerified("transport/shadowsocks/shadowaead/stream.go", shadowaeadStreamSHA)
+	ssStreamCode = replaceOne(
+		ssStreamCode,
+		"\t\tb := pool.Get(bufSize)\n\t\tn, err := r.read(b)\n\t\tif err != nil {\n\t\t\treturn 0, err\n\t\t}",
+		"\t\tb := pool.Get(bufSize)\n\t\tn, err := r.read(b)\n\t\tif err != nil {\n\t\t\tpool.Put(b)\n\t\t\treturn 0, err\n\t\t}",
+		"shadowaead Reader.Read pool.Put on err",
+	)
+	ssStreamCode = replaceOne(
+		ssStreamCode,
+		"\t\tnr, er := r.read(r.buf)\n\t\tif er != nil {\n\t\t\tif er != io.EOF {\n\t\t\t\terr = er\n\t\t\t}\n\t\t\treturn\n\t\t}",
+		"\t\tnr, er := r.read(r.buf[:cap(r.buf)])\n\t\tif er != nil {\n\t\t\tpool.Put(r.buf[:cap(r.buf)])\n\t\t\tr.buf = nil\n\t\t\tr.off = 0\n\t\t\tif er != io.EOF {\n\t\t\t\terr = er\n\t\t\t}\n\t\t\treturn\n\t\t}",
+		"shadowaead Reader.WriteTo pool.Put on err",
+	)
+	ssStreamCode = replaceOne(
+		ssStreamCode,
+		"func (c *Conn) initReader() error {\n\tsalt := make([]byte, c.SaltSize())",
+		"func (c *Conn) initReader() error {\n\tvar saltBuf [64]byte\n\tvar salt []byte\n\tif n := c.SaltSize(); n <= len(saltBuf) {\n\t\tsalt = saltBuf[:n]\n\t} else {\n\t\tsalt = make([]byte, n)\n\t}",
+		"shadowaead Conn.initReader stack salt",
+	)
+	ssStreamCode = replaceOne(
+		ssStreamCode,
+		"func (c *Conn) initWriter() error {\n\tsalt := make([]byte, c.SaltSize())",
+		"func (c *Conn) initWriter() error {\n\tvar saltBuf [64]byte\n\tvar salt []byte\n\tif n := c.SaltSize(); n <= len(saltBuf) {\n\t\tsalt = saltBuf[:n]\n\t} else {\n\t\tsalt = make([]byte, n)\n\t}",
+		"shadowaead Conn.initWriter stack salt",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath} {
+	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath, ssStreamPath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -185,6 +213,7 @@ func main() {
 	writeOut(socks5Path, "socks5.go", socks5Code)
 	writeOut(chunkPath, "vmess_chunk.go", chunkCode)
 	writeOut(aeadPath, "vmess_aead.go", aeadCode)
+	writeOut(ssStreamPath, "shadowaead_stream.go", ssStreamCode)
 
 	extras := [][2]string{
 		{"transport/vless/fast_packet_test.go", "vless/fast_packet_test.go"},
@@ -192,6 +221,7 @@ func main() {
 		{"transport/trojan/fast_trojan_test.go", "trojan/fast_trojan_test.go"},
 		{"transport/socks5/fast_socks5_test.go", "socks5/fast_socks5_test.go"},
 		{"transport/vmess/fast_vmess_test.go", "vmess/fast_vmess_test.go"},
+		{"transport/shadowsocks/shadowaead/fast_stream_test.go", "shadowaead/fast_stream_test.go"},
 	}
 	for _, pair := range extras {
 		dest := filepath.Join(root, filepath.FromSlash(pair[0]))
@@ -204,5 +234,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android transport_fast overlay (vless, trojan, socks5, vmess chunk/aead)")
+	fmt.Println("Prepared Android transport_fast overlay (vless, trojan, socks5, vmess chunk/aead, shadowaead stream)")
 }

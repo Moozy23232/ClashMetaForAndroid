@@ -20,8 +20,10 @@ const (
 	ipcidrSHA        = "d17152dbb26dcb517d76398df5d89d75cc6f389128822deed8f891768bf9091a"
 	ipsuffixSHA      = "c4dacf95e6f5c8df770c0beb3f26bc20191a25ce0bd7d92357b6946beb517943"
 	uidSHA           = "5ca81bd516b46b1e3bf955af31937e09a8f3c80a3fabf3c489bc715c91dbcaaf"
-	geositeSHA       = "b8e567636eebc185543f89a7dc280d5eda4fe17ef001ce6528341cd01d6df84f"
-	geoipSHA         = "3fad2722bb1af00f0b23c27caf164de261be9e9b8a0ff5a34dace2647b74e66b"
+	geositeSHA        = "b8e567636eebc185543f89a7dc280d5eda4fe17ef001ce6528341cd01d6df84f"
+	geoipSHA          = "3fad2722bb1af00f0b23c27caf164de261be9e9b8a0ff5a34dace2647b74e66b"
+	ipasnSHA          = "e1d32a3214d9fc766fbd0a7f6a5dbc37c6198f521ad4c7447ac9e3d97c4926ee"
+	domainWildcardSHA = "a23ec692697f21602c88529fcbf2633b5c2fb490ff5a7980e432795e24bbb1a9"
 )
 
 func must(err error) {
@@ -160,11 +162,28 @@ func main() {
 	}
 	geoipCode = strings.ReplaceAll(geoipCode, "mmdb.IPInstance().LookupCode(ip.AsSlice())", "lookupGeoIPCodes(ip)")
 
+	ipasnPath, ipasnCode := loadVerified("ipasn.go", ipasnSHA)
+	ipasnCode = replaceOne(ipasnCode, "\t\"github.com/metacubex/mihomo/component/mmdb\"\n", "\t\"strings\"\n", "ipasn imports")
+	ipasnCode = replaceOne(
+		ipasnCode,
+		"\tasn, aso := mmdb.ASNInstance().LookupASN(ip.AsSlice())\n\tif a.isSourceIP {\n\t\tmetadata.SrcIPASN = asn + \" \" + aso\n\t} else {\n\t\tmetadata.DstIPASN = asn + \" \" + aso\n\t}\n\n\treturn a.asn == asn, a.adapter",
+		"\tvar cached string\n\tif a.isSourceIP {\n\t\tcached = metadata.SrcIPASN\n\t} else {\n\t\tcached = metadata.DstIPASN\n\t}\n\tif cached != \"\" {\n\t\tif idx := strings.IndexByte(cached, ' '); idx >= 0 {\n\t\t\treturn a.asn == cached[:idx], a.adapter\n\t\t}\n\t\treturn a.asn == cached, a.adapter\n\t}\n\n\tasn, aso := lookupASN(ip)\n\tif a.isSourceIP {\n\t\tmetadata.SrcIPASN = asn + \" \" + aso\n\t} else {\n\t\tmetadata.DstIPASN = asn + \" \" + aso\n\t}\n\n\treturn a.asn == asn, a.adapter",
+		"ASN.Match cached + stack lookup",
+	)
+
+	wildcardPath, wildcardCode := loadVerified("domain_wildcard.go", domainWildcardSHA)
+	wildcardCode = replaceOne(
+		wildcardCode,
+		"\tdomain := strings.ToLower(metadata.RuleHost())\n",
+		"\tdomain := lowerASCIIOrUnicode(metadata.RuleHost())\n",
+		"DomainWildcard.Match lowerASCIIOrUnicode",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath, ipcidrPath, ipsuffixPath, uidPath, geositePath, geoipPath} {
+	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath, ipcidrPath, ipsuffixPath, uidPath, geositePath, geoipPath, ipasnPath, wildcardPath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -185,6 +204,8 @@ func main() {
 	writeOut(uidPath, "uid.go", uidCode)
 	writeOut(geositePath, "geosite.go", geositeCode)
 	writeOut(geoipPath, "geoip.go", geoipCode)
+	writeOut(ipasnPath, "ipasn.go", ipasnCode)
+	writeOut(wildcardPath, "domain_wildcard.go", wildcardCode)
 
 	for _, name := range []string{"fast_rules.go", "fast_rules_test.go"} {
 		dest := filepath.Join(src, name)
@@ -197,5 +218,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android zero-alloc domain, process, ipcidr, ipsuffix, uid, geosite & geoip rule matching overlay")
+	fmt.Println("Prepared Android zero-alloc domain, wildcard, process, ipcidr, ipsuffix, uid, geosite, geoip & ipasn rule matching overlay")
 }

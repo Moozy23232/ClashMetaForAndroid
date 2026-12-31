@@ -106,3 +106,15 @@ func lookupGeoIPCodes(ip netip.Addr) []string {
 	}
 	return mmdb.IPInstance().LookupCode(nil)
 }
+
+func lookupASN(ip netip.Addr) (string, string) {
+	if ip.Is4() {
+		a4 := ip.As4()
+		return mmdb.ASNInstance().LookupASN(a4[:])
+	}
+	if ip.Is6() {
+		a16 := ip.As16()
+		return mmdb.ASNInstance().LookupASN(a16[:])
+	}
+	return mmdb.ASNInstance().LookupASN(nil)
+}
