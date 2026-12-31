@@ -299,6 +299,17 @@ class RequestsDesignTest {
                 assertTrue(list.height > 230 && list.childCount > 1)
                 val image = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
                 page.root.draw(Canvas(image))
+                val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+                if (dir != null && dark) {
+                    val name = when {
+                        width == 320 -> "requests_large_ltr.png"
+                        rtl -> "requests_dark_rtl.png"
+                        else -> "requests_dark_ltr.png"
+                    }
+                    java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                        image.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                }
                 image.recycle()
                 page.show(sample.copy(frozen = true, ended = List(1024) { entry(it + 10, Route.PROXY) }))
                 find<View>(R.id.requests_ended).performClick()

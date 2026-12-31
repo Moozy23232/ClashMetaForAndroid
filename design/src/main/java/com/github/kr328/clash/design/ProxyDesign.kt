@@ -135,7 +135,7 @@ class ProxyDesign(
     }
 
     suspend fun requestRedrawVisible() {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             redrawNodes()
         }
     }

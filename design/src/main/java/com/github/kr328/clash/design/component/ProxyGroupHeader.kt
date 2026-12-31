@@ -45,7 +45,8 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
     private val title = TextView(context).apply {
         setTextColor(fg)
         textSize = 16f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = TITLE_TYPEFACE
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -53,6 +54,7 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         setTextColor(secondary)
         textSize = 12f
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -166,5 +168,9 @@ class ProxyGroupHeader(context: Context, internal val pinned: Boolean = false) :
         test.setOnClickListener { testGroup() }
         test.isEnabled = !testing
         test.alpha = if (testing) 0.45f else 1f
+    }
+
+    companion object {
+        private val TITLE_TYPEFACE = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 }

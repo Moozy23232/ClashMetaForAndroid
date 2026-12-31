@@ -52,6 +52,7 @@
                     android:layout_marginTop="12dp"
                     android:layout_marginBottom="6dp"
                     android:text="@string/dash_tools_diagnostics"
+                    android:textAlignment="viewStart"
                     android:textAppearance="@style/SectionLabel" />
 
                 <com.github.kr328.clash.design.view.SettingsSection
@@ -102,6 +103,7 @@
                     android:layout_marginTop="28dp"
                     android:layout_marginBottom="6dp"
                     android:text="@string/tools_core_section"
+                    android:textAlignment="viewStart"
                     android:textAppearance="@style/SectionLabel" />
 
                 <com.github.kr328.clash.design.view.SettingsSection
@@ -159,6 +161,7 @@
                     android:layout_marginTop="28dp"
                     android:layout_marginBottom="6dp"
                     android:text="@string/settings"
+                    android:textAlignment="viewStart"
                     android:textAppearance="@style/SectionLabel" />
 
                 <com.github.kr328.clash.design.view.SettingsSection
@@ -212,6 +215,7 @@
                     android:layout_marginTop="28dp"
                     android:layout_marginBottom="6dp"
                     android:text="@string/dash_tools_support"
+                    android:textAlignment="viewStart"
                     android:textAppearance="@style/SectionLabel" />
 
                 <com.github.kr328.clash.design.view.SettingsSection

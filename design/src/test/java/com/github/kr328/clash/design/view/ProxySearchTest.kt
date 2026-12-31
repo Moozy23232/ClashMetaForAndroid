@@ -490,6 +490,13 @@ class ProxySearchTest {
                     assertEquals(9, groups.itemCount)
                     assertTrue(next() > folded)
                     assertEquals(90f, arrow().rotation, 0f)
+                    val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+                    if (dir != null) {
+                        val name = if (rtl) "proxy_light_rtl.png" else "proxy_dark_ltr.png"
+                        java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        }
+                    }
                 } else {
                     assertEquals(4, groups.itemCount)
                     assertEquals(folded, next())
