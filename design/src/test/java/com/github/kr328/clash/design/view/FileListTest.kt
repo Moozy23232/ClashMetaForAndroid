@@ -92,6 +92,19 @@ class FileListTest {
         assertTrue((0..2).all { menu(it).visibility == View.VISIBLE })
         val create = root.child<View>(R.id.new_view)
         assertEquals(View.VISIBLE, create.visibility)
+        if (android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.let { dir ->
+            val bmp = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val typed = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                canvas.drawColor(typed.data)
+            } else {
+                canvas.drawColor(0xFF141218.toInt())
+            }
+            root.draw(canvas)
+            java.io.File(dir, "files_dark_ltr.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
         create.performClick()
         assertEquals(FilesDesign.Request.ImportFile(null), next())
     }

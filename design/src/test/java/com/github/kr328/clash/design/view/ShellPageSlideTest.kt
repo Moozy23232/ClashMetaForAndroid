@@ -119,6 +119,14 @@ class ShellPageSlideTest {
                 assertEquals(listOf(item), tabs.map { view(it) }.filter { it.isSelected })
                 assertTrue(view(R.id.nav_update_badge).isShown)
             }
+            if (android.os.Build.VERSION.SDK_INT == 35 && width == 390 && rtl) System.getProperty("cmfa.screenshotDir")?.let { dir ->
+                val bmp = Bitmap.createBitmap(shell.root.width, shell.root.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.drawColor(0xFF141218.toInt())
+                shell.root.draw(canvas)
+                java.io.File(dir, "shell_bottom_nav_dark_rtl.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             // The system navigation inset belongs below the capsule, once.
             overlay.setPadding(0, 0, 0, 37)
             frames(2)

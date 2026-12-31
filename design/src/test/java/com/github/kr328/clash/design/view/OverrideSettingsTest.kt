@@ -113,6 +113,19 @@ class OverrideSettingsTest {
             assertEquals(first, scroll.scrollY)
             flush()
             layout()
+            if (android.os.Build.VERSION.SDK_INT == 35 && width == 720) System.getProperty("cmfa.screenshotDir")?.let { dir ->
+                val bmp = Bitmap.createBitmap(width, 844, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                val typed = android.util.TypedValue()
+                if (context.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                    canvas.drawColor(typed.data)
+                } else {
+                    canvas.drawColor(0xFF141218.toInt())
+                }
+                root.draw(canvas)
+                java.io.File(dir, "override_settings_dark_rtl.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             assertEquals(first, heading.top)
             assertEquals(first, scroll.scrollY)
             assertEquals("fixture-only", config.secret)

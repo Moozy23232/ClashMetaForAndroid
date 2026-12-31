@@ -118,7 +118,20 @@ class ProfileFormTest {
                 assertTrue(files.isEnabled && fields.all { it.isEnabled })
                 assertEquals(sample, form.read(true))
                 val bitmap = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
-                root.draw(Canvas(bitmap))
+                val canvas = Canvas(bitmap)
+                val typed = android.util.TypedValue()
+                if (ctx.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                    canvas.drawColor(typed.data)
+                } else {
+                    canvas.drawColor(0xFF141218.toInt())
+                }
+                root.draw(canvas)
+                if (android.os.Build.VERSION.SDK_INT == 35 && dark && width == 390) {
+                    System.getProperty("cmfa.screenshotDir")?.let { dir ->
+                        val name = if (rtl) "profile_form_dark_rtl.png" else "profile_form_dark_ltr.png"
+                        java.io.File(dir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    }
+                }
                 bitmap.recycle()
             }
     }
