@@ -147,4 +147,23 @@ class RequestFeedTest {
         assertEquals("Peer", identify(10104, b + ":sync").app)
         assertTrue(identify(10104, "com.example.other").app.isBlank())
     }
+
+    @Test fun protocolNormalizationHandlesTcpUdpAndOtherValues() {
+        val pkg = "com.example.net"
+        install(pkg, 10105, "Net")
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setPackagesForUid(10105, pkg)
+        val rows = listOf("tcp", "UDP", "icmp").mapIndexed { idx, net ->
+            JSONObject(row(idx + 1, "proxy"))
+                .put("net", net)
+                .put("uid", 10105)
+                .put("process", pkg)
+                .toString()
+        }
+        val feed = RequestFeed(RuntimeEnvironment.getApplication()) { _, _ ->
+            page("nets", 0).apply { putStringArrayList("live", ArrayList(rows)) }
+        }
+        val active = feed.read("read").active
+        assertEquals(listOf("TCP", "UDP", "ICMP"), active.map { it.network })
+        assertTrue(active.all { it.app == "Net" })
+    }
 }

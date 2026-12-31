@@ -46,6 +46,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         )
 
     private val notificationManager = NotificationManagerCompat.from(service)
+    private val bigTextStyle = NotificationCompat.BigTextStyle()
 
     override suspend fun run() = coroutineScope {
         val power = service.getSystemService<PowerManager>()
@@ -76,7 +77,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                 .setContentTitle(title)
                 .setContentText(speed)
                 .setSubText(totals)
-                .setStyle(NotificationCompat.BigTextStyle().bigText("$speed\n$totals"))
+                .setStyle(bigTextStyle.bigText("$speed\n$totals"))
                 .build()
             notificationManager.notify(R.id.nf_clash_status, notification)
         }
