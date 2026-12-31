@@ -224,19 +224,46 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
 val trieSource = file("src/foss/golang/clash/component/trie")
 val trieTools = file("overlays/trie")
 val trieOutput = layout.buildDirectory.dir("generated/trie").get().asFile
-val combinedOverlay = trieOutput.resolve("overlay.json")
+val trieOverlay = trieOutput.resolve("overlay.json")
 val prepareTrieOverlay = tasks.register<Exec>("prepareTrieOverlay") {
     dependsOn(prepareRulesOverlay)
     inputs.files(trieSource.resolve("domain.go"), trieSource.resolve("domain_set.go"), rulesOverlay)
     inputs.dir(trieTools)
-    outputs.files(combinedOverlay, trieOutput.resolve("domain.go"), trieOutput.resolve("domain_set.go"))
+    outputs.files(trieOverlay, trieOutput.resolve("domain.go"), trieOutput.resolve("domain_set.go"))
     workingDir(trieTools)
     commandLine("go", "run", "prepare.go", trieSource.absolutePath,
         rulesOverlay.absolutePath, trieOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val snifferSource = file("src/foss/golang/clash/component/sniffer")
+val snifferTools = file("overlays/sniffer")
+val snifferOutput = layout.buildDirectory.dir("generated/sniffer").get().asFile
+val snifferOverlay = snifferOutput.resolve("overlay.json")
+val prepareSnifferOverlay = tasks.register<Exec>("prepareSnifferOverlay") {
     dependsOn(prepareTrieOverlay)
+    inputs.files(snifferSource.resolve("dispatcher.go"), trieOverlay)
+    inputs.dir(snifferTools)
+    outputs.files(snifferOverlay, snifferOutput.resolve("dispatcher.go"))
+    workingDir(snifferTools)
+    commandLine("go", "run", "prepare.go", snifferSource.absolutePath,
+        trieOverlay.absolutePath, snifferOutput.absolutePath)
+}
+
+val tunnelFastTools = file("overlays/tunnel_fast")
+val tunnelFastOutput = layout.buildDirectory.dir("generated/tunnel_fast").get().asFile
+val combinedOverlay = tunnelFastOutput.resolve("overlay.json")
+val prepareTunnelFastOverlay = tasks.register<Exec>("prepareTunnelFastOverlay") {
+    dependsOn(prepareSnifferOverlay)
+    inputs.files(udpSource.resolve("tunnel.go"), snifferOverlay)
+    inputs.dir(tunnelFastTools)
+    outputs.files(combinedOverlay, tunnelFastOutput.resolve("tunnel.go"))
+    workingDir(tunnelFastTools)
+    commandLine("go", "run", "prepare.go", udpSource.absolutePath,
+        snifferOverlay.absolutePath, tunnelFastOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareTunnelFastOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -250,6 +277,8 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(trackerTools)
     inputs.dir(rulesTools)
     inputs.dir(trieTools)
+    inputs.dir(snifferTools)
+    inputs.dir(tunnelFastTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -269,6 +298,8 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         rulesOutput.resolve("process.go"),
         trieOutput.resolve("domain.go"),
         trieOutput.resolve("domain_set.go"),
+        snifferOutput.resolve("dispatcher.go"),
+        tunnelFastOutput.resolve("tunnel.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -276,7 +307,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, and trie overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, and tunnel_fast overlays")
     }
 }
 
