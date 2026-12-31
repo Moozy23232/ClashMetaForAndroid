@@ -45,7 +45,7 @@ abstract class Design<R>(val context: Context) :
         duration: ToastDuration,
         configure: Snackbar.() -> Unit = {}
     ) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             val host = toastHost?.get()?.takeIf { it.isAttachedToWindow }
             val anchor = toastAnchor?.get()?.takeIf { it.isAttachedToWindow }
             val embedded = host != null && anchor != null

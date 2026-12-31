@@ -149,7 +149,7 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
     @Suppress("BlockingMethodInNonBlockingContext")
     private suspend fun writeLogTo(messages: List<LogMessage>, file: LogFile, uri: Uri) {
         LogcatFilter(OutputStreamWriter(contentResolver.openOutputStream(uri)), this).use {
-            withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main.immediate) {
                 withModelProgressBar {
                     configure {
                         isIndeterminate = true

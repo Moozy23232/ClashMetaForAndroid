@@ -223,7 +223,12 @@ class ProxyGroupPickerTest {
             val initial = open()
             initial.list().verifyCheck(15)
             if (android.os.Build.VERSION.SDK_INT == 35 && rtl) System.getProperty("cmfa.screenshotDir")?.let { dir ->
-                val popupView = checkNotNull(ShadowApplication.getInstance().latestPopupWindow?.contentView)
+                val popup = checkNotNull(ShadowApplication.getInstance().latestPopupWindow)
+                val popupView = checkNotNull(popup.contentView)
+                val bg = popup.background
+                val insets = Rect().also { bg?.getPadding(it) }
+                val popupW = popup.width.takeIf { it > 0 } ?: (popupView.width + insets.left + insets.right)
+                val popupH = popup.height.takeIf { it > 0 } ?: (popupView.height + insets.top + insets.bottom)
                 val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bmp)
                 canvas.drawColor(0xFFF7F2FA.toInt())
@@ -231,8 +236,22 @@ class ProxyGroupPickerTest {
                 canvas.save()
                 val anchorLoc = location(anchor)
                 val rootLoc = location(root)
-                canvas.translate((anchorLoc[0] - rootLoc[0] - popupView.width + anchor.width).coerceAtLeast(8).toFloat(),
-                    (anchorLoc[1] - rootLoc[1] + anchor.height).toFloat())
+                val margin = (12 * root.resources.displayMetrics.density).toInt()
+                val gap = (6 * root.resources.displayMetrics.density).toInt()
+                val left = (anchorLoc[0] - rootLoc[0]).coerceIn(margin, (root.width - margin - popupW).coerceAtLeast(margin))
+                val top = anchorLoc[1] - rootLoc[1] + anchor.height + gap
+                canvas.translate(left.toFloat(), top.toFloat())
+                bg?.apply {
+                    setBounds(0, 0, popupW, popupH)
+                    draw(canvas)
+                }
+                canvas.translate(insets.left.toFloat(), insets.top.toFloat())
+                canvas.clipRect(
+                    0,
+                    0,
+                    (popupW - insets.left - insets.right).coerceAtLeast(0),
+                    (popupH - insets.top - insets.bottom).coerceAtLeast(0)
+                )
                 popupView.draw(canvas)
                 canvas.restore()
                 java.io.File(dir, "proxy_picker_light_large_rtl.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
