@@ -140,6 +140,35 @@ class RequestsInsetsTest {
         }
     }
 
+    @Test @Config(qualifiers = "w320dp-h640dp-mdpi", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun consumedDispatchBetweenKeyboardFramesDoesNotMoveSearchOrRestoreControls() {
+        host(dark = false, rtl = false) { decor, page ->
+            val search = checkNotNull(page.root.findViewById<EditText>(R.id.requests_search))
+            val record = checkNotNull(page.root.findViewById<View>(R.id.requests_record))
+            frame(decor, 320, 640, 36, 48)
+            search.requestFocus()
+            search.setText("news")
+            frame(decor, 320, 640, 36, 48, ime = 270)
+            checkSafe(page, 0, 36, 0, 270)
+            assertFalse(record.isShown)
+            val consumed = checkNotNull(WindowInsetsCompat.CONSUMED.toWindowInsets())
+            assertTrue(consumed.isConsumed)
+            decor.dispatchApplyWindowInsets(consumed)
+            decor.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, 320, 640)
+            checkSafe(page, 0, 36, 0, 270)
+            assertFalse(record.isShown)
+            frame(decor, 320, 640, 36, 48, ime = 294)
+            checkSafe(page, 0, 36, 0, 294)
+            frame(decor, 320, 640, 0, 0)
+            checkSafe(page, 0, 0, 0, 0)
+            assertTrue(record.isShown)
+            assertEquals("news", search.text.toString())
+        }
+    }
+
     @Test fun alreadyResizedContentOnlyReservesTheRemainingEdges() {
         host(dark = true, rtl = false) { decor, page ->
             val content = page.root.parent as ViewGroup

@@ -366,12 +366,15 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     }
 
     private fun applyWindowInsets(insets: WindowInsetsCompat) {
+        // No window geometry survives consumption. Keep the last layout and
+        // keyboard state, but still accept real zero edges in immersive windows.
+        if (insets.isConsumed) return
         val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
         // Insets are physical window edges. The keyboard overlaps navigation.
         // Before Android 11 the reported system-bar bottom can include the IME.
         val open = ime > insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
-        // A consumed/transient empty dispatch is not evidence of keyboard dismissal.
+        // An empty system-bar dispatch alone is not evidence of keyboard dismissal.
         if (!open && safe != Insets.NONE && firstMatch != RecyclerView.NO_POSITION) {
             // Restore the recording status and minute only if the reader hasn't scrolled.
             if (atFirstMatch()) manager.scrollToPositionWithOffset(0, 0)
