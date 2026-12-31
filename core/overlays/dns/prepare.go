@@ -78,6 +78,12 @@ func main() {
 	)
 	resolverCode = replaceOne(
 		resolverCode,
+		"\tips, err = r.lookupIP(ctx, host, D.TypeA)\n\tvar waitIPv6 *time.Timer\n",
+		"\tips, err = r.lookupIP(ctx, host, D.TypeA)\n\tselect {\n\tcase ipv6s, open := <-ch:\n\t\tif !open && err != nil {\n\t\t\treturn nil, resolver.ErrIPNotFound\n\t\t}\n\t\treturn append(ips, ipv6s...), nil\n\tdefault:\n\t}\n\tvar waitIPv6 *time.Timer\n",
+		"resolver.go LookupIP ready fast path",
+	)
+	resolverCode = replaceOne(
+		resolverCode,
 		"\tdomain := msgToDomain(m)\n\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", domain, msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(time.Until(expireTime).Seconds()))\n\t\t}\n\t\treturn\n\t}",
 		"\tmsg, expireTime, hit := getMsgFromCache(r.cache, q)\n\tif hit {\n\t\tif log.Enabled(log.DEBUG) {\n\t\t\tlog.Debugln(\"[DNS] cache hit %s --> %s, expire at %s\", msgToDomain(m), msgToLogString(msg), expireTime.Format(\"2006-01-02 15:04:05\"))\n\t\t}\n\t\tnow := time.Now()\n\t\tif expireTime.Before(now) {\n\t\t\tsetMsgTTL(msg, uint32(1)) // Continue fetch\n\t\t\tcontinueFetch = true\n\t\t} else {\n\t\t\t// updating TTL by subtracting common delta time from each DNS record\n\t\t\tupdateMsgTTL(msg, uint32(expireTime.Sub(now).Seconds()))\n\t\t}\n\t\treturn\n\t}",
 		"resolver.go cache-hit fast path",

@@ -1,10 +1,12 @@
 package common
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/log"
 )
 
 func TestFastRuleMatchers(t *testing.T) {
@@ -51,6 +53,63 @@ func TestFastRuleMatchers(t *testing.T) {
 	}
 }
 
+func TestIPCIDRPayloadAndIPSuffixZeroAlloc(t *testing.T) {
+	cidr, err := NewIPCIDR("192.0.2.0/24", "DIRECT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cidr.Payload(); got != "192.0.2.0/24" {
+		t.Fatalf("IPCIDR.Payload() = %q, want 192.0.2.0/24", got)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if cidr.Payload() == "" {
+			t.Fatal("empty")
+		}
+	}); allocs != 0 {
+		t.Fatalf("IPCIDR.Payload() allocs = %v, want 0", allocs)
+	}
+
+	s4, err := NewIPSuffix("0.0.0.10/8", "PROXY", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s6, err := NewIPSuffix("::1234/16", "PROXY", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m4 := &C.Metadata{DstIP: netip.MustParseAddr("198.51.100.10")}
+	m4Miss := &C.Metadata{DstIP: netip.MustParseAddr("198.51.100.11")}
+	m4Mapped := &C.Metadata{DstIP: netip.MustParseAddr("::ffff:198.51.100.10")}
+	m6 := &C.Metadata{DstIP: netip.MustParseAddr("2001:db8::1234")}
+	mInvalid := &C.Metadata{}
+
+	if ok, _ := s4.Match(m4, C.RuleMatchHelper{}); !ok {
+		t.Fatal("expected v4 IPSuffix match")
+	}
+	if ok, _ := s4.Match(m4Miss, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected v4 IPSuffix match")
+	}
+	if ok, _ := s4.Match(m4Mapped, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected v4-in-v6 IPSuffix match against v4 rule")
+	}
+	if ok, _ := s6.Match(m6, C.RuleMatchHelper{}); !ok {
+		t.Fatal("expected v6 IPSuffix match")
+	}
+	if ok, _ := s4.Match(mInvalid, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected invalid IPSuffix match")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if ok, _ := s4.Match(m4, C.RuleMatchHelper{}); !ok {
+			t.Fatal("expected match")
+		}
+		if ok, _ := s6.Match(m6, C.RuleMatchHelper{}); !ok {
+			t.Fatal("expected match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("IPSuffix.Match() allocs = %v, want 0", allocs)
+	}
+}
+
 func BenchmarkDomainSuffixScan(b *testing.B) {
 	ds := NewDomainSuffix("githubusercontent.com", "PROXY")
 	m := &C.Metadata{Host: "API.example-service.com"}
@@ -71,4 +130,87 @@ func BenchmarkDomainSuffixScan(b *testing.B) {
 			_ = strings.HasSuffix(d, "."+suffix) || d == suffix
 		}
 	})
+}
+
+func BenchmarkIPCIDRPayload(b *testing.B) {
+	cidr, err := NewIPCIDR("192.0.2.0/24", "DIRECT")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Run("cached", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if cidr.Payload() == "" {
+				b.Fatal("empty")
+			}
+		}
+	})
+	b.Run("upstream-ipnet-string", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if cidr.ipnet.String() == "" {
+				b.Fatal("empty")
+			}
+		}
+	})
+}
+
+func BenchmarkIPSuffixMatch(b *testing.B) {
+	s4, err := NewIPSuffix("0.0.0.10/8", "PROXY", false, true)
+	if err != nil {
+		b.Fatal(err)
+	}
+	m4 := &C.Metadata{DstIP: netip.MustParseAddr("198.51.100.10")}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if ok, _ := s4.Match(m4, C.RuleMatchHelper{}); !ok {
+			b.Fatal("no match")
+		}
+	}
+}
+
+func TestUidNonMatchNoWarnAndZeroAlloc(t *testing.T) {
+	orig := log.Level()
+	defer log.SetLevel(orig)
+	defer log.SetMirror(nil, nil)
+
+	var warns int
+	log.SetLevel(log.WARNING)
+	log.SetMirror(func() log.LogLevel { return log.WARNING }, func(e log.Event) {
+		if e.LogLevel == log.WARNING {
+			warns++
+		}
+	})
+
+	u, err := NewUid("10999", "PROXY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonMatch := &C.Metadata{Host: "api.example.com", Uid: 10123}
+	if ok, _ := u.Match(nonMatch, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected UID match")
+	}
+	if warns != 0 {
+		t.Fatalf("non-matching valid UID emitted %d warnings, want 0", warns)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if ok, _ := u.Match(nonMatch, C.RuleMatchHelper{}); ok {
+			t.Fatal("unexpected UID match")
+		}
+	}); allocs != 0 {
+		t.Fatalf("Uid.Match() non-match allocs = %v, want 0", allocs)
+	}
+
+	match := &C.Metadata{Host: "api.example.com", Uid: 10999}
+	if ok, adapter := u.Match(match, C.RuleMatchHelper{}); !ok || adapter != "PROXY" {
+		t.Fatalf("Uid.Match() match = (%v, %q), want (true, PROXY)", ok, adapter)
+	}
+
+	missing := &C.Metadata{Host: "api.example.com", Uid: 0}
+	if ok, _ := u.Match(missing, C.RuleMatchHelper{}); ok {
+		t.Fatal("unexpected UID=0 match")
+	}
+	if warns != 1 {
+		t.Fatalf("UID=0 emitted %d warnings, want 1", warns)
+	}
 }

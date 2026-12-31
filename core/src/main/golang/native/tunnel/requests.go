@@ -2,9 +2,7 @@ package tunnel
 
 import (
 	"bytes"
-	"container/heap"
 	"net/netip"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,18 +41,58 @@ type connectionSample struct {
 
 const maxLive = 128
 
+var emptyConnectionRows = []connectionRow{}
+
 type recentTrackers []*statistic.TrackerInfo
 
-func (q recentTrackers) Len() int { return len(q) }
-func (q recentTrackers) Less(i, j int) bool {
-	if q[i].Start.Equal(q[j].Start) {
-		return bytes.Compare(q[i].UUID[:], q[j].UUID[:]) < 0
+func trackerOlder(a, b *statistic.TrackerInfo) bool {
+	if a.Start.Equal(b.Start) {
+		return bytes.Compare(a.UUID[:], b.UUID[:]) < 0
 	}
-	return q[i].Start.Before(q[j].Start)
+	return a.Start.Before(b.Start)
 }
-func (q recentTrackers) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
-func (q *recentTrackers) Push(x any)   { *q = append(*q, x.(*statistic.TrackerInfo)) }
-func (q *recentTrackers) Pop() any     { old := *q; i := len(old) - 1; *q = old[:i]; return old[i] }
+
+func (q recentTrackers) Len() int           { return len(q) }
+func (q recentTrackers) Less(i, j int) bool { return trackerOlder(q[i], q[j]) }
+func (q recentTrackers) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+
+type recentEntry struct {
+	info *statistic.TrackerInfo
+	id   string
+}
+
+func pushRecent(h []recentEntry, e recentEntry) []recentEntry {
+	i := len(h)
+	h = append(h, e)
+	for i > 0 {
+		p := (i - 1) / 2
+		if !trackerOlder(h[i].info, h[p].info) {
+			break
+		}
+		h[i], h[p] = h[p], h[i]
+		i = p
+	}
+	return h
+}
+
+func siftDownRecent(h []recentEntry, i int) {
+	n := len(h)
+	for {
+		left := 2*i + 1
+		if left >= n {
+			break
+		}
+		smallest := left
+		if right := left + 1; right < n && trackerOlder(h[right].info, h[left].info) {
+			smallest = right
+		}
+		if !trackerOlder(h[smallest].info, h[i].info) {
+			break
+		}
+		h[i], h[smallest] = h[smallest], h[i]
+		i = smallest
+	}
+}
 
 func label(value string, limit int) string {
 	// Single-pass ASCII fast path for typical hostnames, process names, and rule labels.
@@ -203,15 +241,25 @@ func (a *adapterIndex) terminal(info *statistic.TrackerInfo) C.Proxy {
 		if p.Version() != epoch.version {
 			return nil
 		}
+		if a.indexed == nil {
+			a.indexed = make(map[string]map[string]C.Proxy)
+		}
 		a.indexed[name] = byName
 	}
 	return a.indexed[name][node]
 }
 
 func (a *adapterIndex) project(info *statistic.TrackerInfo) connectionRow {
+	return a.projectWithID(info, "")
+}
+
+func (a *adapterIndex) projectWithID(info *statistic.TrackerInfo, id string) connectionRow {
+	if id == "" {
+		id = info.UUID.String()
+	}
 	m := info.Metadata
 	row := connectionRow{
-		ID: info.UUID.String(), Start: info.Start.UnixMilli(), Net: m.NetWork.String(),
+		ID: id, Start: info.Start.UnixMilli(), Net: m.NetWork.String(),
 		Host: label(m.RuleHost(), 253), Port: m.DstPort, UID: observedUID(m), Process: label(m.Process, 128),
 		Rule: label(info.Rule, 48), Payload: label(info.RulePayload, 164),
 		Up: info.UploadTotal.Load(), Down: info.DownloadTotal.Load(), Route: routeType(a.terminal(info)),
@@ -220,45 +268,67 @@ func (a *adapterIndex) project(info *statistic.TrackerInfo) connectionRow {
 		row.Payload = ""
 	}
 	if m.DstIP.IsValid() {
-		row.IP = m.DstIP.Unmap().WithZone("").String()
+		if !m.DstIP.Is4In6() && m.DstIP.Zone() == "" {
+			row.IP = m.DstIP.String()
+		} else {
+			row.IP = m.DstIP.Unmap().WithZone("").String()
+		}
 	}
-	for i, name := range info.Chain {
-		if i == 8 {
-			row.Path = append(row.Path, "…")
-			break
+	if n := len(info.Chain); n > 0 {
+		if n > 9 {
+			n = 9
 		}
-		display := label(name, 84)
-		if display == "" {
-			display = "—"
+		row.Path = make([]string, 0, n)
+		for i, name := range info.Chain {
+			if i == 8 {
+				row.Path = append(row.Path, "…")
+				break
+			}
+			display := label(name, 84)
+			if display == "" {
+				display = "—"
+			}
+			row.Path = append(row.Path, display)
 		}
-		row.Path = append(row.Path, display)
 	}
 	return row
 }
 
 func sampleConnections(m *statistic.Manager, index adapterIndex) connectionSample {
-	newest := make(recentTrackers, 0, maxLive)
-	batch := connectionSample{Rows: []connectionRow{}}
+	var newestBuf [maxLive]recentEntry
+	newest := newestBuf[:0]
+	total := 0
 	m.Range(func(t statistic.Tracker) bool {
 		info := t.Info()
 		if info == nil || info.Metadata == nil || info.Metadata.Type == C.INNER {
 			return true
 		}
-		batch.Total++
+		total++
 		if len(newest) < maxLive {
-			heap.Push(&newest, info)
-		} else if info.Start.After(newest[0].Start) || (info.Start.Equal(newest[0].Start) && bytes.Compare(info.UUID[:], newest[0].UUID[:]) > 0) {
-			newest[0] = info
-			heap.Fix(&newest, 0)
+			newest = pushRecent(newest, recentEntry{info: info, id: t.ID()})
+		} else if trackerOlder(newest[0].info, info) {
+			newest[0] = recentEntry{info: info, id: t.ID()}
+			siftDownRecent(newest, 0)
 		}
 		return true
 	})
-	sort.Sort(sort.Reverse(newest))
-	index.indexed = make(map[string]map[string]C.Proxy)
-	for _, info := range newest {
-		batch.Rows = append(batch.Rows, index.project(info))
+	if len(newest) == 0 {
+		return connectionSample{Total: total, Rows: emptyConnectionRows}
 	}
-	return batch
+	rows := make([]connectionRow, len(newest))
+	for idx := len(newest) - 1; idx >= 0; idx-- {
+		top := newest[0]
+		last := len(newest) - 1
+		if last > 0 {
+			newest[0] = newest[last]
+			newest = newest[:last]
+			siftDownRecent(newest, 0)
+		} else {
+			newest = newest[:0]
+		}
+		rows[idx] = index.projectWithID(top.info, top.id)
+	}
+	return connectionSample{Total: total, Rows: rows}
 }
 
 func QueryConnections() *connectionSample {

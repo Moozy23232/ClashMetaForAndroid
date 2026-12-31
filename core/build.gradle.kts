@@ -206,6 +206,10 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesCommonSource.resolve("domain_keyword.go"),
         rulesCommonSource.resolve("domain.go"),
         rulesCommonSource.resolve("process.go"),
+        rulesCommonSource.resolve("ipcidr.go"),
+        rulesCommonSource.resolve("ipsuffix.go"),
+        rulesCommonSource.resolve("uid.go"),
+        rulesCommonSource.resolve("geosite.go"),
         trackerOverlay,
     )
     inputs.dir(rulesTools)
@@ -215,6 +219,10 @@ val prepareRulesOverlay = tasks.register<Exec>("prepareRulesOverlay") {
         rulesOutput.resolve("domain_keyword.go"),
         rulesOutput.resolve("domain.go"),
         rulesOutput.resolve("process.go"),
+        rulesOutput.resolve("ipcidr.go"),
+        rulesOutput.resolve("ipsuffix.go"),
+        rulesOutput.resolve("uid.go"),
+        rulesOutput.resolve("geosite.go"),
     )
     workingDir(rulesTools)
     commandLine("go", "run", "prepare.go", rulesCommonSource.absolutePath,
@@ -446,6 +454,10 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         rulesOutput.resolve("domain_keyword.go"),
         rulesOutput.resolve("domain.go"),
         rulesOutput.resolve("process.go"),
+        rulesOutput.resolve("ipcidr.go"),
+        rulesOutput.resolve("ipsuffix.go"),
+        rulesOutput.resolve("uid.go"),
+        rulesOutput.resolve("geosite.go"),
         trieOutput.resolve("domain.go"),
         trieOutput.resolve("domain_set.go"),
         snifferOutput.resolve("dispatcher.go"),

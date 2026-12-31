@@ -245,3 +245,73 @@ func BenchmarkLabelASCII(b *testing.B) {
 		}
 	}
 }
+
+func TestSampleConnectionsEmptyZeroAllocAndJSONArray(t *testing.T) {
+	empty := new(statistic.Manager)
+	idx := adapterIndex{}
+	batch := sampleConnections(empty, idx)
+	if batch.Total != 0 || batch.Rows == nil || len(batch.Rows) != 0 {
+		t.Fatalf("unexpected empty batch: %+v", batch)
+	}
+	raw, err := json.Marshal(batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"total":0,"rows":[]}` {
+		t.Fatalf("unexpected empty JSON: %s", raw)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if s := sampleConnections(empty, idx); s.Total != 0 || len(s.Rows) != 0 {
+			t.Fatal("non-empty")
+		}
+	}); allocs != 0 {
+		t.Fatalf("empty sampleConnections allocs = %v, want 0", allocs)
+	}
+}
+
+func BenchmarkSampleConnections(b *testing.B) {
+	empty := new(statistic.Manager)
+	b.Run("empty", func(b *testing.B) {
+		b.ReportAllocs()
+		idx := adapterIndex{}
+		for i := 0; i < b.N; i++ {
+			_ = sampleConnections(empty, idx)
+		}
+	})
+
+	manager := new(statistic.Manager)
+	real := adapter.NewProxy(outbound.NewDirect())
+	conns := make([]net.Conn, 200)
+	trackers := make([]statistic.Tracker, 200)
+	for i := range conns {
+		a, peer := net.Pipe()
+		conns[i] = peer
+		meta := &C.Metadata{
+			Type:    C.TUN,
+			NetWork: C.TCP,
+			Host:    "api.github.com",
+			DstIP:   netip.MustParseAddr("140.82.121.6"),
+			DstPort: 443,
+			Process: "org.example.app",
+		}
+		tr := statistic.NewTCPTracker(outbound.NewConn(a, real), manager, meta, nil, int64(i), int64(i*2), false)
+		tr.Info().Start = time.Unix(int64(i+1), 0)
+		trackers[i] = tr
+	}
+	defer func() {
+		for i := range trackers {
+			trackers[i].Close()
+			conns[i].Close()
+		}
+	}()
+	b.Run("200-active-local", func(b *testing.B) {
+		b.ReportAllocs()
+		idx := adapterIndex{local: map[string]C.Proxy{real.Name(): real}}
+		for i := 0; i < b.N; i++ {
+			s := sampleConnections(manager, idx)
+			if s.Total != 200 || len(s.Rows) != maxLive {
+				b.Fatalf("unexpected sample: total=%d rows=%d", s.Total, len(s.Rows))
+			}
+		}
+	})
+}

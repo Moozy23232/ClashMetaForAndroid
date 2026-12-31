@@ -17,6 +17,10 @@ const (
 	domainKeywordSHA = "61993406fee81b8d03309d2b20b21a3354ad1ae3ddcf0e469911cad1c4e649a7"
 	domainSHA        = "0e4da0a3a014c43683825deca7ab9409a114070743e7d89b7731277b10a8810f"
 	processSHA       = "4d0cc44f4fedce4810dc6e7d6ce91c07ca120c6ad04d247027c807c140f6cb98"
+	ipcidrSHA        = "d17152dbb26dcb517d76398df5d89d75cc6f389128822deed8f891768bf9091a"
+	ipsuffixSHA      = "c4dacf95e6f5c8df770c0beb3f26bc20191a25ce0bd7d92357b6946beb517943"
+	uidSHA           = "5ca81bd516b46b1e3bf955af31937e09a8f3c80a3fabf3c489bc715c91dbcaaf"
+	geositeSHA       = "b8e567636eebc185543f89a7dc280d5eda4fe17ef001ce6528341cd01d6df84f"
 )
 
 func must(err error) {
@@ -103,11 +107,56 @@ func main() {
 		"NewProcess lowerPattern",
 	)
 
+	ipcidrPath, ipcidrCode := loadVerified("ipcidr.go", ipcidrSHA)
+	ipcidrCode = replaceOne(
+		ipcidrCode,
+		"\tipnet       netip.Prefix\n",
+		"\tipnet       netip.Prefix\n\tpayload     string\n",
+		"IPCIDR payload field",
+	)
+	ipcidrCode = replaceOne(
+		ipcidrCode,
+		"func (i *IPCIDR) Payload() string {\n\treturn i.ipnet.String()\n}",
+		"func (i *IPCIDR) Payload() string {\n\treturn i.payload\n}",
+		"IPCIDR.Payload",
+	)
+	ipcidrCode = replaceOne(
+		ipcidrCode,
+		"\t\tipnet:   ipnet,\n",
+		"\t\tipnet:   ipnet,\n\t\tpayload: ipnet.String(),\n",
+		"NewIPCIDR payload init",
+	)
+
+	ipsuffixPath, ipsuffixCode := loadVerified("ipsuffix.go", ipsuffixSHA)
+	ipsuffixCode = replaceOne(
+		ipsuffixCode,
+		"\tmIPBytes := ip.AsSlice()\n",
+		"\tvar a4 [4]byte\n\tvar a16 [16]byte\n\tvar mIPBytes []byte\n\tif ip.Is4() {\n\t\ta4 = ip.As4()\n\t\tmIPBytes = a4[:]\n\t} else if ip.Is6() {\n\t\ta16 = ip.As16()\n\t\tmIPBytes = a16[:]\n\t}\n",
+		"IPSuffix.Match stack bytes",
+	)
+
+	uidPath, uidCode := loadVerified("uid.go", uidSHA)
+	uidCode = replaceOne(
+		uidCode,
+		"\tif metadata.Uid != 0 {\n\t\tif u.uids.Check(metadata.Uid) {\n\t\t\treturn true, u.adapter\n\t\t}\n\t}\n\tlog.Warnln(\"[UID] could not get uid from %s\", metadata.String())\n\treturn false, \"\"",
+		"\tif metadata.Uid != 0 {\n\t\tif u.uids.Check(metadata.Uid) {\n\t\t\treturn true, u.adapter\n\t\t}\n\t\treturn false, \"\"\n\t}\n\tif log.Enabled(log.WARNING) {\n\t\tlog.Warnln(\"[UID] could not get uid from %s\", metadata.String())\n\t}\n\treturn false, \"\"",
+		"Uid.Match non-match warning bug",
+	)
+
+	geositePath, geositeCode := loadVerified("geosite.go", geositeSHA)
+	geositeCode = replaceOne(geositeCode, "\t\"strings\"\n", "", "geosite strings import")
+	geositeCode = replaceOne(
+		geositeCode,
+		"\tdomain := strings.ToLower(metadata.RuleHost())\n",
+		"\tdomain := lowerASCIIOrUnicode(metadata.RuleHost())\n",
+		"GEOSITE.Match lowerASCIIOrUnicode",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath} {
+	for _, p := range []string{suffixPath, keywordPath, domainPath, processPath, ipcidrPath, ipsuffixPath, uidPath, geositePath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -123,6 +172,10 @@ func main() {
 	writeOut(keywordPath, "domain_keyword.go", keywordCode)
 	writeOut(domainPath, "domain.go", domainCode)
 	writeOut(processPath, "process.go", processCode)
+	writeOut(ipcidrPath, "ipcidr.go", ipcidrCode)
+	writeOut(ipsuffixPath, "ipsuffix.go", ipsuffixCode)
+	writeOut(uidPath, "uid.go", uidCode)
+	writeOut(geositePath, "geosite.go", geositeCode)
 
 	for _, name := range []string{"fast_rules.go", "fast_rules_test.go"} {
 		dest := filepath.Join(src, name)
@@ -135,5 +188,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android zero-alloc domain & process rule matching overlay")
+	fmt.Println("Prepared Android zero-alloc domain, process, ipcidr, ipsuffix, uid & geosite rule matching overlay")
 }
