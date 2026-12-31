@@ -11,7 +11,7 @@ import java.io.File
  * name/type/proxies/use. Anything it cannot understand is skipped, and
  * any failure yields an empty list so the UI falls back to the normal
  * empty state instead of crashing. No delay/selection state is faked:
- * delay is 0 (pill shows "-") and nothing is marked selected.
+ * delay is 0 (untested) and nothing is marked selected.
  */
 data class OfflineGroup(
     val name: String,
@@ -20,7 +20,8 @@ data class OfflineGroup(
 )
 
 private class RawItem {
-    val fields = mutableMapOf<String, String>()
+    var name: String? = null
+    var type: String? = null
     val lists = mutableMapOf<String, MutableList<String>>()
 }
 
@@ -49,40 +50,28 @@ fun parseOfflineGroups(text: String, providerHint: String): List<OfflineGroup> {
         return emptyList()
     }
 
-    val proxyTypes = LinkedHashMap<String, String>()
-    for (item in proxies) {
-        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
-        proxyTypes[name] = item.fields["type"].orEmpty()
+    // Share the declared strings within this preview only. Each membership
+    // still gets its own Proxy because isGroup is mutable.
+    fun index(items: List<RawItem>): Map<String, RawItem> = buildMap {
+        for (item in items) {
+            val name = item.name
+            if (!name.isNullOrEmpty()) put(name, item)
+        }
     }
+    val byName = index(proxies)
+    val groupsByName = index(groups)
 
-    val groupTypes = LinkedHashMap<String, String>()
-    for (item in groups) {
-        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
-        groupTypes[name] = item.fields["type"].orEmpty()
-    }
-
-    fun member(name: String): Proxy = when {
-        name in groupTypes -> Proxy(
-            name = name, title = name, subtitle = groupTypes[name].orEmpty(),
-            type = groupTypes[name].orEmpty(), delay = 0, isGroup = true
-        )
-        name in proxyTypes -> Proxy(
-            name = name, title = name, subtitle = proxyTypes[name].orEmpty(),
-            type = proxyTypes[name].orEmpty(), delay = 0, isGroup = false
-        )
-        name in BUILTINS -> Proxy(
-            name = name, title = name, subtitle = name,
-            type = name, delay = 0, isGroup = false
-        )
-        else -> Proxy(
-            name = name, title = name, subtitle = "",
-            type = "", delay = 0, isGroup = false
-        )
+    fun member(name: String): Proxy {
+        val group = groupsByName[name]
+        val definition = group ?: byName[name]
+        val title = definition?.name ?: name
+        val type = if (definition != null) definition.type.orEmpty() else if (name in BUILTINS) name else ""
+        return Proxy(title, title, type, type, delay = 0, isGroup = group != null)
     }
 
     val result = mutableListOf<OfflineGroup>()
     for (item in groups) {
-        val name = item.fields["name"]?.takeIf { it.isNotEmpty() } ?: continue
+        val name = item.name?.takeIf { it.isNotEmpty() } ?: continue
         val names = item.lists["proxies"].orEmpty()
         val members = ArrayList<Proxy>(names.size)
         for (entry in names) if (entry.isNotEmpty()) members.add(member(entry))
@@ -98,12 +87,12 @@ fun parseOfflineGroups(text: String, providerHint: String): List<OfflineGroup> {
             )
         }
 
-        result += OfflineGroup(name, item.fields["type"].orEmpty(), members)
+        result += OfflineGroup(name, item.type.orEmpty(), members)
     }
 
-    if (result.isEmpty() && proxyTypes.isNotEmpty()) {
+    if (result.isEmpty() && byName.isNotEmpty()) {
         // Config without proxy-groups: the core would expose GLOBAL.
-        val members = proxyTypes.keys.map { member(it) } + member("DIRECT")
+        val members = byName.keys.map { member(it) } + member("DIRECT")
         result += OfflineGroup("GLOBAL", "select", members)
     }
 
@@ -190,7 +179,8 @@ private fun parseSections(text: String, proxies: MutableList<RawItem>, groups: M
                 when {
                     rest.isEmpty() -> Unit
                     rest.startsWith("{") -> parseFlowItem(rest)?.let {
-                        item.fields.putAll(it.fields)
+                        item.name = it.name
+                        item.type = it.type
                         item.lists.putAll(it.lists)
                     }
                     else -> listKey = applyField(item, rest)
@@ -217,17 +207,19 @@ private fun applyField(item: RawItem, content: String): String? {
 
     if (key == "proxies" || key == "use") {
         if (value.startsWith("[")) {
-            val entries = splitFlow(flowBody(value))
-                .map { unquote(it.trim()) }
-                .filter { it.isNotEmpty() }
-            item.lists.getOrPut(key) { mutableListOf() } += entries
+            val entries = item.lists.getOrPut(key) { mutableListOf() }
+            for (part in splitFlow(flowBody(value))) {
+                val text = unquote(part)
+                if (text.isNotEmpty()) entries.add(text)
+            }
             return null
         }
         return key // block list entries follow
     }
 
-    if (key == "name" || key == "type") {
-        item.fields[key] = unquote(stripAnchor(value))
+    when (key) {
+        "name" -> item.name = unquote(stripAnchor(value))
+        "type" -> item.type = unquote(stripAnchor(value))
     }
     return null
 }
@@ -244,7 +236,7 @@ private fun parseFlowItem(entry: String): RawItem? {
     for (part in splitFlow(body)) {
         applyField(item, part.trim())
     }
-    return item.takeIf { it.fields.isNotEmpty() || it.lists.isNotEmpty() }
+    return item.takeIf { it.name != null || it.type != null || it.lists.isNotEmpty() }
 }
 
 /** Split `key: value` / `key:`; null when the text is not a field. */
@@ -278,6 +270,14 @@ private fun splitFlow(body: String): List<String> {
     var inDouble = false
     var start = 0
 
+    fun addPart(begin: Int, end: Int) {
+        var left = begin
+        var right = end
+        while (left < right && body[left].isWhitespace()) left++
+        while (right > left && body[right - 1].isWhitespace()) right--
+        if (left < right) parts.add(body.substring(left, right))
+    }
+
     for (i in body.indices) {
         val c = body[i]
         when {
@@ -288,14 +288,13 @@ private fun splitFlow(body: String): List<String> {
             c == '{' || c == '[' -> depth++
             c == '}' || c == ']' -> depth--
             c == ',' && depth == 0 -> {
-                parts += body.substring(start, i)
+                addPart(start, i)
                 start = i + 1
             }
         }
     }
-    if (start < body.length) parts += body.substring(start)
-
-    return parts.map { it.trim() }.filter { it.isNotEmpty() }
+    addPart(start, body.length)
+    return parts
 }
 
 private fun stripAnchor(value: String): String {
@@ -341,20 +340,22 @@ private fun stripComment(line: String): String {
 private fun logicalLines(text: String): Sequence<String> = sequence {
     var pending: StringBuilder? = null
     var joined = 0
+    val brackets = FlowBalance()
 
     for (line in text.lineSequence()) {
         val current = pending
         if (current == null) {
-            if (('[' in line || '{' in line) && flowBalance(line) > 0) {
+            if (('[' in line || '{' in line) && brackets.scan(line) > 0) {
                 pending = StringBuilder(line)
                 joined = 0
             } else {
                 yield(line)
             }
         } else {
+            val offset = current.length
             current.append(' ').append(line.trim())
             joined++
-            if (joined >= 50 || flowBalance(current) <= 0) {
+            if (joined >= 50 || brackets.scan(current, offset) <= 0) {
                 yield(current.toString())
                 pending = null
             }
@@ -363,23 +364,32 @@ private fun logicalLines(text: String): Sequence<String> = sequence {
     pending?.let { yield(it.toString()) }
 }
 
-private fun flowBalance(line: CharSequence): Int {
-    var depth = 0
-    var inSingle = false
-    var inDouble = false
+// A multiline group can occupy up to 50 continuation lines. Inspect only the
+// suffix just appended, preserving quote state and the leading joining space.
+private class FlowBalance {
+    private var depth = 0
+    private var inSingle = false
+    private var inDouble = false
 
-    for (i in line.indices) {
-        val c = line[i]
-        when {
-            c == '\'' && !inDouble -> inSingle = !inSingle
-            c == '"' && !inSingle && (i == 0 || line[i - 1] != '\\') ->
-                inDouble = !inDouble
-            inSingle || inDouble -> Unit
-            c == '{' || c == '[' -> depth++
-            c == '}' || c == ']' -> depth--
+    fun scan(line: CharSequence, offset: Int = 0): Int {
+        if (offset == 0) {
+            depth = 0
+            inSingle = false
+            inDouble = false
         }
+        for (i in offset until line.length) {
+            val c = line[i]
+            when {
+                c == '\'' && !inDouble -> inSingle = !inSingle
+                c == '"' && !inSingle && (i == 0 || line[i - 1] != '\\') ->
+                    inDouble = !inDouble
+                inSingle || inDouble -> Unit
+                c == '{' || c == '[' -> depth++
+                c == '}' || c == ']' -> depth--
+            }
+        }
+        return depth
     }
-    return depth
 }
 
 // Only count literal entries of the imported file. This is not the core's expanded rule set.
@@ -402,6 +412,7 @@ internal fun readProfileCounts(file: File): ProfileCounts? = try {
 
 /** Count entries as they arrive. Do not retain every rule or second-level property. */
 private class SectionCount(private val mapping: Boolean) {
+    private val brackets = FlowBalance()
     private var indent = -1
     private var flow = false
     private var valid = true
@@ -425,7 +436,7 @@ private class SectionCount(private val mapping: Boolean) {
             }
         }
         // An alias, a scalar block, or an unrecognised shape is unknown, never zero.
-        if (depth < indent || flowBalance(line) != 0) {
+        if (depth < indent || brackets.scan(line) != 0) {
             valid = false
         } else if (depth == indent) {
             valid = if (mapping) uniqueKey(line.substring(depth))
@@ -440,7 +451,7 @@ private class SectionCount(private val mapping: Boolean) {
     }
 
     private fun readFlow(value: String): Boolean {
-        if (!value.endsWith(if (mapping) "}" else "]") || flowBalance(value) != 0) return false
+        if (!value.endsWith(if (mapping) "}" else "]") || brackets.scan(value) != 0) return false
         val body = value.substring(1, value.lastIndex)
         if (body.isBlank()) return true
         val values = splitFlow(body)
