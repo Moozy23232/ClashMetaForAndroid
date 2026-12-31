@@ -20,6 +20,7 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.design.util.applyDashHeaderScrim
 import com.github.kr328.clash.design.util.resolveThemedColor
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -1277,6 +1278,7 @@ class DashboardBoardTest {
                     .firstOrNull { it.text.contains(screen.context.getString(R.string.widget_drag)) }
                 assertNotNull("expected edit-mode drag hint", hintPos)
                 assertEquals(View.TEXT_ALIGNMENT_VIEW_START, hintPos!!.textAlignment)
+                child(R.id.dash_header).applyDashHeaderScrim()
                 val editBmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
                 val editCanvas = Canvas(editBmp)
                 editCanvas.drawColor(screen.context.resolveThemedColor(R.attr.dashBackground))
