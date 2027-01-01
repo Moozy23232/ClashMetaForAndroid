@@ -94,5 +94,9 @@
   "修复 VPN 重启时套接字与应用归属回调的并发读写 (#134)": {
     "zh": "修复 VPN 停止或重启时，套接字保护与应用归属查询可能同时读写旧回调的问题。",
     "en": "Fix a race when replacing socket protection and app lookup callbacks during VPN stop or restart."
+  },
+  "本地电池测量工具支持分别核对 VPN 与业务应用的统计 (#135)": {
+    "zh": "可选的电脑端测量工具能在同一放电窗口分别核对 VPN 和视频等业务应用的 CPU 及流量。应用本身不增加采集。",
+    "en": "The optional desktop tool can compare separate VPN and workload CPU and traffic counters over one battery window. No new app monitoring."
   }
 }
