@@ -1,4 +1,4 @@
-// Build Android-only DoQ reconnect handling on top of the existing overlays.
+// Build the Android DoQ reconnect and DoH lifetime fixes.
 package main
 
 import (
@@ -123,6 +123,38 @@ func (doq *dnsOverQUIC) openStream(ctx context.Context, conn *quic.Conn) (*quic.
 	return s
 }
 
+// Leave the DNS owner reachable only from the resolver graph, not a
+// transport callback. The dialer, host, selected address and TLS policy
+// must remain the same as for a live upstream.
+func patchDoH(s string) string {
+	change := func(old, next string) {
+		if strings.Count(s, old) != 1 {
+			log.Fatal("unexpected DoH source segment")
+		}
+		s = strings.Replace(s, old, next, 1)
+	}
+	change("\t// Quote from https://www.rfc-editor.org/rfc/rfc8484.html:", `	// The transport no longer keeps its owner alive. Do not let Close run
+	// until the response body and any retries have completed.
+	defer runtime.KeepAlive(doh)
+
+	// Quote from https://www.rfc-editor.org/rfc/rfc8484.html:`)
+	change("\ttransport := &http.Transport{", `	// Capturing the resolver here would keep the old server reachable
+	// from its live connection after a profile reload.
+	dialer := doh.dialer
+	transport := &http.Transport{`)
+	change("return doh.dialer.DialContext(ctx, network, addr)", "return dialer.DialContext(ctx, network, addr)")
+	change("\trt := &http3.Transport{", `	// Capture only the immutable dial inputs, as in the TCP transport.
+	dialer, serverHost := doh.dialer, doh.url.Host
+	rt := &http3.Transport{`)
+	change("return doh.dialQuic(ctx, addr, tlsCfg, cfg)", "return dialDoHQUIC(dialer, serverHost, ctx, addr, tlsCfg, cfg)")
+	change("func (doh *dnsOverHTTPS) dialQuic(ctx context.Context,", "func dialDoHQUIC(dialer *dnsDialer, serverHost string, ctx context.Context,")
+	change("packetConn, err := doh.dialer.ListenPacket(ctx, \"udp\", addr)", "packetConn, err := dialer.ListenPacket(ctx, \"udp\", addr)")
+	change("if host, _, err := net.SplitHostPort(doh.url.Host); err == nil {", "if host, _, err := net.SplitHostPort(serverHost); err == nil {")
+	change("tlsCfg.ServerName = doh.url.Host", "tlsCfg.ServerName = serverHost")
+	change("conn, err := doh.dialQuic(ctx, addr, tlsConfig, doh.getQUICConfig())", "conn, err := dialDoHQUIC(doh.dialer, doh.url.Host, ctx, addr, tlsConfig, doh.getQUICConfig())")
+	return s
+}
+
 func must(err error) {
 	if err != nil {
 		log.Fatal(err)
@@ -153,30 +185,31 @@ func main() {
 		}
 		o.Replace[dest] = to
 	}
-	const name = "doq.go"
-	const pin = "e41e2799fc479df8f7506e0f45fc20d64d9f54a957ee5117588c64f86f4735df"
-	src, err := os.ReadFile(filepath.Join(root, name))
-	must(err)
-	s := strings.ReplaceAll(string(src), "\r\n", "\n")
-	if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != pin {
-		log.Fatal("review pinned DoQ source")
+	apply := func(name, pin, test string, patch func(string) string) {
+		src, err := os.ReadFile(filepath.Join(root, name))
+		must(err)
+		s := strings.ReplaceAll(string(src), "\r\n", "\n")
+		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != pin {
+			log.Fatal("review pinned DNS source ", name)
+		}
+		changed, err := format.Source([]byte(patch(s)))
+		must(err)
+		target := filepath.Join(out, name)
+		add(name, target)
+		must(os.WriteFile(target, changed, 0644))
+		if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
+			log.Fatal("unexpected upstream test file")
+		}
+		file, err := filepath.Abs(filepath.Join("dns", test))
+		must(err)
+		_, err = os.Stat(file)
+		must(err)
+		add(test, file)
 	}
-	changed, err := format.Source([]byte(patch(s)))
-	must(err)
-	target := filepath.Join(out, name)
-	add(name, target)
-	must(os.WriteFile(target, changed, 0644))
-	const test = "android_doq_test.go"
-	if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
-		log.Fatal("unexpected upstream test file")
-	}
-	file, err := filepath.Abs(filepath.Join("dns", test))
-	must(err)
-	_, err = os.Stat(file)
-	must(err)
-	add(test, file)
+	apply("doq.go", "e41e2799fc479df8f7506e0f45fc20d64d9f54a957ee5117588c64f86f4735df", "android_doq_test.go", patch)
+	apply("doh.go", "50d6a2f979433768e0a8edddd6e37fd3e37b921c71326924501a27fe6cea6897", "android_doh_test.go", patchDoH)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
-	fmt.Println("Prepared Android DoQ reconnect overlay")
+	fmt.Println("Prepared Android DoQ reconnect and DoH lifetime overlay")
 }
