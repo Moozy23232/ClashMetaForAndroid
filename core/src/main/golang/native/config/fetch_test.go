@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -83,5 +84,26 @@ func TestFetchAndValidHTTPStatus(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The JNI bridge relies on successful validation collecting temporary
+// providers before returning. It only forces another GC on error.
+func TestSuccessfulValidationCollectsBeforeReturning(t *testing.T) {
+	home := t.TempDir()
+	defer C.SetHomeDir(C.Path.HomeDir())
+	C.SetHomeDir(home)
+	const content = "proxies:\n  - {name: current, type: direct}\nrules:\n  - MATCH,DIRECT\n"
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if err := FetchAndValid(home, "", false, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&after)
+	if before.NumForcedGC == after.NumForcedGC {
+		t.Fatal("no explicit collection during successful validation")
 	}
 }
