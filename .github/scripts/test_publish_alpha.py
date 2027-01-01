@@ -337,6 +337,54 @@ class Publisher(unittest.TestCase):
 
 
 class History(unittest.TestCase):
+    def test_localized_notes_preserve_v1_anchor_and_legacy_v2_digest(self):
+        rows = [dict(sequence=100, commit="a" * 40, title="Current")]
+        manifest = dict(sequence=101, commit="b" * 40)
+        note = dict(zh="修复更新提示", en="Fix update notices")
+        with patch.object(notes, "translations", return_value={"Update (#42)": note}):
+            doc = json.loads(notes.build(manifest, rows, "Update (#42)"))
+            self.assertEqual(doc["manifest"], manifest)
+            self.assertEqual(doc["history"][:1], rows)
+            self.assertEqual(doc["history"][-1]["title"], "Update (#42)")
+            self.assertEqual(doc["localized"], [dict(sequence=101, **note)])
+            # Also consumed in AlphaUpdatesTest on Android.
+            self.assertEqual(doc["historySha256"], "03696103e712f14e0a15ebde9cbaae0378ad800ebf44584516bbb4ff7d4c73ba")
+            self.assertEqual(doc["localizedSha256"], "351128723f1d50446f709c84f254b8bdd2a056115609ec95fd349bd46022a6b9")
+            self.assertEqual(notes.verify(doc, manifest), doc["history"])
+            for subject in ("Update (#43)", "", "Other (#42)"):
+                self.assertNotIn("localized", json.loads(notes.build(manifest, rows, subject)))
+            repeated = dict(sequence=102, commit=manifest["commit"])
+            new = json.loads(notes.build(repeated, doc["history"], "Update (#42)"))
+            self.assertEqual(new["localized"], doc["localized"])
+            self.assertNotEqual(new["localizedSha256"], doc["localizedSha256"])
+
+    def test_optional_translations_cannot_displace_anchors_or_break_the_parser_budget(self):
+        rows = [dict(sequence=n, commit=f"{n:040x}", title="a" * 240) for n in range(1, 32)]
+        manifest = dict(sequence=32, commit="b" * 40)
+        for zh in ("界" * 80, "{" * 32):
+            with patch.object(notes, "translations", return_value={"a" * 240: dict(zh=zh, en="b" * 240)}):
+                raw = notes.build(manifest, rows, "a" * 240)
+                self.assertLessEqual(len(raw), notes.MAX_BYTES)
+                self.assertLessEqual(raw.count(b"{") + raw.count(b"["), 96)
+                doc = json.loads(raw)
+                self.assertEqual(notes.verify(doc, manifest)[:-1], rows)
+                self.assertLess(len(doc["localized"]), notes.LIMIT)
+                self.assertEqual(doc["localized"][-1]["sequence"], 32)
+
+    def test_reviewed_notes_are_plain_text_and_optional(self):
+        catalog = notes.translations()
+        self.assertTrue(catalog)
+        for subject, note in catalog.items():
+            self.assertTrue(notes.plain(subject))
+            self.assertEqual(set(note), {"zh", "en"})
+            self.assertTrue(all(map(notes.plain, note.values())))
+            self.assertRegex(note["zh"], "[一-鿿]")
+            self.assertNotRegex(note["en"], "[一-鿿]")
+        for bad in (" ", "over\nline", "名" * 81, "x\u202e", "x@y", "https://example.invalid", None):
+            with patch.object(notes, "translations", return_value={"New": dict(zh=bad, en="English")}):
+                raw = notes.build(dict(sequence=1, commit="a" * 40), [], "New")
+                self.assertNotIn("localized", json.loads(raw))
+
     def test_rolling_budget_and_non_contiguous_run_numbers(self):
         rows = []
         for n in range(1, 79):

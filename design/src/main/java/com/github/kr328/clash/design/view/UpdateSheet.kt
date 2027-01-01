@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.os.ConfigurationCompat
 import androidx.core.widget.NestedScrollView
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.util.resolveThemedColor
@@ -32,7 +33,12 @@ class UpdateSheet(
     private val dispatch: (Action) -> Unit,
 ) : DashboardSheet(context, context.getString(R.string.update_heading), { dispatch(Action.Close) }, headerGapDp = 6) {
     enum class Action { Close, Check, Releases, Download, Skip, Settings, Install }
-    data class Change(val sequence: Long, val title: String)
+    data class Change(
+        val sequence: Long,
+        val title: String,
+        val zh: String? = null,
+        val en: String? = null,
+    )
     data class Release(
         val sequence: Long, val builtAt: Long, val size: Long,
         val entries: List<Change>, val partial: Boolean,
@@ -241,6 +247,7 @@ class UpdateSheet(
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             }, line(6))
         }
+        val chinese = ConfigurationCompat.getLocales(context.resources.configuration)[0]?.language == "zh"
         entries.forEach { entry ->
             body.addView(context.widgetText(13, true).apply {
                 text = "Alpha " + entry.sequence
@@ -248,7 +255,8 @@ class UpdateSheet(
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             }, line(12))
             body.addView(context.widgetText(15).apply {
-                text = entry.title
+                val translated = if (chinese) entry.zh else entry.en
+                text = translated ?: context.getString(R.string.update_original_note, entry.title)
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 setTextColor(context.resolveThemedColor(R.attr.dashTextPrimary))
                 setLineSpacing(context.dp(2).toFloat(), 1f)

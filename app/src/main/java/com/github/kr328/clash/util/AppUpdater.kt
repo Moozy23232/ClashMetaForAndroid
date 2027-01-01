@@ -188,7 +188,7 @@ object AppUpdater {
 
         private fun UpdateInfo.release() = UpdateSheet.Release(
             sequence, builtAt, asset.size,
-            changes.entries.map { UpdateSheet.Change(it.sequence, it.title) }, changes.partial,
+            changes.entries.map { UpdateSheet.Change(it.sequence, it.title, it.zh, it.en) }, changes.partial,
         )
 
         private fun errorPage(failed: CheckResult.Failed) = Step.Notice(when (failed.kind) {
