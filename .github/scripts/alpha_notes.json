@@ -43,7 +43,11 @@
     "zh": "内核重置或主动回收内存时，省去一次重复的垃圾回收。",
     "en": "Avoid a redundant garbage collection when resetting the core or explicitly freeing memory."
   },
-  "更新日志跟随应用语言，补充可校验的中英文说明 (#123)": {
+  "补充可选 Android 真机唤醒锁和无线网络诊断 (#123)": {
+    "zh": "真机诊断脚本可按需比较唤醒锁和无线网络活动，应用不会在后台增加采样。",
+    "en": "The optional device diagnostics can now compare wake locks and radio activity without background sampling in the app."
+  },
+  "更新日志跟随应用语言，补充可校验的中英文说明 (#124)": {
     "zh": "累计更新日志跟随应用语言显示中文或英文。没有对应译文时标注并显示原文。",
     "en": "Release notes now follow the app language in Chinese or English. Untranslated entries are marked as originals."
   }
