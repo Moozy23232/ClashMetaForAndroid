@@ -31,13 +31,13 @@ python3 tools/power/measure.py sample normal /tmp/sigma-a1-end.json
 python3 tools/power/measure.py compare /tmp/sigma-a1-start.json /tmp/sigma-a1-end.json
 ```
 
-脚本只读取当前用户、目标包 UID、安装更新时间和 `dumpsys batterystats -c --charged` 中匹配的数值行。使用 Android 9 和 15 的 `BatteryStats.dumpCheckinLocked` 格式 9（`l`）。不用会清除上次报告的 `--checkin`。不保存原始系统输出、应用列表、网络内容或序列号。仅在本地存储采样文件。请勿把采样、跟踪文件、配置或设备标识提交进仓库。
+脚本默认只读取当前用户、目标包 UID、安装更新时间和 `dumpsys batterystats -c --charged` 中匹配的数值行（`l` 表示自上次统计重置以来）。首列 `9` 是历史行标记，不是真正的格式版本；可选扩展另检查 `vers`。不用会清除上次报告的 `--checkin`。不保存原始系统输出、应用列表、网络内容或序列号。仅在本地存储采样文件。请勿把采样、跟踪文件、配置或设备标识提交进仓库。
 
 ## 解读结果
 
 - `battery_minutes` 为整机处于电池供电的分钟数。`off_minutes` 是其中屏幕关闭的分钟数。`device_off_awake_s` 是这段息屏时间内设备未挂起的秒数。以上来自 `bt` 两次累计值的差。
 - `device_mah` 和 `device_off_mah` 是 `dc` 提供的整机和息屏放电量，系统已取整为 mAh，二者有包含关系。零变化、缺失或低于分辨率时显示 null。不要把两者相加或当成应用独占电量。比较等长窗口的中位数和波动范围，短时间测试很容易被量化误差淹没。
-- `uid_cpu_ms` 为 `cpu` 的用户态加系统态 CPU 毫秒数，`uid_cpu_ms_per_battery_hour` 按电池供电时间折算。UID 包含界面与后台进程。后台进程又同时包含 JVM、原生核心和其他服务。CPU 时间不等于能耗。
+- `uid_cpu_ms` 为 `cpu` 的 BatteryStats 用户态加系统态归因 CPU 毫秒数，`uid_cpu_ms_per_battery_hour` 按电池供电时间折算。UID 包含界面与后台进程，后台进程又包含 JVM、原生核心和其他服务。AOSP 在某些 partial wakelock 状态还会将 CPU 统计分摊给持锁者，因此不保证等于应用 PID 实际执行 CPU 时间，也不等于能耗。
 - `uid_mobile_bytes` 和 `uid_wifi_bytes` 为 `nt` 的对应收发总量。Android 会对 VPN 流量重新归因。这些数值用于发现负载不一致，不能作为实际转发量或请求次数。没有对应记录时显示 null。
 - 若 warnings 提示明显插电、过短或频繁亮屏，应先重测。检查节点可用性、后台是否被系统杀死、业务成功率与流量是否相同。停止代理、跳过探测或业务请求失败带来的低数字不能算作优化。某些系统会推迟计数刷新或改变输出，无法验证时应标记缺失。
 
@@ -46,6 +46,38 @@ python3 tools/power/measure.py compare /tmp/sigma-a1-start.json /tmp/sigma-a1-en
 | 版本 | 场景 | 次序 | 放电时长 min | 息屏 min | 整机 mAh | 息屏 mAh | UID CPU ms/h | Wi-Fi / 移动字节 | 成功 / 超时 | 警告 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
 | | | | | | | | | | | |
+
+## 可选：区分唤醒锁与无线网络活动
+
+两端采样都加 `--diagnostics`，原有命令、基础报告与拔线流程不变。例如先在同一 Wi-Fi、近似信号/温度/电量下关闭 Sigma，连续息屏 60 分钟：
+
+```sh
+python3 tools/power/measure.py sample stopped /tmp/sigma-off-start.json --diagnostics
+# 真实拔线、息屏静置 60 分钟
+python3 tools/power/measure.py sample stopped /tmp/sigma-off-end.json --diagnostics
+python3 tools/power/measure.py compare /tmp/sigma-off-start.json /tmp/sigma-off-end.json
+```
+
+接着开启 Sigma 并选择直连出站（VPN/TUN 仍工作，而不是把测试应用加入绕过列表），确保初始化和测速已结束，改用 `minimal` 参数及全新文件名重复 60 分钟；最后按同样流程做 `normal`（实际 AnyTLS 配置，不记录节点凭据）。如果需要比较 FlClash，当前脚本仅识别 Sigma 的 Alpha/Meta UID：对照 FlClash 时只使用整机指标，勿把 Sigma UID 统计当作 FlClash 的。
+
+活跃视频测试另做 `active` 窗口，同一视频、码率、播放时长、亮度、信号/网络条件；核实请求确实走预定路径、成功传输量和超时相近。至少重复三轮，轮换先后顺序；一次对照只用于发现线索。空闲和播放的整机 mAh 不可直接混算。可仅分享 `compare` 的 JSON 结果，不需要提供快照、原始系统记录或订阅。
+
+扩展报告中的 `diagnostics.metrics` 是同一统计周期两次累计计数的差。单位在字段名中标出；原始微秒计数先相减再转成毫秒。所有字段均可为 null；缺行、重复、未知布局、ROM 改动、不可用硬件计数或计数回退时不假定零（两端均存在且无增长的合法计数才显示 0）。两端缺失/混用扩展或版本不一致时，仍可看原有基础报告，扩展指标不做推断。
+
+| 扩展字段 | 含义与局限 |
+| --- | --- |
+| `uid_partial_wakelock_ms` / `uid_bg_partial_wakelock_ms` | 同 UID 持有任一 partial wakelock 的累计时长；后台是子集，不能相加。不是独占 CPU 或硬件清醒时间；不累加可能重叠的单个锁。 |
+| `device_mobile_radio_active_ms` / `device_mobile_radio_active_count` / `device_mobile_radio_unknown_ms` | 整机移动射频活跃时间、活跃计数及未归因时间，不等于 Sigma 独占时间。 |
+| `uid_mobile_radio_active_ms` / `uid_mobile_radio_active_count` / `uid_mobile_radio_ap_wakeups` / `uid_wifi_radio_ap_wakeups` | 系统归因给该 UID 的移动射频时长、事件次数及 radio 引发的 AP（应用处理器）唤醒计数，不是全部硬件唤醒；不能把归因值与整机值相加。 |
+| `device_wifi_on_ms` / `device_wifi_running_ms` | 整机 Wi-Fi 启用/运行时长，不等于射频收发时长。 |
+| `device_wifi_controller_rx_ms` / `device_wifi_controller_tx_ms`、对应 `uid_...` | Wi-Fi 控制器收发计数；UID 版本经过系统归因，仅支持提供这些计数的设备，不用于估算独占电量。 |
+| `uid_wifi_lock_ms` / `uid_wifi_running_ms` / `uid_wifi_scan_ms` / `uid_wifi_scan_actual_ms` / `uid_bg_wifi_scan_actual_ms` / scan count | UID 的 Wi-Fi 锁、运行、被归因/实际扫描、后台扫描及次数；后台包含于总量，不相加。 |
+| `device_..._bytes` / `device_..._packets` / `uid_..._packets` | 整机与 UID 的网络活动对照。VPN 原始 TUN 流量会被系统重新归因，不是实际转发字节/包数。 |
+| `device_deep_idle_ms` | 整机 deep-idle（Doze）时长，不等同于深度睡眠或应用唤醒。 |
+
+版本检查：按 AOSP Android 9、10、11、12、12.1、13、14、15、16 的发布源码核对（实际 `CHECKIN_VERSION` 依次为 32、34、35、35、35、35、36、36、36）。`m/gn/gwfl/awl/nt/wfl` 数字布局在这些标签中一致；`gwfcd/wfcd` 从 Android 10 起多一个控制器电荷字段，不能按 Android 9 的下标读 Tx。额外只读取 SDK 整数及允许的数字行；不保存 `vers` 的平台字符串、锁/进程名、其他 UID 或原始输出。该格式仍需 Honor 等实际 ROM 验证。
+
+参考：[Android 9 BatteryStats](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/core/java/android/os/BatteryStats.java#L3625-L3660)，[Android 15 全局与 UID 统计输出](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/os/BatteryStats.java#L4537-L4573)、[网络字段](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/os/BatteryStats.java#L4760-L4827)、[聚合唤醒锁](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/os/BatteryStats.java#L4885-L4892)、[Wi-Fi 控制器](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/os/BatteryStats.java#L4086-L4108)、[CPU 持锁归因](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/services/core/java/com/android/server/power/stats/BatteryStatsImpl.java#L14367-L14461)、[VPN 流量重归因](https://android.googlesource.com/platform/packages/modules/Connectivity/+/a0fa137d8524f41932bde5449a0db14254db4a7b/service-t/src/com/android/server/net/NetworkStatsFactory.java#179)。
 
 ## 单独定位 CPU 时间
 

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from measure import capture, decode, difference
+from measure import capture, decode, decode_diagnostics, difference
 
 SCRIPT = Path(__file__).resolve().with_name("measure.py")
 
@@ -28,16 +28,27 @@ dumpsys() {
       echo '9,0,i,uid,10131,private.example'
       echo '9,10131,l,pr,private.example,17,28'
       echo '9,10993,l,cpu,888881,888882'
+      echo '9,0,i,vers,36,216,private.sdk,private.sdk'
+      echo '9,10131,l,wl,private.lock,1,p,1,0,0,1'
+      echo '9,10993,l,awl,888881,888882'
       if test "$FIXTURE" = begin; then
           echo '9,0,l,bt,2,1000000,100000,1100000,101111,1234,900000,89000,4500'
           echo '9,0,l,dc,7,10,3,4,48,32,0,0'
           echo '9,10131,l,cpu,123,78,0'
-          echo '9,10131,l,nt,8000,4500,1200,600,1,2,3'
+          echo '9,10131,l,nt,8000,4500,1200,600,1,2,3,4,1000,5,0,0,6,7,0,0,0,0,0,0,0,0'
+          echo '9,10131,l,awl,1000,500'
+          echo '9,0,l,m,0,0,0,0,1200,0,0,0,0,800,0,0,0,4,50,0,0,0,0,0,0'
+          echo '9,10131,l,wfl,1000,2000,3000,4,0,0,0,1,2,1'
+          echo '9,0,l,gwfcd,1000,125,0.01,0.02,150'
       else
           echo '9,0,l,bt,2,4600000,155000,4715000,156111,1234,4460000,115000,4500'
           echo '9,0,l,dc,12,14,3,9,71,50,0,0'
           echo '9,10131,l,cpu,533,168,0'
-          echo '9,10131,l,nt,8020,4501,1600,635,1,2,3'
+          echo '9,10131,l,nt,8020,4501,1600,635,2,3,5,8,4500,6,0,0,8,9,0,0,0,0,0,0,0,0'
+          echo '9,10131,l,awl,3400,1900'
+          echo '9,0,l,m,0,0,0,0,3200,0,0,0,0,1600,0,0,0,5,150,0,0,0,0,0,0'
+          echo '9,10131,l,wfl,4000,3500,9000,6,0,0,0,2,5,2'
+          echo '9,0,l,gwfcd,1200,135,0.02,0.03,165'
       fi ;;
     *) exit 1 ;;
  esac
@@ -45,10 +56,13 @@ dumpsys() {
 case "$2" in
  "pm list packages -U --user 0 com.github.metacubex.clash.alpha") pm ;;
  "am get-current-user") am ;;
+ "getprop ro.build.version.sdk") echo 35 ;;
  "dumpsys package com.github.metacubex.clash.alpha | grep -E '^[[:space:]]*lastUpdateTime='")
    dumpsys package com.github.metacubex.clash.alpha | grep -E '^[[:space:]]*lastUpdateTime=' ;;
  "dumpsys batterystats -c --charged com.github.metacubex.clash.alpha | grep -E '^9,(0,l,(bt|dc)|10131,l,(cpu|nt)),'")
    dumpsys batterystats -c --charged com.github.metacubex.clash.alpha | grep -E '^9,(0,l,(bt|dc)|10131,l,(cpu|nt)),' ;;
+ "dumpsys batterystats -c --charged com.github.metacubex.clash.alpha | grep -E '^9,(0,i,vers|0,l,(bt|dc|m|gn|gwfl|gwfcd)|10131,l,(cpu|nt|awl|wfl|wfcd)),'")
+   dumpsys batterystats -c --charged com.github.metacubex.clash.alpha | grep -E '^9,(0,i,vers|0,l,(bt|dc|m|gn|gwfl|gwfcd)|10131,l,(cpu|nt|awl|wfl|wfcd)),' ;;
  *) exit 1 ;;
 esac
 """
@@ -99,6 +113,34 @@ class MeasureTest(unittest.TestCase):
             self.assertEqual(result["uid_wifi_bytes"], 435)
             self.assertEqual(result["uid_mobile_bytes"], 21)
             self.assertEqual(result["warnings"], [])
+            self.assertNotIn("diagnostics", result)
+
+            # Explicitly opt in at both endpoints. Existing metrics are unchanged.
+            da, db = base / "diag-a.json", base / "diag-b.json"
+            one = cli("sample", "normal", da, "--diagnostics")
+            self.assertEqual(one.returncode, 0, one.stderr)
+            for private in (b"private.", b"888881", b"888882"):
+                self.assertNotIn(private, da.read_bytes())
+            self.assertEqual(da.stat().st_mode & 0o077, 0)
+            two = cli("sample", "normal", db, "--diagnostics", fixture="end")
+            self.assertEqual(two.returncode, 0, two.stderr)
+            self.assertNotEqual(cli("sample", "normal", da, "--diagnostics").returncode, 0)
+            report = cli("compare", da, db)
+            self.assertEqual(report.returncode, 0, report.stderr)
+            extended = json.loads(report.stdout)
+            diag = extended.pop("diagnostics")
+            self.assertEqual(extended, result)
+            self.assertEqual(diag["checkin_version"], 36)
+            metrics = diag["metrics"]
+            self.assertEqual(metrics["uid_partial_wakelock_ms"], 2400)
+            self.assertEqual(metrics["uid_bg_partial_wakelock_ms"], 1400)
+            self.assertEqual(metrics["device_mobile_radio_active_ms"], 2000)
+            self.assertEqual(metrics["uid_mobile_radio_active_ms"], 3.5)
+            self.assertEqual(metrics["uid_wifi_scan_ms"], 1.5)
+            self.assertEqual(metrics["uid_wifi_radio_ap_wakeups"], 2)
+            self.assertEqual(metrics["device_wifi_controller_tx_ms"], 15)
+            self.assertIsNone(metrics["uid_wifi_controller_tx_ms"])
+            self.assertTrue(diag["warnings"])
 
     def test_different_installations_sessions_and_cases(self):
         for key in ("uid", "package", "installed", "stats_start_ms", "start_count", "case"):
@@ -128,6 +170,72 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(report["uid_wifi_bytes"], 18000)
         self.assertEqual(report["uid_mobile_bytes"], 0)
         self.assertEqual(report["warnings"], [])
+
+    def test_diagnostic_formats_and_controller_positions(self):
+        # The public line marker 9 is unchanged even when report version
+        # and controller layout change. Use actual AOSP row widths.
+        for sdk, version in ((28, 32), (29, 34), (30, 35), (33, 35), (34, 36), (35, 36), (36, 36)):
+            with self.subTest(sdk=sdk):
+                controller = "90,80,1,70" if sdk == 28 else "90,80,2.0E-5,0.2,70"
+                text = f"9,0,i,vers,{version},100,start,end\n9,0,l,gwfcd,{controller}\n"
+                text += "9,0,l,gwfl,100,200,0,0,0\n"
+                text += "9,0,l,gn,1,2,3,4,5,6,7,8,9,10\n"
+                text += "9,12345,l,wfl,1000,1200,1700,1,0,0,0,1,2,1\n"
+                text += "9,12345,l,awl,100,50\n"
+                text += "9,12346,l,awl,999,998\n"
+                parsed = decode_diagnostics(text, 12345, sdk)
+                c = parsed["counters"]
+                self.assertEqual(parsed["checkin_version"], version)
+                self.assertEqual(c["device_wifi_controller_tx_ms"], 70)
+                self.assertEqual(c["device_wifi_controller_rx_ms"], 80)
+                self.assertEqual(c["device_wifi_running_ms"], 200)
+                self.assertEqual(c["device_mobile_rx_packets"], 5)
+                self.assertEqual(c["uid_wifi_scan_us"], 1200)
+                self.assertEqual(c["uid_bg_partial_wakelock_ms"], 50)
+                self.assertNotIn("uid_mobile_radio_active_us", c)
+
+    def test_diagnostic_unknown_version_and_mixed_pairs(self):
+        known = "9,0,i,vers,36,200,start,end\n9,12345,l,awl,123,12\n"
+        for source, sdk in ((known, 28), (known, 99), (known.replace(",36,", ",99,"), 35),
+                            (known + "9,0,i,vers,36,200,start,end\n", 35),
+                            (known.replace(",200,", ",unknown,"), 35),
+                            (known.split("\n", 1)[1], 35)):
+            with self.subTest(sdk=sdk, source=source):
+                self.assertEqual(decode_diagnostics(source, 12345, sdk)["counters"], {})
+        before = dict(self.start, diagnostics=decode_diagnostics(known, 12345, 35))
+        after = dict(self.end, diagnostics=decode_diagnostics(
+            known.replace(",36,", ",32,"), 12345, 28))
+        mixed = difference(before, after)
+        self.assertIsNone(mixed["diagnostics"]["metrics"]["uid_partial_wakelock_ms"])
+        self.assertTrue(mixed["diagnostics"]["warnings"])
+        self.assertIsNone(difference(before, self.end)["diagnostics"]["metrics"]["uid_partial_wakelock_ms"])
+        self.assertEqual(mixed["battery_minutes"], difference(self.start, self.end)["battery_minutes"])
+
+    def test_diagnostic_malformed_rows_fail_closed(self):
+        head = "9,0,i,vers,36,200,start,end\n"
+        for bad in ("9,12345,l,awl,5,6\n", "9,12345,l,awl,1,-1\n",
+                    "9,12345,l,awl,3,1,2\n", "9,12345,l,awl,3,1\n9,12345,l,awl,5,2\n",
+                    "9,12346,l,awl,5,2\n", "9,12345,l,awl\n", ""):
+            parsed = decode_diagnostics(head + bad + "9,0,l,gwfl,100,50,0,0,0\n",
+                                        12345, 35)
+            self.assertNotIn("uid_partial_wakelock_ms", parsed["counters"])
+            self.assertEqual(parsed["counters"]["device_wifi_running_ms"], 50)
+        # No Wi-Fi controller transmission is inferred from compatibility / power fields.
+        wrong = decode_diagnostics(head + "9,0,l,gwfcd,12,13,14,15\n", 12345, 35)
+        self.assertNotIn("device_wifi_controller_tx_ms", wrong["counters"])
+
+    def test_diagnostic_counter_resets_and_zero_deltas(self):
+        def sample(raw):
+            return decode_diagnostics("9,0,i,vers,36,100,start,end\n" + raw, 12345, 35)
+        aa = sample("9,12345,l,awl,100,50\n9,0,l,gwfl,100,200,0,0,0\n")
+        bb = sample("9,12345,l,awl,110,65\n9,0,l,gwfl,99,200,0,0,0\n")
+        report = difference(dict(self.start, diagnostics=aa), dict(self.end, diagnostics=bb))
+        d = report["diagnostics"]["metrics"]
+        self.assertIsNone(d["uid_partial_wakelock_ms"])
+        self.assertIsNone(d["uid_bg_partial_wakelock_ms"])
+        self.assertIsNone(d["device_wifi_on_ms"])
+        self.assertEqual(d["device_wifi_running_ms"], 0)
+        self.assertTrue(report["diagnostics"]["warnings"])
 
     def test_counter_reset(self):
         for update in (dict(device_mah=1), dict(elapsed_ms=20000),
