@@ -48,10 +48,27 @@ char *jni_get_string(JNIEnv *env, jstring str) {
 }
 
 jstring jni_new_string(JNIEnv *env, const char *str) {
-    int length = strlen(str);
-    jbyteArray array = (*env)->NewByteArray(env, length);
+    if (str == NULL) {
+        return NULL;
+    }
 
-    (*env)->SetByteArrayRegion(env, array, 0, length, (const jbyte *) str);
+    size_t length = 0;
+    int ascii = 1;
+    for (const unsigned char *p = (const unsigned char *) str; *p != 0; p++) {
+        if (*p >= 0x80u) {
+            ascii = 0;
+            length += strlen((const char *) p);
+            break;
+        }
+        length++;
+    }
+    if (ascii) {
+        return (*env)->NewStringUTF(env, str);
+    }
+
+    jbyteArray array = (*env)->NewByteArray(env, (jsize) length);
+
+    (*env)->SetByteArrayRegion(env, array, 0, (jsize) length, (const jbyte *) str);
 
     jstring result = (jstring) (*env)->NewObject(env, c_string, m_new_string, array);
     (*env)->DeleteLocalRef(env, array);

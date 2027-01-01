@@ -5,7 +5,10 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
+	"hash"
 	"hash/fnv"
+	"crypto/hmac"
+	"crypto/sha256"
 	"testing"
 	"time"
 
@@ -113,4 +116,57 @@ func BenchmarkVMessHashTimestamp(b *testing.B) {
 		_ = hashTimestamp(ts)
 	}
 }
+
+func refKDF(key []byte, path ...string) []byte {
+	creator := func() hash.Hash { return hmac.New(sha256.New, []byte(kdfSaltConstVMessAEADKDF)) }
+	for _, v := range path {
+		prev := creator
+		salt := []byte(v)
+		creator = func() hash.Hash { return hmac.New(prev, salt) }
+	}
+	h := creator()
+	h.Write(key)
+	return h.Sum(nil)
+}
+
+func TestVMessNestedHMACParity(t *testing.T) {
+	sizes := []int{0, 1, 8, 16, 30, 64, 100}
+	for _, keySize := range sizes {
+		key := make([]byte, keySize)
+		for i := range key {
+			key[i] = byte(i*3 + 7)
+		}
+		for depth := 0; depth <= 7; depth++ {
+			path := make([]string, depth)
+			for d := 0; d < depth; d++ {
+				sz := sizes[(d+keySize)%len(sizes)]
+				buf := make([]byte, sz)
+				for j := range buf {
+					buf[j] = byte('a' + (j+d)%26)
+				}
+				path[d] = string(buf)
+			}
+			want := refKDF(key, path...)
+			got := kdf32(key, path...)
+			if !bytes.Equal(got[:], want) {
+				t.Fatalf("kdf32 mismatch keySize=%d depth=%d got=%x want=%x", keySize, depth, got, want)
+			}
+			if !bytes.Equal(kdf(key, path...), want) {
+				t.Fatalf("kdf mismatch keySize=%d depth=%d", keySize, depth)
+			}
+		}
+	}
+	// Verify kdf32AEAD parity for both stack and fallback sizes.
+	for _, sz := range []int{8, 16, 64, 100} {
+		key := bytes.Repeat([]byte{0x42}, sz)
+		authID := bytes.Repeat([]byte{0x11}, sz)
+		nonce := bytes.Repeat([]byte{0x22}, sz)
+		want := refKDF(key, kdfSaltConstVMessHeaderPayloadAEADKey, string(authID), string(nonce))
+		got := kdf32AEAD(key, kdfSaltConstVMessHeaderPayloadAEADKey, authID, nonce)
+		if !bytes.Equal(got[:], want) {
+			t.Fatalf("kdf32AEAD mismatch sz=%d got=%x want=%x", sz, got, want)
+		}
+	}
+}
+
 

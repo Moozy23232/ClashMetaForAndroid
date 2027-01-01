@@ -452,6 +452,9 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         clashRoot.resolve("transport/vmess/conn.go"),
         clashRoot.resolve("transport/vmess/header.go"),
         clashRoot.resolve("common/net/websocket.go"),
+        clashRoot.resolve("transport/trusttunnel/protocol.go"),
+        clashRoot.resolve("transport/trusttunnel/packet.go"),
+        clashRoot.resolve("transport/snell/snell.go"),
         mmdbOverlay,
     )
     inputs.dir(transportFastTools)
@@ -472,6 +475,9 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         transportFastOutput.resolve("vmess_conn.go"),
         transportFastOutput.resolve("vmess_header.go"),
         transportFastOutput.resolve("common_net_websocket.go"),
+        transportFastOutput.resolve("trusttunnel_protocol.go"),
+        transportFastOutput.resolve("trusttunnel_packet.go"),
+        transportFastOutput.resolve("snell.go"),
     )
     workingDir(transportFastTools)
     commandLine("go", "run", "prepare.go", clashRoot.absolutePath,

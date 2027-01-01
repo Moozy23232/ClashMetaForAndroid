@@ -71,6 +71,20 @@ func main() {
 	}
 	sessionCode = strings.Replace(sessionCode, oldPaddingLog, newPaddingLog, 1)
 
+	oldTailPadding := "\t\t\t\t\tif paddingLen > 0 {\n\t\t\t\t\t\tpadding := make([]byte, headerOverHeadSize+paddingLen)\n\t\t\t\t\t\tpadding[0] = cmdWaste\n\t\t\t\t\t\tbinary.BigEndian.PutUint32(padding[1:5], 0)\n\t\t\t\t\t\tbinary.BigEndian.PutUint16(padding[5:7], uint16(paddingLen))\n\t\t\t\t\t\tb = append(b, padding...)\n\t\t\t\t\t}"
+	newTailPadding := "\t\t\t\t\tif paddingLen > 0 {\n\t\t\t\t\t\tbase := len(b)\n\t\t\t\t\t\ttotal := base + headerOverHeadSize + paddingLen\n\t\t\t\t\t\tif cap(b) >= total {\n\t\t\t\t\t\t\tb = b[:total]\n\t\t\t\t\t\t\tclearBuf := b[base+headerOverHeadSize : total]\n\t\t\t\t\t\t\tfor i := range clearBuf {\n\t\t\t\t\t\t\t\tclearBuf[i] = 0\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\tnb := make([]byte, total)\n\t\t\t\t\t\t\tcopy(nb, b)\n\t\t\t\t\t\t\tb = nb\n\t\t\t\t\t\t}\n\t\t\t\t\t\tb[base] = cmdWaste\n\t\t\t\t\t\tbinary.BigEndian.PutUint32(b[base+1:base+5], 0)\n\t\t\t\t\t\tbinary.BigEndian.PutUint16(b[base+5:base+7], uint16(paddingLen))\n\t\t\t\t\t}"
+	if strings.Count(sessionCode, oldTailPadding) != 1 {
+		log.Fatalf("expected one occurrence of tail padding block in session.go")
+	}
+	sessionCode = strings.Replace(sessionCode, oldTailPadding, newTailPadding, 1)
+
+	oldPurePadding := "\t\t\t\t} else { // this packet is all padding\n\t\t\t\t\tpadding := make([]byte, headerOverHeadSize+l)\n\t\t\t\t\tpadding[0] = cmdWaste\n\t\t\t\t\tbinary.BigEndian.PutUint32(padding[1:5], 0)\n\t\t\t\t\tbinary.BigEndian.PutUint16(padding[5:7], uint16(l))\n\t\t\t\t\t_, err = s.conn.Write(padding)"
+	newPurePadding := "\t\t\t\t} else { // this packet is all padding\n\t\t\t\t\tvar padBuf [1024]byte\n\t\t\t\t\tvar padding []byte\n\t\t\t\t\tif headerOverHeadSize+l <= len(padBuf) {\n\t\t\t\t\t\tpadding = padBuf[:headerOverHeadSize+l]\n\t\t\t\t\t} else {\n\t\t\t\t\t\tpadding = make([]byte, headerOverHeadSize+l)\n\t\t\t\t\t}\n\t\t\t\t\tpadding[0] = cmdWaste\n\t\t\t\t\tbinary.BigEndian.PutUint32(padding[1:5], 0)\n\t\t\t\t\tbinary.BigEndian.PutUint16(padding[5:7], uint16(l))\n\t\t\t\t\t_, err = s.conn.Write(padding)"
+	if strings.Count(sessionCode, oldPurePadding) != 1 {
+		log.Fatalf("expected one occurrence of pure padding block in session.go")
+	}
+	sessionCode = strings.Replace(sessionCode, oldPurePadding, newPurePadding, 1)
+
 	must(os.MkdirAll(out, 0755))
 	target := filepath.Join(out, "client.go")
 	must(os.WriteFile(target, []byte(code), 0644))

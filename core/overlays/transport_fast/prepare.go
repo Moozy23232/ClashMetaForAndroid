@@ -27,7 +27,10 @@ const (
 	visionPaddingSHA      = "aa4f5698df08bc11d1774335066374fdf1a5e4e53fa889fda32089e1c69e10cf"
 	vmessConnSHA          = "fda0c3aa22348a3aff0f9e923eb73ea4099df29c4258ff4c0cde9f8f42c4a356"
 	vmessHeaderSHA        = "ee599bce8f4981e079c892210cf8a43ec4d19012d69b959969f5fbbb9d899db4"
-	websocketSHA          = "8f92209374c90189832fc8bb17667c95383798e44ba4feee93f91468f13c4c26"
+	websocketSHA            = "8f92209374c90189832fc8bb17667c95383798e44ba4feee93f91468f13c4c26"
+	trusttunnelProtocolSHA  = "a828dee323cb6d4633bfe4fce9c5e56780be8c07da8e2f019d527a0f2f201512"
+	trusttunnelPacketSHA    = "ab8ac8aa9843b1443abb6c6aa25ab560b6d4eb0d3006bfe27a063e628e454846"
+	snellSHA                = "e83c62d63c3a1df42eb6f8aa4d12a6e4b0116bcd89d8bdec9ee9a5c1fc72fb9f"
 )
 
 func must(err error) {
@@ -320,20 +323,32 @@ func main() {
 		"\tcase SecurityCHACHA20POLY1305:\n\t\tvar key [32]byte\n\t\tt := md5.Sum(reqBodyKey[:])\n\t\tcopy(key[:], t[:])\n\t\tt = md5.Sum(key[:16])\n\t\tcopy(key[16:], t[:])\n\t\taead, _ := chacha20poly1305.New(key[:])\n\t\twriter = newAEADWriter(conn, aead, reqBodyIV[:])\n\n\t\tt = md5.Sum(respBodyKey[:])\n\t\tcopy(key[:], t[:])\n\t\tt = md5.Sum(key[:16])\n\t\tcopy(key[16:], t[:])\n\t\taead, _ = chacha20poly1305.New(key[:])",
 		"vmess newConn stack chacha key",
 	)
+	vmessConnCode = replaceOne(
+		vmessConnCode,
+		"\t\taeadResponseHeaderLengthEncryptionKey := kdf(vc.respBodyKey[:], kdfSaltConstAEADRespHeaderLenKey)[:16]\n\t\taeadResponseHeaderLengthEncryptionIV := kdf(vc.respBodyIV[:], kdfSaltConstAEADRespHeaderLenIV)[:12]\n\n\t\taeadResponseHeaderLengthEncryptionKeyAESBlock, _ := aes.NewCipher(aeadResponseHeaderLengthEncryptionKey)\n\t\taeadResponseHeaderLengthEncryptionAEAD, _ := cipher.NewGCM(aeadResponseHeaderLengthEncryptionKeyAESBlock)\n\n\t\taeadEncryptedResponseHeaderLength := make([]byte, 18)\n\t\tif _, err := io.ReadFull(vc.Conn, aeadEncryptedResponseHeaderLength); err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tdecryptedResponseHeaderLengthBinaryBuffer, err := aeadResponseHeaderLengthEncryptionAEAD.Open(nil, aeadResponseHeaderLengthEncryptionIV, aeadEncryptedResponseHeaderLength[:], nil)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tdecryptedResponseHeaderLength := binary.BigEndian.Uint16(decryptedResponseHeaderLengthBinaryBuffer)\n\t\taeadResponseHeaderPayloadEncryptionKey := kdf(vc.respBodyKey[:], kdfSaltConstAEADRespHeaderPayloadKey)[:16]\n\t\taeadResponseHeaderPayloadEncryptionIV := kdf(vc.respBodyIV[:], kdfSaltConstAEADRespHeaderPayloadIV)[:12]\n\t\taeadResponseHeaderPayloadEncryptionKeyAESBlock, _ := aes.NewCipher(aeadResponseHeaderPayloadEncryptionKey)\n\t\taeadResponseHeaderPayloadEncryptionAEAD, _ := cipher.NewGCM(aeadResponseHeaderPayloadEncryptionKeyAESBlock)\n\n\t\tencryptedResponseHeaderBuffer := make([]byte, decryptedResponseHeaderLength+16)\n\t\tif _, err := io.ReadFull(vc.Conn, encryptedResponseHeaderBuffer); err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tbuf, err = aeadResponseHeaderPayloadEncryptionAEAD.Open(nil, aeadResponseHeaderPayloadEncryptionIV, encryptedResponseHeaderBuffer, nil)",
+		"\t\trespLenKey := kdf32(vc.respBodyKey[:], kdfSaltConstAEADRespHeaderLenKey)\n\t\trespLenIV := kdf32(vc.respBodyIV[:], kdfSaltConstAEADRespHeaderLenIV)\n\n\t\taeadResponseHeaderLengthEncryptionKeyAESBlock, _ := aes.NewCipher(respLenKey[:16])\n\t\taeadResponseHeaderLengthEncryptionAEAD, _ := cipher.NewGCM(aeadResponseHeaderLengthEncryptionKeyAESBlock)\n\n\t\tvar aeadEncryptedResponseHeaderLength [18]byte\n\t\tif _, err := io.ReadFull(vc.Conn, aeadEncryptedResponseHeaderLength[:]); err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tvar respLenPlain [2]byte\n\t\tdecryptedResponseHeaderLengthBinaryBuffer, err := aeadResponseHeaderLengthEncryptionAEAD.Open(respLenPlain[:0], respLenIV[:12], aeadEncryptedResponseHeaderLength[:], nil)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tdecryptedResponseHeaderLength := binary.BigEndian.Uint16(decryptedResponseHeaderLengthBinaryBuffer)\n\t\trespPayloadKey := kdf32(vc.respBodyKey[:], kdfSaltConstAEADRespHeaderPayloadKey)\n\t\trespPayloadIV := kdf32(vc.respBodyIV[:], kdfSaltConstAEADRespHeaderPayloadIV)\n\t\taeadResponseHeaderPayloadEncryptionKeyAESBlock, _ := aes.NewCipher(respPayloadKey[:16])\n\t\taeadResponseHeaderPayloadEncryptionAEAD, _ := cipher.NewGCM(aeadResponseHeaderPayloadEncryptionKeyAESBlock)\n\n\t\tencryptedResponseHeaderBuffer := make([]byte, decryptedResponseHeaderLength+16)\n\t\tif _, err := io.ReadFull(vc.Conn, encryptedResponseHeaderBuffer); err != nil {\n\t\t\treturn err\n\t\t}\n\n\t\tbuf, err = aeadResponseHeaderPayloadEncryptionAEAD.Open(nil, respPayloadIV[:12], encryptedResponseHeaderBuffer, nil)",
+		"vmess recvResponse stack kdf32 and len buf",
+	)
 
-	// 14. transport/vmess/header.go: stack createAuthID and single-alloc sealVMessAEADHeader.
+	// 14. transport/vmess/header.go: stack nested-HMAC kdf32/kdf32AEAD, stack createAuthID, single-alloc sealVMessAEADHeader.
 	vmessHdrPath, vmessHdrCode := loadVerified("transport/vmess/header.go", vmessHeaderSHA)
 	vmessHdrCode = replaceOne(vmessHdrCode, "\t\"bytes\"\n", "", "vmess header bytes import")
 	vmessHdrCode = replaceOne(
 		vmessHdrCode,
+		"func kdf(key []byte, path ...string) []byte {\n\thmacCreator := &hMacCreator{value: []byte(kdfSaltConstVMessAEADKDF)}\n\tfor _, v := range path {\n\t\thmacCreator = &hMacCreator{value: []byte(v), parent: hmacCreator}\n\t}\n\thmacf := hmacCreator.Create()\n\thmacf.Write(key)\n\treturn hmacf.Sum(nil)\n}",
+		"var (\n\tvmessRootIPad [64]byte\n\tvmessRootOPad [64]byte\n)\n\nfunc init() {\n\tfillHMACPads(&vmessRootIPad, &vmessRootOPad, []byte(kdfSaltConstVMessAEADKDF))\n}\n\nfunc fillHMACPads(ipad, opad *[64]byte, key []byte) {\n\tfor i := 0; i < 64; i++ {\n\t\tvar b byte\n\t\tif i < len(key) {\n\t\t\tb = key[i]\n\t\t}\n\t\tipad[i] = b ^ 0x36\n\t\topad[i] = b ^ 0x5c\n\t}\n}\n\nfunc fillHMACPadsString(ipad, opad *[64]byte, key string) {\n\tfor i := 0; i < 64; i++ {\n\t\tvar b byte\n\t\tif i < len(key) {\n\t\t\tb = key[i]\n\t\t}\n\t\tipad[i] = b ^ 0x36\n\t\topad[i] = b ^ 0x5c\n\t}\n}\n\n// Invariant: offset == (lvl+1)*64 and work[offset:offset+n] holds the input message.\nfunc evalNestedHMAC(lvl, offset, n int, ipads, opads *[6][64]byte, work *[512]byte) [32]byte {\n\tif lvl == 0 {\n\t\tcopy(work[offset-64:offset], vmessRootIPad[:])\n\t\tinner := sha256.Sum256(work[offset-64 : offset+n])\n\t\tvar outerIn [96]byte\n\t\tcopy(outerIn[:64], vmessRootOPad[:])\n\t\tcopy(outerIn[64:], inner[:])\n\t\treturn sha256.Sum256(outerIn[:])\n\t}\n\tcopy(work[offset-64:offset], ipads[lvl][:])\n\tinner := evalNestedHMAC(lvl-1, offset-64, 64+n, ipads, opads, work)\n\touterOff := lvl * 64\n\tcopy(work[outerOff:outerOff+64], opads[lvl][:])\n\tcopy(work[outerOff+64:outerOff+96], inner[:])\n\treturn evalNestedHMAC(lvl-1, outerOff, 96, ipads, opads, work)\n}\n\nfunc kdfFallback(key []byte, path ...string) []byte {\n\thmacCreator := &hMacCreator{value: []byte(kdfSaltConstVMessAEADKDF)}\n\tfor _, v := range path {\n\t\thmacCreator = &hMacCreator{value: []byte(v), parent: hmacCreator}\n\t}\n\thmacf := hmacCreator.Create()\n\thmacf.Write(key)\n\treturn hmacf.Sum(nil)\n}\n\nfunc kdf32(key []byte, path ...string) [32]byte {\n\tif 1+len(path) <= 6 && len(key) <= 64 {\n\t\tallShort := true\n\t\tfor _, v := range path {\n\t\t\tif len(v) > 64 {\n\t\t\t\tallShort = false\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tif allShort {\n\t\t\tvar ipads, opads [6][64]byte\n\t\t\tfor i, v := range path {\n\t\t\t\tfillHMACPadsString(&ipads[i+1], &opads[i+1], v)\n\t\t\t}\n\t\t\tvar work [512]byte\n\t\t\ttopOff := (1 + len(path)) * 64\n\t\t\tcopy(work[topOff:], key)\n\t\t\treturn evalNestedHMAC(len(path), topOff, len(key), &ipads, &opads, &work)\n\t\t}\n\t}\n\tvar out [32]byte\n\tcopy(out[:], kdfFallback(key, path...))\n\treturn out\n}\n\nfunc kdf32AEAD(key []byte, salt string, authID, nonce []byte) [32]byte {\n\tif len(key) <= 64 && len(salt) <= 64 && len(authID) <= 64 && len(nonce) <= 64 {\n\t\tvar ipads, opads [6][64]byte\n\t\tfillHMACPadsString(&ipads[1], &opads[1], salt)\n\t\tfillHMACPads(&ipads[2], &opads[2], authID)\n\t\tfillHMACPads(&ipads[3], &opads[3], nonce)\n\t\tvar work [512]byte\n\t\tconst topOff = 4 * 64\n\t\tcopy(work[topOff:], key)\n\t\treturn evalNestedHMAC(3, topOff, len(key), &ipads, &opads, &work)\n\t}\n\tvar out [32]byte\n\tcopy(out[:], kdfFallback(key, salt, string(authID), string(nonce)))\n\treturn out\n}\n\nfunc kdf(key []byte, path ...string) []byte {\n\tsum := kdf32(key, path...)\n\treturn sum[:]\n}",
+		"vmess stack nested-HMAC kdf32",
+	)
+	vmessHdrCode = replaceOne(
+		vmessHdrCode,
 		"func createAuthID(cmdKey []byte, time int64) [16]byte {\n\tbuf := &bytes.Buffer{}\n\tbinary.Write(buf, binary.BigEndian, time)\n\n\trandom := make([]byte, 4)\n\trand.Read(random)\n\tbuf.Write(random)\n\tzero := crc32.ChecksumIEEE(buf.Bytes())\n\tbinary.Write(buf, binary.BigEndian, zero)\n\n\taesBlock, _ := aes.NewCipher(kdf(cmdKey[:], kdfSaltConstAuthIDEncryptionKey)[:16])\n\tvar result [16]byte\n\taesBlock.Encrypt(result[:], buf.Bytes())\n\treturn result\n}",
-		"func createAuthID(cmdKey []byte, time int64) [16]byte {\n\tvar plain [16]byte\n\tbinary.BigEndian.PutUint64(plain[0:8], uint64(time))\n\t_, _ = rand.Read(plain[8:12])\n\tbinary.BigEndian.PutUint32(plain[12:16], crc32.ChecksumIEEE(plain[0:12]))\n\n\taesBlock, _ := aes.NewCipher(kdf(cmdKey[:], kdfSaltConstAuthIDEncryptionKey)[:16])\n\tvar result [16]byte\n\taesBlock.Encrypt(result[:], plain[:])\n\treturn result\n}",
+		"func createAuthID(cmdKey []byte, time int64) [16]byte {\n\tvar plain [16]byte\n\tbinary.BigEndian.PutUint64(plain[0:8], uint64(time))\n\t_, _ = rand.Read(plain[8:12])\n\tbinary.BigEndian.PutUint32(plain[12:16], crc32.ChecksumIEEE(plain[0:12]))\n\n\tauthKey := kdf32(cmdKey[:], kdfSaltConstAuthIDEncryptionKey)\n\taesBlock, _ := aes.NewCipher(authKey[:16])\n\tvar result [16]byte\n\taesBlock.Encrypt(result[:], plain[:])\n\treturn result\n}",
 		"vmess createAuthID stack plain",
 	)
 	vmessHdrCode = replaceOne(
 		vmessHdrCode,
 		"func sealVMessAEADHeader(key [16]byte, data []byte, t time.Time) []byte {\n\tgeneratedAuthID := createAuthID(key[:], t.Unix())\n\tconnectionNonce := make([]byte, 8)\n\trand.Read(connectionNonce)\n\n\taeadPayloadLengthSerializedByte := make([]byte, 2)\n\tbinary.BigEndian.PutUint16(aeadPayloadLengthSerializedByte, uint16(len(data)))\n\n\tvar payloadHeaderLengthAEADEncrypted []byte\n\n\t{\n\t\tpayloadHeaderLengthAEADKey := kdf(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADKey, string(generatedAuthID[:]), string(connectionNonce))[:16]\n\t\tpayloadHeaderLengthAEADNonce := kdf(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADIV, string(generatedAuthID[:]), string(connectionNonce))[:12]\n\t\tpayloadHeaderLengthAEADAESBlock, _ := aes.NewCipher(payloadHeaderLengthAEADKey)\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderLengthAEADAESBlock)\n\t\tpayloadHeaderLengthAEADEncrypted = payloadHeaderAEAD.Seal(nil, payloadHeaderLengthAEADNonce, aeadPayloadLengthSerializedByte, generatedAuthID[:])\n\t}\n\n\tvar payloadHeaderAEADEncrypted []byte\n\n\t{\n\t\tpayloadHeaderAEADKey := kdf(key[:], kdfSaltConstVMessHeaderPayloadAEADKey, string(generatedAuthID[:]), string(connectionNonce))[:16]\n\t\tpayloadHeaderAEADNonce := kdf(key[:], kdfSaltConstVMessHeaderPayloadAEADIV, string(generatedAuthID[:]), string(connectionNonce))[:12]\n\t\tpayloadHeaderAEADAESBlock, _ := aes.NewCipher(payloadHeaderAEADKey)\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderAEADAESBlock)\n\t\tpayloadHeaderAEADEncrypted = payloadHeaderAEAD.Seal(nil, payloadHeaderAEADNonce, data, generatedAuthID[:])\n\t}\n\n\toutputBuffer := &bytes.Buffer{}\n\n\toutputBuffer.Write(generatedAuthID[:])\n\toutputBuffer.Write(payloadHeaderLengthAEADEncrypted)\n\toutputBuffer.Write(connectionNonce)\n\toutputBuffer.Write(payloadHeaderAEADEncrypted)\n\n\treturn outputBuffer.Bytes()\n}",
-		"func sealVMessAEADHeader(key [16]byte, data []byte, t time.Time) []byte {\n\tgeneratedAuthID := createAuthID(key[:], t.Unix())\n\tvar connectionNonce [8]byte\n\t_, _ = rand.Read(connectionNonce[:])\n\n\tvar lenBytes [2]byte\n\tbinary.BigEndian.PutUint16(lenBytes[:], uint16(len(data)))\n\n\tauthIDStr := string(generatedAuthID[:])\n\tnonceStr := string(connectionNonce[:])\n\tout := make([]byte, 0, 16+2+16+8+len(data)+16)\n\tout = append(out, generatedAuthID[:]...)\n\n\t{\n\t\tpayloadHeaderLengthAEADKey := kdf(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADKey, authIDStr, nonceStr)[:16]\n\t\tpayloadHeaderLengthAEADNonce := kdf(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADIV, authIDStr, nonceStr)[:12]\n\t\tpayloadHeaderLengthAEADAESBlock, _ := aes.NewCipher(payloadHeaderLengthAEADKey)\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderLengthAEADAESBlock)\n\t\tout = payloadHeaderAEAD.Seal(out, payloadHeaderLengthAEADNonce, lenBytes[:], generatedAuthID[:])\n\t}\n\n\tout = append(out, connectionNonce[:]...)\n\n\t{\n\t\tpayloadHeaderAEADKey := kdf(key[:], kdfSaltConstVMessHeaderPayloadAEADKey, authIDStr, nonceStr)[:16]\n\t\tpayloadHeaderAEADNonce := kdf(key[:], kdfSaltConstVMessHeaderPayloadAEADIV, authIDStr, nonceStr)[:12]\n\t\tpayloadHeaderAEADAESBlock, _ := aes.NewCipher(payloadHeaderAEADKey)\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderAEADAESBlock)\n\t\tout = payloadHeaderAEAD.Seal(out, payloadHeaderAEADNonce, data, generatedAuthID[:])\n\t}\n\n\treturn out\n}",
+		"func sealVMessAEADHeader(key [16]byte, data []byte, t time.Time) []byte {\n\tgeneratedAuthID := createAuthID(key[:], t.Unix())\n\tvar connectionNonce [8]byte\n\t_, _ = rand.Read(connectionNonce[:])\n\n\tvar lenBytes [2]byte\n\tbinary.BigEndian.PutUint16(lenBytes[:], uint16(len(data)))\n\n\tout := make([]byte, 0, 16+2+16+8+len(data)+16)\n\tout = append(out, generatedAuthID[:]...)\n\n\t{\n\t\tpayloadHeaderLengthAEADKey := kdf32AEAD(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADKey, generatedAuthID[:], connectionNonce[:])\n\t\tpayloadHeaderLengthAEADNonce := kdf32AEAD(key[:], kdfSaltConstVMessHeaderPayloadLengthAEADIV, generatedAuthID[:], connectionNonce[:])\n\t\tpayloadHeaderLengthAEADAESBlock, _ := aes.NewCipher(payloadHeaderLengthAEADKey[:16])\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderLengthAEADAESBlock)\n\t\tout = payloadHeaderAEAD.Seal(out, payloadHeaderLengthAEADNonce[:12], lenBytes[:], generatedAuthID[:])\n\t}\n\n\tout = append(out, connectionNonce[:]...)\n\n\t{\n\t\tpayloadHeaderAEADKey := kdf32AEAD(key[:], kdfSaltConstVMessHeaderPayloadAEADKey, generatedAuthID[:], connectionNonce[:])\n\t\tpayloadHeaderAEADNonce := kdf32AEAD(key[:], kdfSaltConstVMessHeaderPayloadAEADIV, generatedAuthID[:], connectionNonce[:])\n\t\tpayloadHeaderAEADAESBlock, _ := aes.NewCipher(payloadHeaderAEADKey[:16])\n\t\tpayloadHeaderAEAD, _ := cipher.NewGCM(payloadHeaderAEADAESBlock)\n\t\tout = payloadHeaderAEAD.Seal(out, payloadHeaderAEADNonce[:12], data, generatedAuthID[:])\n\t}\n\n\treturn out\n}",
 		"vmess sealVMessAEADHeader single alloc",
 	)
 
@@ -346,11 +361,83 @@ func main() {
 		"websocket GetWebSocketSecAccept stack buf",
 	)
 
+	// 16. transport/trusttunnel/protocol.go: stop deadline timer on Close() with mutex + zero-alloc parse16BytesIP.
+	ttProtoPath, ttProtoCode := loadVerified("transport/trusttunnel/protocol.go", trusttunnelProtocolSHA)
+	ttProtoCode = replaceOne(ttProtoCode, "\t\"bytes\"\n", "", "trusttunnel protocol bytes import")
+	ttProtoCode = replaceOne(
+		ttProtoCode,
+		"func parse16BytesIP(buffer [16]byte) netip.Addr {\n\tvar zeroPrefix [12]byte\n\tisIPv4 := bytes.HasPrefix(buffer[:], zeroPrefix[:])\n\t// Special: check ::1\n\tisIPv4 = isIPv4 && !(buffer[12] == 0 && buffer[13] == 0 && buffer[14] == 0 && buffer[15] == 1)",
+		"func parse16BytesIP(buffer [16]byte) netip.Addr {\n\tisIPv4 := (buffer[0]|buffer[1]|buffer[2]|buffer[3]|buffer[4]|buffer[5]|buffer[6]|buffer[7]|buffer[8]|buffer[9]|buffer[10]|buffer[11]) == 0\n\t// Special: check ::1\n\tisIPv4 = isIPv4 && !(buffer[12] == 0 && buffer[13] == 0 && buffer[14] == 0 && buffer[15] == 1)",
+		"trusttunnel parse16BytesIP",
+	)
+	ttProtoCode = replaceOne(
+		ttProtoCode,
+		"\t// deadlines\n\tdeadline *time.Timer\n}",
+		"\t// deadlines\n\tdeadlineMu sync.Mutex\n\tdeadline   *time.Timer\n}",
+		"trusttunnel httpConn deadlineMu",
+	)
+	ttProtoCode = replaceOne(
+		ttProtoCode,
+		"func (h *httpConn) Close() error {\n\tvar errorArr []error\n\th.setup(nil, net.ErrClosed)",
+		"func (h *httpConn) Close() error {\n\tvar errorArr []error\n\th.deadlineMu.Lock()\n\tif h.deadline != nil {\n\t\th.deadline.Stop()\n\t\th.deadline = nil\n\t}\n\th.deadlineMu.Unlock()\n\th.setup(nil, net.ErrClosed)",
+		"trusttunnel httpConn Close stops deadline timer",
+	)
+	ttProtoCode = replaceOne(
+		ttProtoCode,
+		"func (h *httpConn) SetDeadline(t time.Time) error {\n\tif t.IsZero() {\n\t\tif h.deadline != nil {\n\t\t\th.deadline.Stop()\n\t\t\th.deadline = nil\n\t\t}\n\t\treturn nil\n\t}\n\td := time.Until(t)\n\tif h.deadline != nil {\n\t\th.deadline.Reset(d)\n\t\treturn nil\n\t}\n\th.deadline = time.AfterFunc(d, func() {\n\t\th.Close()\n\t})\n\treturn nil\n}",
+		"func (h *httpConn) SetDeadline(t time.Time) error {\n\th.deadlineMu.Lock()\n\tdefer h.deadlineMu.Unlock()\n\tif t.IsZero() {\n\t\tif h.deadline != nil {\n\t\t\th.deadline.Stop()\n\t\t\th.deadline = nil\n\t\t}\n\t\treturn nil\n\t}\n\td := time.Until(t)\n\tif h.deadline != nil {\n\t\th.deadline.Reset(d)\n\t\treturn nil\n\t}\n\th.deadline = time.AfterFunc(d, func() {\n\t\th.Close()\n\t})\n\treturn nil\n}",
+		"trusttunnel httpConn SetDeadline mutex",
+	)
+
+	// 17. transport/trusttunnel/packet.go: stack zero-reflection UDP packet framing.
+	ttPktPath, ttPktCode := loadVerified("transport/trusttunnel/packet.go", trusttunnelPacketSHA)
+	ttPktCode = replaceOne(ttPktCode, "\t\"encoding/binary\"\n", "\t\"encoding/binary\"\n\t\"io\"\n", "trusttunnel packet io import")
+	ttPktCode = replaceOne(
+		ttPktCode,
+		"func (u *clientPacketConn) readPacketFromServer(buffer *buf.Buffer) (destination M.Socksaddr, err error) {\n\theader := buf.NewSize(4 + 16 + 2 + 16 + 2)\n\tdefer header.Release()\n\t_, err = header.ReadFullFrom(u.body, header.Cap())\n\tif err != nil {\n\t\treturn\n\t}\n\tvar length uint32\n\tcommon.Must(binary.Read(header, binary.BigEndian, &length))\n\tvar sourceAddressBuffer [16]byte\n\tcommon.Must1(header.Read(sourceAddressBuffer[:]))\n\tdestination.Addr = parse16BytesIP(sourceAddressBuffer)\n\tcommon.Must(binary.Read(header, binary.BigEndian, &destination.Port))\n\tcommon.Must(rw.SkipN(header, 16+2)) // To local address:port\n\tpayloadLen := int(length) - (16 + 2 + 16 + 2)",
+		"func (u *clientPacketConn) readPacketFromServer(buffer *buf.Buffer) (destination M.Socksaddr, err error) {\n\tvar hdr [4 + 16 + 2 + 16 + 2]byte\n\t_, err = io.ReadFull(u.body, hdr[:])\n\tif err != nil {\n\t\treturn\n\t}\n\tlength := binary.BigEndian.Uint32(hdr[0:4])\n\tvar sourceAddressBuffer [16]byte\n\tcopy(sourceAddressBuffer[:], hdr[4:20])\n\tdestination.Addr = parse16BytesIP(sourceAddressBuffer)\n\tdestination.Port = binary.BigEndian.Uint16(hdr[20:22])\n\tpayloadLen := int(length) - (16 + 2 + 16 + 2)",
+		"trusttunnel readPacketFromServer",
+	)
+	ttPktCode = replaceOne(
+		ttPktCode,
+		"\tvar (\n\t\theader         *buf.Buffer\n\t\theaderInBuffer bool\n\t)\n\tif buffer.Start() >= headerLen {\n\t\theaderBytes := buffer.ExtendHeader(headerLen)\n\t\theader = buf.With(headerBytes)\n\t\theaderInBuffer = true\n\t} else {\n\t\theader = buf.NewSize(headerLen)\n\t\tdefer header.Release()\n\t}\n\tcommon.Must(binary.Write(header, binary.BigEndian, lengthField))\n\tcommon.Must(header.WriteZeroN(16 + 2)) // Source address:port (unknown)\n\tcommon.Must1(header.Write(destinationAddress[:]))\n\tcommon.Must(binary.Write(header, binary.BigEndian, source.Port))\n\tcommon.Must(binary.Write(header, binary.BigEndian, uint8(len(appName))))\n\tcommon.Must1(header.WriteString(appName))\n\tif !headerInBuffer {\n\t\t_, err := u.writer.Write(header.Bytes())\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+		"\tvar headerBytes []byte\n\tvar headerInBuffer bool\n\tvar hdrBuf [4 + 16 + 2 + 16 + 2 + 1 + math.MaxUint8]byte\n\tif buffer.Start() >= headerLen {\n\t\theaderBytes = buffer.ExtendHeader(headerLen)\n\t\tclearBuf := headerBytes[4:22]\n\t\tfor i := range clearBuf {\n\t\t\tclearBuf[i] = 0\n\t\t}\n\t\theaderInBuffer = true\n\t} else {\n\t\theaderBytes = hdrBuf[:headerLen]\n\t}\n\tbinary.BigEndian.PutUint32(headerBytes[0:4], lengthField)\n\tcopy(headerBytes[22:38], destinationAddress[:])\n\tbinary.BigEndian.PutUint16(headerBytes[38:40], source.Port)\n\theaderBytes[40] = uint8(len(appName))\n\tcopy(headerBytes[41:], appName)\n\tif !headerInBuffer {\n\t\t_, err := u.writer.Write(headerBytes)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+		"trusttunnel writePacketToServer",
+	)
+	ttPktCode = replaceOne(
+		ttPktCode,
+		"func (u *serverPacketConn) readPacketFromClient(buffer *buf.Buffer) (destination M.Socksaddr, err error) {\n\theader := buf.NewSize(4 + 16 + 2 + 16 + 2 + 1)\n\tdefer header.Release()\n\t_, err = header.ReadFullFrom(u.body, header.Cap())\n\tif err != nil {\n\t\treturn\n\t}\n\tvar length uint32\n\tcommon.Must(binary.Read(header, binary.BigEndian, &length))\n\tvar sourceAddressBuffer [16]byte\n\tcommon.Must1(header.Read(sourceAddressBuffer[:]))\n\tvar sourcePort uint16\n\tcommon.Must(binary.Read(header, binary.BigEndian, &sourcePort))\n\t_ = sourcePort\n\tvar destinationAddressBuffer [16]byte\n\tcommon.Must1(header.Read(destinationAddressBuffer[:]))\n\tdestination.Addr = parse16BytesIP(destinationAddressBuffer)\n\tcommon.Must(binary.Read(header, binary.BigEndian, &destination.Port))\n\tvar appNameLen uint8\n\tcommon.Must(binary.Read(header, binary.BigEndian, &appNameLen))",
+		"func (u *serverPacketConn) readPacketFromClient(buffer *buf.Buffer) (destination M.Socksaddr, err error) {\n\tvar hdr [4 + 16 + 2 + 16 + 2 + 1]byte\n\t_, err = io.ReadFull(u.body, hdr[:])\n\tif err != nil {\n\t\treturn\n\t}\n\tlength := binary.BigEndian.Uint32(hdr[0:4])\n\tvar destinationAddressBuffer [16]byte\n\tcopy(destinationAddressBuffer[:], hdr[22:38])\n\tdestination.Addr = parse16BytesIP(destinationAddressBuffer)\n\tdestination.Port = binary.BigEndian.Uint16(hdr[38:40])\n\tappNameLen := hdr[40]",
+		"trusttunnel readPacketFromClient",
+	)
+	ttPktCode = replaceOne(
+		ttPktCode,
+		"\tvar destinationAddress [16]byte\n\tvar destinationPort uint16\n\tvar (\n\t\theader         *buf.Buffer\n\t\theaderInBuffer bool\n\t)\n\tif buffer.Start() >= headerLen {\n\t\theaderBytes := buffer.ExtendHeader(headerLen)\n\t\theader = buf.With(headerBytes)\n\t\theaderInBuffer = true\n\t} else {\n\t\theader = buf.NewSize(headerLen)\n\t\tdefer header.Release()\n\t}\n\tcommon.Must(binary.Write(header, binary.BigEndian, lengthField))\n\tcommon.Must1(header.Write(sourceAddress[:]))\n\tcommon.Must(binary.Write(header, binary.BigEndian, source.Port))\n\tcommon.Must1(header.Write(destinationAddress[:]))\n\tcommon.Must(binary.Write(header, binary.BigEndian, destinationPort))\n\tif !headerInBuffer {\n\t\t_, err := u.writer.Write(header.Bytes())\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+		"\tvar headerBytes []byte\n\tvar headerInBuffer bool\n\tvar hdrBuf [4 + 16 + 2 + 16 + 2]byte\n\tif buffer.Start() >= headerLen {\n\t\theaderBytes = buffer.ExtendHeader(headerLen)\n\t\tclearBuf := headerBytes[22:40]\n\t\tfor i := range clearBuf {\n\t\t\tclearBuf[i] = 0\n\t\t}\n\t\theaderInBuffer = true\n\t} else {\n\t\theaderBytes = hdrBuf[:]\n\t}\n\tbinary.BigEndian.PutUint32(headerBytes[0:4], lengthField)\n\tcopy(headerBytes[4:20], sourceAddress[:])\n\tbinary.BigEndian.PutUint16(headerBytes[20:22], source.Port)\n\tif !headerInBuffer {\n\t\t_, err := u.writer.Write(headerBytes)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+		"trusttunnel writePacketToClient",
+	)
+	ttPktCode = replaceOne(ttPktCode, "\t\"github.com/metacubex/sing/common\"\n", "", "trusttunnel packet sing common import")
+
+	// 18. transport/snell/snell.go: zero-reflection stack WriteHeader and WriteUDPHeader.
+	snellPath, snellCode := loadVerified("transport/snell/snell.go", snellSHA)
+	snellCode = replaceOne(
+		snellCode,
+		"\tbuf := pool.GetBuffer()\n\tdefer pool.PutBuffer(buf)\n\tbuf.WriteByte(Version)\n\tif version == Version2 || reuse {\n\t\tbuf.WriteByte(CommandConnectV2)\n\t} else {\n\t\tbuf.WriteByte(CommandConnect)\n\t}\n\n\t// clientID length & id\n\tbuf.WriteByte(uint8(len(clientID)))\n\tbuf.Write(clientID)\n\n\t// host & port\n\tbuf.WriteByte(uint8(len(host)))\n\tbuf.WriteString(host)\n\tbinary.Write(buf, binary.BigEndian, uint16(port))\n\n\tif _, err := conn.Write(buf.Bytes()); err != nil {\n\t\treturn err\n\t}\n\n\treturn nil",
+		"\tcmd := CommandConnect\n\tif version == Version2 || reuse {\n\t\tcmd = CommandConnectV2\n\t}\n\tif len(host) <= 255 {\n\t\tvar hdr [4 + MaxClientIDLength + 255 + 2]byte\n\t\thdr[0] = Version\n\t\thdr[1] = cmd\n\t\thdr[2] = uint8(len(clientID))\n\t\toff := 3 + copy(hdr[3:], clientID)\n\t\thdr[off] = uint8(len(host))\n\t\toff++\n\t\toff += copy(hdr[off:], host)\n\t\tbinary.BigEndian.PutUint16(hdr[off:off+2], port)\n\t\toff += 2\n\t\t_, err := conn.Write(hdr[:off])\n\t\treturn err\n\t}\n\tbuf := pool.GetBuffer()\n\tdefer pool.PutBuffer(buf)\n\tbuf.WriteByte(Version)\n\tbuf.WriteByte(cmd)\n\tbuf.WriteByte(uint8(len(clientID)))\n\tbuf.Write(clientID)\n\tbuf.WriteByte(uint8(len(host)))\n\tbuf.WriteString(host)\n\tvar portBuf [2]byte\n\tbinary.BigEndian.PutUint16(portBuf[:], port)\n\tbuf.Write(portBuf[:])\n\t_, err := conn.Write(buf.Bytes())\n\treturn err",
+		"snell WriteHeader stack buffer",
+	)
+	snellCode = replaceOne(
+		snellCode,
+		"\t// version, command, client ID length, and optional per-user identity\n\theader := []byte{Version, CommandUDP, uint8(len(clientID))}\n\theader = append(header, clientID...)\n\t_, err := conn.Write(header)\n\treturn err",
+		"\t// version, command, client ID length, and optional per-user identity\n\tvar header [3 + MaxClientIDLength]byte\n\theader[0] = Version\n\theader[1] = CommandUDP\n\theader[2] = uint8(len(clientID))\n\tn := 3 + copy(header[3:], clientID)\n\t_, err := conn.Write(header[:n])\n\treturn err",
+		"snell WriteUDPHeader stack buffer",
+	)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
 	must(json.Unmarshal(prior, &overlay))
-	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath, ssStreamPath, hyProtoPath, ssAeadPktPath, ssStrPktPath, visFilterPath, visConnPath, visPadPath, vmessConnPath, vmessHdrPath, wsPath} {
+	for _, p := range []string{vlessPath, trojanPath, socks5Path, chunkPath, aeadPath, ssStreamPath, hyProtoPath, ssAeadPktPath, ssStrPktPath, visFilterPath, visConnPath, visPadPath, vmessConnPath, vmessHdrPath, wsPath, ttProtoPath, ttPktPath, snellPath} {
 		if len(overlay.Replace) == 0 || overlay.Replace[p] != "" {
 			log.Fatalf("invalid input overlay for %s", p)
 		}
@@ -377,6 +464,9 @@ func main() {
 	writeOut(vmessConnPath, "vmess_conn.go", vmessConnCode)
 	writeOut(vmessHdrPath, "vmess_header.go", vmessHdrCode)
 	writeOut(wsPath, "common_net_websocket.go", wsCode)
+	writeOut(ttProtoPath, "trusttunnel_protocol.go", ttProtoCode)
+	writeOut(ttPktPath, "trusttunnel_packet.go", ttPktCode)
+	writeOut(snellPath, "snell.go", snellCode)
 
 	extras := [][2]string{
 		{"transport/vless/fast_packet_test.go", "vless/fast_packet_test.go"},
@@ -388,6 +478,8 @@ func main() {
 		{"transport/hysteria/core/fast_protocol_test.go", "hysteria_core/fast_protocol_test.go"},
 		{"transport/vless/vision/fast_vision_test.go", "vision/fast_vision_test.go"},
 		{"common/net/fast_websocket_test.go", "common_net/fast_websocket_test.go"},
+		{"transport/trusttunnel/fast_trusttunnel_test.go", "trusttunnel/fast_trusttunnel_test.go"},
+		{"transport/snell/fast_snell_test.go", "snell/fast_snell_test.go"},
 	}
 	for _, pair := range extras {
 		dest := filepath.Join(root, filepath.FromSlash(pair[0]))
@@ -400,5 +492,5 @@ func main() {
 	data, err := json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0o644))
-	fmt.Println("Prepared Android transport_fast overlay (vless, vision, trojan, socks5, vmess, shadowaead, shadowstream, hysteria core, websocket)")
+	fmt.Println("Prepared Android transport_fast overlay (vless, vision, trojan, socks5, vmess, shadowaead, shadowstream, hysteria core, websocket, trusttunnel, snell)")
 }
