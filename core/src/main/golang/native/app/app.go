@@ -3,12 +3,15 @@ package app
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 var appVersionName string
 var platformVersion int
-var installedAppsUid = map[int]string{}
+
+// A published snapshot is immutable. Tunnel lookups may overlap package updates.
+var installedAppsUid atomic.Pointer[map[int]string]
 
 func ApplyVersionName(versionName string) {
 	appVersionName = versionName
@@ -27,25 +30,28 @@ func PlatformVersion() int {
 }
 
 func NotifyInstallAppsChanged(uidList string) {
-	uids := map[int]string{}
-
-	for _, item := range strings.Split(uidList, ",") {
-		kv := strings.Split(item, ":")
-		if len(kv) == 2 {
-			uid, err := strconv.Atoi(kv[0])
-			if err != nil {
-				continue
-			}
-
-			uids[uid] = kv[1]
+	uids := make(map[int]string, strings.Count(uidList, ",")+1)
+	for uidList != "" {
+		var item string
+		item, uidList, _ = strings.Cut(uidList, ",")
+		number, name, found := strings.Cut(item, ":")
+		if !found || strings.Contains(name, ":") {
+			continue
+		}
+		if uid, err := strconv.Atoi(number); err == nil {
+			uids[uid] = name
 		}
 	}
 
-	installedAppsUid = uids
+	installedAppsUid.Store(&uids)
 }
 
 func QueryAppByUid(uid int) string {
-	return installedAppsUid[uid]
+	uids := installedAppsUid.Load()
+	if uids == nil {
+		return ""
+	}
+	return (*uids)[uid]
 }
 
 func NotifyTimeZoneChanged(name string, offset int) {

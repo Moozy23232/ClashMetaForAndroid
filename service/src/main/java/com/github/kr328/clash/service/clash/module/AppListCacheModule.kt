@@ -9,29 +9,30 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
-class AppListCacheModule(service: Service) : Module<Unit>(service) {
-    private fun PackageInfo.uniqueUidName(): String =
-        if (sharedUserId?.isNotBlank() == true) sharedUserId!! else packageName
+/** Preserve PackageManager order and the first UID for each shared name. */
+internal fun installedAppNames(packages: List<PackageInfo>): List<Pair<Int, String>> {
+    val names = LinkedHashMap<String, Pair<Int, String>>(packages.size)
+    for (info in packages) {
+        val uid = info.applicationInfo?.uid ?: continue
+        val key = info.sharedUserId?.takeIf { it.isNotBlank() } ?: info.packageName
+        val first = names[key]
+        when {
+            // An app alone in its shared UID group still uses its package name.
+            first == null -> names[key] = uid to info.packageName
+            first.second != key -> names[key] = first.first to key
+        }
+    }
+    return names.values.toList()
+}
 
+class AppListCacheModule(
+    service: Service,
+    private val notifyApps: (List<Pair<Int, String>>) -> Unit = { Clash.notifyInstalledAppsChanged(it) },
+    private val settle: suspend () -> Unit = { delay(TimeUnit.SECONDS.toMillis(10)) },
+) : Module<Unit>(service) {
     private fun reload() {
-        val packages = service.packageManager.getInstalledPackages(0)
-            .filter { it.applicationInfo != null }
-            .groupBy { it.uniqueUidName() }
-            .map { (_, v) ->
-                val info = v[0]
-
-                if (v.size == 1) {
-                    // Force use package name if only one app in a single sharedUid group
-                    // Example: firefox
-
-                    info.applicationInfo!!.uid to info.packageName
-                } else {
-                    info.applicationInfo!!.uid to info.uniqueUidName()
-                }
-            }
-
-        Clash.notifyInstalledAppsChanged(packages)
-
+        val packages = installedAppNames(service.packageManager.getInstalledPackages(0))
+        notifyApps(packages)
         Log.d("Installed ${packages.size} packages cached")
     }
 
@@ -44,10 +45,11 @@ class AppListCacheModule(service: Service) : Module<Unit>(service) {
 
         while (true) {
             reload()
-
             packageChanged.receive()
-
-            delay(TimeUnit.SECONDS.toMillis(10))
+            settle()
+            // The upcoming scan covers all events already queued during the fixed wait.
+            // Drain before scanning so a change *during* the scan still triggers a new one.
+            packageChanged.tryReceive()
         }
     }
 }
