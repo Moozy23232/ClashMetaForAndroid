@@ -1,0 +1,110 @@
+// Generate derived versions of the two pinned sources outside the Mihomo checkout.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"go/format"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, LF checkout.
+const (
+	groupHash    = "4f073f75e1deaff8468458adecaaf674e720200f5c056967e5ee7f9dee25fc38"
+	selectorHash = "db50ca838305e1fef4cad4b1d2a070b7043af6a61ef1192bf5516cb9553b6019"
+)
+
+func must(err error) {
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func edit(code, start, end, replacement string) string {
+	a := strings.Index(code, start)
+	if a < 0 || strings.Count(code, start) != 1 {
+		log.Fatalf("invalid anchor %q", start)
+	}
+	b := a + len(start)
+	if end != "" {
+		b = strings.Index(code, end)
+		if b <= a || strings.Count(code, end) != 1 {
+			log.Fatalf("invalid end anchor %q", end)
+		}
+	}
+	return code[:a] + replacement + code[b:]
+}
+
+func main() {
+	if len(os.Args) != 4 {
+		log.Fatal("usage: go run prepare.go OUTBOUNDGROUP_DIR INPUT_OVERLAY OUTPUT_DIR")
+	}
+	src, err := filepath.Abs(os.Args[1])
+	must(err)
+	out, err := filepath.Abs(os.Args[3])
+	must(err)
+	here, err := os.Getwd()
+	must(err)
+	if src == out {
+		log.Fatal("output must be outside Mihomo")
+	}
+	data, err := os.ReadFile(os.Args[2])
+	must(err)
+	var overlay struct{ Replace map[string]string }
+	must(json.Unmarshal(data, &overlay))
+	if len(overlay.Replace) == 0 {
+		log.Fatal("missing input overlay")
+	}
+	reserve := func(name, dest string) string {
+		path := filepath.Join(src, name)
+		if _, exists := overlay.Replace[path]; exists {
+			log.Fatalf("overlay collision for %s", name)
+		}
+		overlay.Replace[path] = dest
+		return path
+	}
+	prepare := func(name, hash string, change func(string) string) {
+		dest := filepath.Join(out, name)
+		path := reserve(name, dest)
+		data, err := os.ReadFile(path)
+		must(err)
+		code := strings.ReplaceAll(string(data), "\r\n", "\n")
+		if fmt.Sprintf("%x", sha256.Sum256([]byte(code))) != hash {
+			log.Fatalf("review changes to %s before updating this pin", name)
+		}
+		formatted, err := format.Source([]byte(change(code)))
+		must(err)
+		must(os.WriteFile(dest, formatted, 0644))
+		fmt.Println("Prepared Android group cache for", name, "sha256", hash)
+	}
+	must(os.MkdirAll(out, 0755))
+	prepare("groupbase.go", groupHash, func(code string) string {
+		code = edit(code, "\"golang.org/x/exp/slices\"", "", "")
+		code = edit(code, "providerVersions []uint32", "\n}\n\ntype GroupBaseOption", "snapshot atomic.Pointer[proxySnapshot]\nnextRevision uint64 // protected by getProxiesMutex")
+		// Leave upstream filtering, ordering and exclusion logic intact.
+		code = edit(code, "func (gb *GroupBase) GetProxies(", "var proxies []C.Proxy", "func (gb *GroupBase) collectProxies() []C.Proxy {\n")
+		return edit(code, "if len(proxies) == 0 {", "\nfunc (gb *GroupBase) URLTest(", "return proxies\n}\n")
+	})
+	prepare("selector.go", selectorHash, func(code string) string {
+		code = edit(code, "\"errors\"", "", "\"sync/atomic\"")
+		code = edit(code, "selected   string", "", "selected string\nchoice atomic.Pointer[selection]")
+		code = edit(code, "func (s *Selector) Set(", "// Unwrap implements", "")
+		return edit(code, "func (s *Selector) selectedProxy(", "func (s *Selector) Providers(", "")
+	})
+	for _, name := range []string{"selection.go", "selection_test.go"} {
+		input := filepath.Join(here, "outboundgroup", name)
+		path := reserve(name, input)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			log.Fatalf("unexpected file %s", path)
+		}
+		_, err := os.Stat(input)
+		must(err)
+	}
+	data, err = json.Marshal(overlay)
+	must(err)
+	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
+}
