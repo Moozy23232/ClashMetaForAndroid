@@ -50,5 +50,17 @@
   "更新日志跟随应用语言，补充可校验的中英文说明 (#124)": {
     "zh": "累计更新日志跟随应用语言显示中文或英文。没有对应译文时标注并显示原文。",
     "en": "Release notes now follow the app language in Chinese or English. Untranslated entries are marked as originals."
+  },
+  "修复 DoQ 并发重连误关新连接 (#125)": {
+    "zh": "修复 DNS over QUIC 并发重连或取消单次查询时可能中断其他查询的问题。",
+    "en": "Prevent concurrent DNS over QUIC reconnects or canceling one query from interrupting other queries."
+  },
+  "Avoid duplicate explicit GC before releasing Go heap memory (#122)": {
+    "zh": "内核重置或主动回收内存时，省去一次重复的垃圾回收。",
+    "en": "Avoid a redundant garbage collection when resetting the core or explicitly freeing memory."
+  },
+  "Add opt-in Android wakelock and radio diagnostic counters (#123)": {
+    "zh": "真机诊断脚本可按需比较唤醒锁和无线网络活动，应用不会在后台增加采样。",
+    "en": "The optional device diagnostics can now compare wake locks and radio activity without background sampling in the app."
   }
 }
