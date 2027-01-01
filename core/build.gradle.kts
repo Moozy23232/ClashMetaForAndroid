@@ -104,9 +104,11 @@ val groupOutput = layout.buildDirectory.dir("generated/outboundgroup").get().asF
 val combinedOverlay = groupOutput.resolve("overlay.json")
 val prepareGroupOverlay = tasks.register<Exec>("prepareGroupOverlay") {
     dependsOn(prepareHealthCheckOverlay)
-    inputs.files(groupSource.resolve("groupbase.go"), groupSource.resolve("selector.go"), healthOverlay)
+    inputs.files(groupSource.resolve("groupbase.go"), groupSource.resolve("selector.go"),
+        groupSource.resolve("urltest.go"), providerSource.resolve("provider.go"), healthOverlay)
     inputs.dir(groupTools)
-    outputs.files(combinedOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"))
+    outputs.files(combinedOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
+        groupOutput.resolve("urltest.go"))
     workingDir(groupTools)
     commandLine("go", "run", "prepare.go", groupSource.absolutePath,
         healthOverlay.absolutePath, groupOutput.absolutePath)
@@ -120,14 +122,15 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(healthTools)
     inputs.dir(groupTools)
     inputs.files(combinedOverlay, timerOutput.resolve("client.go"), rateOutput.resolve("manager.go"),
-        healthOutput.resolve("healthcheck.go"), groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"))
+        healthOutput.resolve("healthcheck.go"), groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
+        groupOutput.resolve("urltest.go"))
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
         val build = this as GolangBuildTask
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest")
     }
 }
 

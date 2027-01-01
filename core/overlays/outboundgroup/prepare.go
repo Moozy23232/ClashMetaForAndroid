@@ -1,4 +1,4 @@
-// Generate derived versions of the two pinned sources outside the Mihomo checkout.
+// Generate derived versions of the pinned sources outside the Mihomo checkout.
 package main
 
 import (
@@ -15,6 +15,8 @@ import (
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, LF checkout.
 const (
 	groupHash    = "4f073f75e1deaff8468458adecaaf674e720200f5c056967e5ee7f9dee25fc38"
+	providerHash = "69cb24313f68cc457c5f4e45ecab0d1355c1f5d22e3e2ec0559a7d753ee1672f"
+	urltestHash  = "6d58af720ff6bcb368b2d43253a784865fd040d6871598cd2cc7eb8237083565"
 	selectorHash = "db50ca838305e1fef4cad4b1d2a070b7043af6a61ef1192bf5516cb9553b6019"
 )
 
@@ -51,6 +53,12 @@ func main() {
 	must(err)
 	if src == out {
 		log.Fatal("output must be outside Mihomo")
+	}
+	// URLTest skips Version only for the two immutable provider types.
+	providers, err := os.ReadFile(filepath.Join(src, "..", "provider", "provider.go"))
+	must(err)
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(string(providers), "\r\n", "\n")))) != providerHash {
+		log.Fatal("review provider membership before updating this pin")
 	}
 	data, err := os.ReadFile(os.Args[2])
 	must(err)
@@ -95,7 +103,21 @@ func main() {
 		code = edit(code, "func (s *Selector) Set(", "// Unwrap implements", "")
 		return edit(code, "func (s *Selector) selectedProxy(", "func (s *Selector) Providers(", "")
 	})
-	for _, name := range []string{"selection.go", "selection_test.go"} {
+	prepare("urltest.go", urltestHash, func(code string) string {
+		code = edit(code, "\"time\"", "", "")
+		code = edit(code, "\"github.com/metacubex/mihomo/common/singledo\"", "", "")
+		code = edit(code, "selected       string", "", "choices urlChoices")
+		code = edit(code, "fastNode       C.Proxy", "\n}\n\nfunc (u *URLTest) Now()", "")
+		code = edit(code, "func (u *URLTest) ForceSet(", "// DialContext implements", "")
+		code = edit(code, "func (u *URLTest) fast(", "// SupportUDP implements", "")
+		code = edit(code, "fastSingle:     singledo.NewSingle[C.Proxy](time.Second * 10),", "", "")
+		code = edit(code, "u.selected,", "", "u.fixedName(),")
+		if strings.Count(code, "u.fastSingle.Reset()") != 2 {
+			log.Fatal("expected two check invalidations")
+		}
+		return strings.ReplaceAll(code, "u.fastSingle.Reset()", "u.invalidatePick(nil)")
+	})
+	for _, name := range []string{"selection.go", "selection_test.go", "url_choice.go", "url_choice_test.go"} {
 		input := filepath.Join(here, "outboundgroup", name)
 		path := reserve(name, input)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

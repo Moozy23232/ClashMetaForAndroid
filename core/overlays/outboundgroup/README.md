@@ -1,6 +1,6 @@
 # Android group lookup
 
-For Mihomo `d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. Both pinned files
+For Mihomo `d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. The three overlaid files and provider implementation
 are checked before building. This follows the immutable group snapshot and
 constant-time selector lookup idea from #98, commits `4f728a0` and `348f894`.
 
@@ -17,6 +17,12 @@ constant-time selector lookup idea from #98, commits `4f728a0` and `348f894`.
   falls back to the first entry and is retried when membership changes.
   Readers cannot publish a stale hint over a concurrent user choice. Existing
   connections keep their original adapter.
+
+URLTest keeps its 10-second decision window while the provider list stays
+unchanged. A list replacement invalidates the cached index. Tolerance uses
+the currently matching adapter's delay and health, including when every
+name and position stayed the same. A concurrent explicit choice or health
+reset supersedes an in-flight calculation.
 
 ## Reproduce
 
