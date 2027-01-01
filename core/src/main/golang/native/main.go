@@ -8,7 +8,6 @@ package main
 import "C"
 
 import (
-	"runtime"
 	"runtime/debug"
 
 	"cfa/native/config"
@@ -40,7 +39,6 @@ func reset() {
 	tunnel.ResetStatistic()
 	tunnel.CloseAllConnections()
 
-	runtime.GC()
 	debug.FreeOSMemory()
 }
 
@@ -49,7 +47,6 @@ func forceGc() {
 	go func() {
 		log.Infoln("[APP] request force GC")
 
-		runtime.GC()
 		debug.FreeOSMemory()
 	}()
 }
