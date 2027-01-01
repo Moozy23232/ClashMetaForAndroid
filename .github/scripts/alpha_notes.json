@@ -90,5 +90,9 @@
   "屏幕亮灭时跳过无效的内核调用 (#133)": {
     "zh": "VPN 和仅代理服务移除了一个多余的开关屏监听器。动态通知仍独立响应屏幕变化，连接转发逻辑不变。",
     "en": "Remove a redundant screen receiver from the VPN and proxy-only services. Dynamic notifications keep their own screen handling. Forwarding is unchanged."
+  },
+  "修复 VPN 重启时套接字与应用归属回调的并发读写 (#134)": {
+    "zh": "修复 VPN 停止或重启时，套接字保护与应用归属查询可能同时读写旧回调的问题。",
+    "en": "Fix a race when replacing socket protection and app lookup callbacks during VPN stop or restart."
   }
 }
