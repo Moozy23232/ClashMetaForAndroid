@@ -171,10 +171,21 @@ object ProfileProcessor {
         return subscriptionInfo
     }
 
+    // An alarm published before deletion must be cancelled by it. An update
+    // finishing later must not rearm a deleted profile from its old snapshot.
+    // Keep both the database lookup and the alarm operation under the same
+    // lock as deletion, but never hold it across a download.
+    internal suspend fun scheduleIfImported(uuid: UUID, schedule: (Imported) -> Unit): Imported? =
+        profileLock.withLock {
+            ImportedDao().queryByUUID(uuid)?.also(schedule)
+        }
+
     suspend fun delete(context: Context, uuid: UUID) {
         withContext(NonCancellable) {
             profileLock.withLock {
-                ImportedDao().remove(uuid)
+                val dao = ImportedDao()
+                dao.queryByUUID(uuid)?.let { ProfileReceiver.cancelNext(context, it) }
+                dao.remove(uuid)
                 PendingDao().remove(uuid)
 
                 val pending = context.pendingDir.resolve(uuid.toString())

@@ -17,9 +17,13 @@ import com.github.kr328.clash.service.data.Imported
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -58,16 +62,24 @@ class ProfileReceiver : BroadcastReceiver() {
             if (initialized)
                 return
 
-            initialized = true
-
             Log.i("Reschedule all profiles update")
 
-            val dao = ImportedDao()
-            dao.queryAllUUIDs()
-                .mapNotNull { dao.queryByUUID(it) }
-                .filter { it.type != Profile.Type.File }
-                .forEach { scheduleNext(context, it) }
+            ImportedDao().queryAllUUIDs().forEach { uuid ->
+                ProfileProcessor.scheduleIfImported(uuid) {
+                    if (it.type != Profile.Type.File) scheduleNext(context, it)
+                }
+            }
+            // A cancelled or failed partial scan must be retryable in this process.
+            currentCoroutineContext().ensureActive()
+            initialized = true
         }
+
+        internal suspend fun scheduleAfterUpdate(context: Context, uuid: UUID, retry: Boolean): Imported? =
+            withContext(NonCancellable) {
+                ProfileProcessor.scheduleIfImported(uuid) {
+                    if (retry) scheduleRetry(context, it) else scheduleNext(context, it)
+                }
+            }
 
         fun cancelNext(context: Context, imported: Imported) {
             failures.remove(imported.uuid)
