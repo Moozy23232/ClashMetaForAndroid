@@ -337,6 +337,7 @@
     <string name="update_permission_hint">请在系统设置中允许本应用安装未知应用，然后返回继续。</string>
     <string name="update_cancel_download">取消下载</string>
     <string name="update_changes">更新内容</string>
+    <string name="update_original_note">原文 · %1$s</string>
     <string name="update_no_notes">这些版本暂时没有可用的更新日志。</string>
     <string name="update_partial_notes">部分历史记录缺失，仅显示可核实的更新。</string>
     <string name="update_later">稍后</string>

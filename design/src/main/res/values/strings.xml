@@ -422,6 +422,7 @@
     <string name="update_permission_hint">Allow installs from this app in Android settings. Return here to continue.</string>
     <string name="update_cancel_download">Cancel download</string>
     <string name="update_changes">What’s new</string>
+    <string name="update_original_note">Original · %1$s</string>
     <string name="update_no_notes">No release notes are available for these builds.</string>
     <string name="update_partial_notes">Some earlier release notes are unavailable.</string>
     <string name="update_later">Later</string>
