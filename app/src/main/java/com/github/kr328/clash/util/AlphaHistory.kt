@@ -6,7 +6,13 @@ import org.json.JSONTokener
 
 /** One checked index contains the unchanged v1 manifest plus an optional, bounded journal. */
 internal object AlphaHistory {
-    data class Entry(val sequence: Long, val commit: String, val title: String)
+    data class Entry(
+        val sequence: Long,
+        val commit: String,
+        val title: String,
+        val zh: String? = null,
+        val en: String? = null,
+    )
     data class Changes(val entries: List<Entry>, val partial: Boolean)
 
     fun since(history: List<Entry>, installed: AlphaUpdates.Installed): Changes {
@@ -68,11 +74,52 @@ internal object AlphaHistory {
             last = sequence
         }
         require(last == manifest.sequence && result.last().commit == manifest.commit)
-        val expected = doc.get("historySha256") as String
+        checkDigest(digest, doc.get("historySha256") as String)
+        // An older publisher omits translations. A corrupt translation bundle must not
+        // invalidate the verified source titles, boundaries, or the nested v1 manifest.
+        if (!doc.has("localized")) return result
+        return try {
+            localized(doc, result)
+        } catch (_: Exception) {
+            result
+        }
+    }
+
+    private fun localized(doc: JSONObject, history: List<Entry>): List<Entry> {
+        val notes = doc.getJSONArray("localized")
+        require(notes.length() in 1..history.size)
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update((doc.getString("historySha256") + "\n").toByteArray())
+        val result = history.toMutableList()
+        var next = 0
+        for (i in 0 until notes.length()) {
+            val note = notes.getJSONObject(i)
+            val number = note.get("sequence")
+            require(note.length() == 3 && (number is Int || number is Long))
+            val sequence = (number as Number).toLong()
+            while (next < result.size && result[next].sequence < sequence) next++
+            require(next < result.size && result[next].sequence == sequence && result[next].title.isNotBlank())
+            val zh = translation(note.get("zh") as String)
+            val en = translation(note.get("en") as String)
+            digest.update("$sequence\t$zh\t$en\n".toByteArray())
+            result[next] = result[next].copy(zh = zh, en = en)
+            next++
+        }
+        checkDigest(digest, doc.get("localizedSha256") as String)
+        return result
+    }
+
+    private fun translation(value: String): String {
+        require(value.isNotBlank() && value.toByteArray().size <= 240 &&
+            "://" !in value && '@' !in value && '\uFFFD' !in value &&
+            value.none { it.isISOControl() || it.category == CharCategory.FORMAT })
+        return value
+    }
+
+    private fun checkDigest(digest: MessageDigest, expected: String) {
         val hex = "0123456789abcdef"
         require(expected.length == 64 && digest.digest().withIndex().all { (i, b) ->
             expected[2 * i] == hex[b.toInt() ushr 4 and 15] && expected[2 * i + 1] == hex[b.toInt() and 15]
         })
-        return result
     }
 }

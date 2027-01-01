@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import unicodedata
+from pathlib import Path
 
 NAME = "alpha-update-v2.json"
 LIMIT = 32
@@ -67,6 +68,48 @@ def previous(asset, read, prior):
     return []
 
 
+def translations():
+    """Keys are exact public squash subjects, never inferred from a run number."""
+    try:
+        notes = json.loads(Path(__file__).with_name("alpha_notes.json").read_text(encoding="utf-8"))
+        return notes if isinstance(notes, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def plain(text):
+    return (isinstance(text, str) and bool(text.strip())
+            and not any(part in text for part in ("://", "@", "\ufffd"))
+            and all(unicodedata.category(c) not in ("Cc", "Cf", "Cs") for c in text)
+            and len(text.encode()) <= 240)
+
+
+def serialize(document):
+    data = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode()
+    if len(data) <= MAX_BYTES and data.count(b"{") + data.count(b"[") <= 96:
+        return data
+
+
+def localize(document, data):
+    # Preserve all rows and their checksum for older clients. Spend only spare space,
+    # newest first. Bind this optional section to the exact verified source history.
+    catalog = translations()
+    selected = []
+    for row in reversed(document["history"]):
+        note = catalog.get(row["title"])
+        if (not row["title"] or not isinstance(note, dict) or note.keys() != {"zh", "en"}
+                or not all(plain(value) for value in note.values())):
+            continue
+        batch = [dict(sequence=row["sequence"], **note)] + selected
+        lines = document["historySha256"] + "\n" + "".join(
+            f"{n['sequence']}\t{n['zh']}\t{n['en']}\n" for n in batch)
+        candidate = serialize(dict(document, localized=batch,
+                                   localizedSha256=hashlib.sha256(lines.encode()).hexdigest()))
+        if candidate:
+            selected, data = batch, candidate
+    return data
+
+
 def build(manifest, rows, subject):
     current = dict(sequence=manifest["sequence"], commit=manifest["commit"], title=subject)
     # Retries reuse run_number. A different run for the same commit adds no new changes.
@@ -78,9 +121,8 @@ def build(manifest, rows, subject):
     while rows:
         document = dict(schema=2, manifest=manifest, history=rows, historySha256=checksum(rows))
         verify(document, manifest)
-        data = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode()
-        # Keep the same pre-parse token guard as Android, even for literal braces in subjects.
-        if len(data) <= MAX_BYTES and data.count(b"{") + data.count(b"[") <= 96:
-            return data
+        data = serialize(document)
+        if data:
+            return localize(document, data)
         rows = rows[1:]
     raise ValueError("Alpha index exceeds the byte budget")

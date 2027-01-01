@@ -236,6 +236,67 @@ class AlphaUpdatesTest {
         assertFalse(cache.fresh(installed, 10_000L + 15 * 60_000))
     }
 
+    private fun bilingual(): JSONObject {
+        val doc = history(Triple(100L, installed, "Current"), Triple(101L, published, "Update (#42)"))
+        val note = JSONObject().put("sequence", 101).put("zh", "修复更新提示").put("en", "Fix update notices")
+        // Fixed cross-language fixture shared with test_publish_alpha.py.
+        return doc.put("localized", JSONArray().put(note))
+            .put("localizedSha256", "351128723f1d50446f709c84f254b8bdd2a056115609ec95fd349bd46022a6b9")
+    }
+
+    @Test fun localizedChangesKeepTheSameVerifiedAnchorAndUseOneFetch() {
+        val manifest = client(bilingual().toString().toByteArray()).manifest()
+        assertEquals(1, requests.size)
+        assertTrue(manifest.newerThan(local))
+        val changes = AlphaHistory.since(manifest.history, local)
+        assertFalse(changes.partial)
+        assertEquals(AlphaHistory.Entry(101L, published, "Update (#42)", "修复更新提示", "Fix update notices"),
+            changes.entries.single())
+        assertTrue(AlphaHistory.since(manifest.history, local.copy(commit = "c".repeat(40))).entries.isEmpty())
+        assertEquals(index().parse(), manifest.copy(history = emptyList()))
+    }
+
+    @Test fun evenARehashedExtensionCannotUseAnUnknownOrDuplicateAnchorOrHiddenText() {
+        val original = AlphaHistory.parse(bilingual().apply { remove("localized") }.toString())
+        fun rejects(vararg values: Pair<Long, String>) {
+            val doc = bilingual()
+            val notes = JSONArray()
+            val data = buildString {
+                append(doc.getString("historySha256")).append('\n')
+                values.forEach { (seq, title) ->
+                    notes.put(JSONObject().put("sequence", seq).put("zh", title).put("en", "Note"))
+                    append("$seq\t$title\tNote\n")
+                }
+            }
+            doc.put("localized", notes).put("localizedSha256", hash(data.toByteArray()))
+            assertEquals(original, AlphaHistory.parse(doc.toString()))
+        }
+        rejects(99L to "未知")
+        rejects(101L to "重复", 101L to "重复")
+        rejects(101L to "后", 100L to "前")
+        rejects(101L to "隐藏\u202e文字")
+        rejects(101L to "超".repeat(81))
+    }
+
+    @Test fun invalidTranslationsKeepVerifiedOriginalsAndNeverChangeTheApk() {
+        val original = AlphaHistory.parse(bilingual().apply { remove("localized") }.toString())
+        fun edited(field: String, value: Any) = bilingual().apply {
+            getJSONArray("localized").getJSONObject(0).put(field, value)
+        }
+        for (doc in listOf(
+            bilingual().apply { remove("localizedSha256") },
+            bilingual().put("localizedSha256", "0".repeat(64)),
+            bilingual().put("localized", "invalid"),
+            bilingual().apply { getJSONArray("localized").let { it.put(it.getJSONObject(0)) } },
+            edited("zh", " 已替换"), edited("zh", "字".repeat(81)), edited("zh", "错\u202e误"),
+            edited("en", "https://example.invalid"), edited("en", "  "), edited("en", 6),
+            edited("sequence", 99), edited("sequence", "101"), edited("sequence", 101.5),
+        )) assertEquals(original, AlphaHistory.parse(doc.toString()))
+        assertTrue(AlphaHistory.parse(bilingual().apply {
+            getJSONArray("history").getJSONObject(1).put("title", "Forged")
+        }.toString()).history.isEmpty())
+    }
+
     private fun history(vararg entries: Triple<Long, String, String>): JSONObject {
         val rows = JSONArray(entries.map { (seq, sha, title) ->
             JSONObject().put("sequence", seq).put("commit", sha).put("title", title)

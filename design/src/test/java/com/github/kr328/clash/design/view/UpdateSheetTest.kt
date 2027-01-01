@@ -61,7 +61,8 @@ class UpdateSheetTest {
                 assertTrue(list.canScrollVertically(1))
                 list.scrollTo(0, list.getChildAt(0).height)
                 assertFalse(list.canScrollVertically(1))
-                assertEquals(rows.map { it.title }, labels.map { it.text.toString() }.filter { it.startsWith("Fix #") })
+                val originals = rows.map { host.getString(R.string.update_original_note, it.title) }
+                assertEquals(originals, labels.map { it.text.toString() }.filter { it.contains("Fix #") })
             }
             val buttons = views.filterIsInstance<Button>()
             assertEquals(3, buttons.size)
@@ -78,6 +79,37 @@ class UpdateSheetTest {
             if (large) RuntimeEnvironment.setFontScale(1f)
         }
     }
+
+    private fun language(chinese: Boolean) {
+        val ctl = Robolectric.buildActivity(Activity::class.java)
+        val host = ctl.get()
+        host.setTheme(R.style.AppThemeLight)
+        ctl.setup()
+        try {
+            val sheet = UpdateSheet(host, "Alpha 100", "2027-01-01 12:35 · abc1234") {}
+            val translated = UpdateSheet.Change(101, "Update (#42)", "修复更新提示", "Fix update notices")
+            val original = UpdateSheet.Change(102, "More changes (#43)")
+            sheet.render(UpdateSheet.Step.Available(
+                UpdateSheet.Release(102, 1798806900000, 41733325, listOf(translated, original), false)
+            ))
+            val lines = sheet.all().filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue((if (chinese) translated.zh else translated.en).orEmpty() in lines)
+            assertFalse((if (chinese) translated.en else translated.zh).orEmpty() in lines)
+            assertFalse(translated.title in lines)
+            assertTrue(host.getString(R.string.update_original_note, original.title).orEmpty() in lines)
+        } finally {
+            ctl.pause().stop().destroy()
+        }
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w390dp-h820dp-mdpi")
+    fun englishHistory() = language(false)
+
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h624dp-night-mdpi")
+    fun chineseHistory() = language(true)
+
+    @Test @Config(qualifiers = "zh-rTW-w390dp-h820dp-mdpi")
+    fun regionalChineseHistory() = language(true)
 
     @Test fun oneCardKeepsBuildDetailsAndProgressViewsAcrossManualStates() {
         val ctl = Robolectric.buildActivity(Activity::class.java)
