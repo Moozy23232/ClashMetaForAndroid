@@ -274,3 +274,21 @@ go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json"
 
 For the failing control, remove only the mapping ending in `/dns/resolver.go`
 from a copy of `fixed.json`, leaving the Android system DNS snapshot in place.
+
+## Truncated UDP replies
+
+A UDP reply with TC set still triggers a retry of the same question on a
+fresh TCP connection. The original caller closes only the UDP socket.
+Attach cancellation to the dedicated TCP retry so a competing resolver
+winning the batch can release a blocked read or write. On normal completion
+it first publishes the answer, then stops the callback and closes its
+own connection. There is no
+new timer, shared transport, or change to the five-second I/O budget.
+
+Run the following from the pinned core directory with the test overlay
+described above. It uses a loopback UDP/TCP server and in-memory pipes.
+
+```sh
+go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
+  -run '^TestAndroidTruncatedDNS' ./dns
+```

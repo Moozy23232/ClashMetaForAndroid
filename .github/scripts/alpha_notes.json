@@ -154,5 +154,9 @@
   "文件资源关闭后跳过尚未开始的延迟刷新 (#149)": {
     "zh": "关闭文件资源后，跳过仍在等待的变更回调。停止服务或替换配置时，减少对旧规则和旧节点文件的重复读取。",
     "en": "Skip delayed file change callbacks after the provider closes, avoiding unnecessary reads of retired rules and proxy lists during shutdown or profile replacement."
+  },
+  "取消 DNS 请求时及时关闭截断重试的专用 TCP 连接 (#150)": {
+    "zh": "UDP 查询结果被截断、改走 TCP 时，若其他 DNS 服务器已先答复或查询已取消，及时释放该次重试的连接。",
+    "en": "Close the dedicated TCP retry for a truncated UDP DNS query when another server has already answered or the query is canceled."
   }
 }

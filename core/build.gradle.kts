@@ -229,6 +229,7 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     inputs.file(pairSource.resolve("dns/patch_android.go"))
     inputs.file(pairSource.resolve("dns/resolver.go"))
     inputs.file(pairSource.resolve("dns/util.go"))
+    inputs.file(pairSource.resolve("dns/client.go"))
     inputs.file(packetClockOverlay)
     inputs.dir(doqTools)
     outputs.file(doqOverlay)
@@ -238,6 +239,7 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     outputs.file(doqOutput.resolve("patch_android.go"))
     outputs.file(doqOutput.resolve("resolver.go"))
     outputs.file(doqOutput.resolve("util.go"))
+    outputs.file(doqOutput.resolve("client.go"))
     workingDir(doqTools)
     commandLine("go", "run", "prepare.go", pairSource.absolutePath, packetClockOverlay.absolutePath,
         doqOutput.absolutePath)
@@ -289,6 +291,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.file(doqOutput.resolve("patch_android.go"))
     inputs.file(doqOutput.resolve("resolver.go"))
     inputs.file(doqOutput.resolve("util.go"))
+    inputs.file(doqOutput.resolve("client.go"))
     inputs.dir(packetClockTools)
     inputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
     inputs.dir(receiveTools)
