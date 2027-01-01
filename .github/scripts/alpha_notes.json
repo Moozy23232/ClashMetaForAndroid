@@ -138,5 +138,9 @@
   "避免订阅更新服务在下一次更新开始时提前停止 (#145)": {
     "zh": "按最新启动编号结束订阅更新服务，避免上一批结束时误停刚启动的更新。",
     "en": "Stop the subscription worker using the latest completed batch’s start ID so an earlier stop cannot interrupt a newly delivered update."
+  },
+  "防止服务退出时旧配置在重置后才启动加载 (#146)": {
+    "zh": "关闭服务时，阻止已退出的配置任务在核心重置后重新启动旧策略组的健康检查。",
+    "en": "Prevent a pending configuration task from starting old group health checks after the service resets the core."
   }
 }

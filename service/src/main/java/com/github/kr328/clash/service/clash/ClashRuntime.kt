@@ -2,6 +2,7 @@ package com.github.kr328.clash.service.clash
 
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.service.clash.module.ConfigurationModule
 import com.github.kr328.clash.service.clash.module.Module
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -25,19 +26,15 @@ fun CoroutineScope.clashRuntime(block: suspend ClashRuntimeScope.() -> Unit): Cl
                 globalLock.withLock {
                     Log.d("ClashRuntime: initialize")
 
+                    val configurations = mutableListOf<ConfigurationModule>()
                     try {
-                        val modules = mutableListOf<Module<*>>()
-
                         Clash.reset()
                         Clash.clearOverride(Clash.OverrideSlot.Session)
 
                         val scope = object : ClashRuntimeScope {
                             override fun <E, T : Module<E>> install(module: T): T {
-                                launch {
-                                    modules.add(module)
-
-                                    module.execute()
-                                }
+                                if (module is ConfigurationModule) configurations.add(module)
+                                launch { module.execute() }
 
                                 return module
                             }
@@ -48,6 +45,9 @@ fun CoroutineScope.clashRuntime(block: suspend ClashRuntimeScope.() -> Unit): Cl
                         cancel()
                     } finally {
                         withContext(NonCancellable) {
+                            // Cancelling the module cannot interrupt synchronous code.
+                            // Retire registration before native reset rotates the session.
+                            configurations.forEach { it.loads.retire() }
                             Clash.reset()
                             Clash.clearOverride(Clash.OverrideSlot.Session)
 
