@@ -247,3 +247,30 @@ go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json"
 For a negative control, use `original.json` with the same flags. The
 concurrent reader test should report a data race. The host overlay exercises
 the pinned Android DNS code, not the phone's network callback timing.
+
+## Replies that outlive a DNS cache flush
+
+Android updates the system DNS list, then asks the resolver to clear caches
+and reset connections asynchronously. Resetting a singleflight group leaves
+older queries running. If an old reply arrived after a new lookup succeeded,
+it could put the old address back into the cache for its full TTL. Late errors
+and canceled callers could also schedule redundant requests.
+
+Capture the cache generation before lookup. Check it when scheduling a
+refresh or retry, and serialize the final check and store against a clear.
+Cache hits take no new lock and no lock spans a DNS exchange. Callers already
+waiting keep their result. This guard begins at the individual resolver's
+cache flush. It does not cancel packets already sent or make the asynchronous
+Android callbacks a single operation.
+
+Using the host overlay above, exercise real loopback replies and deterministic
+LRU/ARC interleavings, including expired hits, manual clear, cancellation,
+same-network sharing and normal retries.
+
+```sh
+go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
+  -run '^TestAndroid(DNSCacheHandoff|SystemHandoff)$' ./dns
+```
+
+For the failing control, remove only the mapping ending in `/dns/resolver.go`
+from a copy of `fixed.json`, leaving the Android system DNS snapshot in place.

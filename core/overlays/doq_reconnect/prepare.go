@@ -1,4 +1,4 @@
-// Build the Android DoQ reconnect and DoH lifetime fixes.
+// Build version-pinned DNS fixes for the Android core.
 package main
 
 import (
@@ -236,6 +236,46 @@ func systemClientsSnapshot() []dnsClient {
 	return s
 }
 
+// ClearCache can race a delayed answer or a background refresh that outlives
+// its caller. ResetConnection forgets singleflight entries, but the detached
+// calls can still run to completion.
+func patchResolver(s string) string {
+	change := func(count int, old, next string) {
+		if strings.Count(s, old) != count {
+			log.Fatal("unexpected DNS resolver source segment")
+		}
+		s = strings.ReplaceAll(s, old, next)
+	}
+	change(1, "\t\"net/netip\"\n", "\t\"net/netip\"\n\t\"sync\"\n\t\"sync/atomic\"\n")
+	change(1, `cache                 dnsCache`, `cache                 dnsCache
+	// A lookup that predates a cache flush may finish for its original caller,
+	// but must not repopulate this cache or schedule a retry after observing the flush.
+	cacheEpoch  atomic.Uint64
+	cacheWrites sync.RWMutex`)
+	change(1, `continueFetch := false`, `epoch := r.cacheEpoch.Load()
+	continueFetch := false`)
+	change(1, `go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)`, `go func() {
+				// This warm-up only exists to populate the cache.
+				if r.cacheEpoch.Load() != epoch { return }
+				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)`)
+	change(2, `r.exchangeWithoutCache(ctx, m)`, `r.exchangeWithoutCache(ctx, m, epoch)`)
+	change(1, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg)`, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg, epoch uint64)`)
+	change(1, `putMsgToCache(r.cache, q, result)`, `// Check and store as one operation with respect to ClearCache.
+				// No resolver lock is held during network I/O or cache reads.
+				r.cacheWrites.RLock()
+				defer r.cacheWrites.RUnlock()
+				if r.cacheEpoch.Load() == epoch {
+					putMsgToCache(r.cache, q, result)
+				}`)
+	change(2, `!shared && ret.Opcode < retryMax { // retry`, `!shared && ret.Opcode < retryMax && r.cacheEpoch.Load() == epoch { // retry`)
+	change(1, `r.cache.Clear()`, `r.cacheWrites.Lock()
+		defer r.cacheWrites.Unlock()
+		r.cache.Clear()
+		r.cacheEpoch.Add(1)`)
+	return s
+}
+
 func main() {
 	if len(os.Args) != 4 {
 		log.Fatal("usage: prepare.go <core root> <base overlay.json> <output directory>")
@@ -285,6 +325,7 @@ func main() {
 	apply("doh.go", "50d6a2f979433768e0a8edddd6e37fd3e37b921c71326924501a27fe6cea6897", "android_doh_test.go", patchDoH)
 	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
 	apply("patch_android.go", "415e4721fa87e6066e302777ce95def3df04aad3e45fb072291b0327b614a6ba", "android_system_test.go", patchSystem)
+	apply("resolver.go", "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912", "android_cache_test.go", patchResolver)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))

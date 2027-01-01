@@ -98,5 +98,9 @@
   "本地电池测量工具支持分别核对 VPN 与业务应用的统计 (#135)": {
     "zh": "可选的电脑端测量工具能在同一放电窗口分别核对 VPN 和视频等业务应用的 CPU 及流量。应用本身不增加采集。",
     "en": "The optional desktop tool can compare separate VPN and workload CPU and traffic counters over one battery window. No new app monitoring."
+  },
+  "网络切换后阻止迟到的 DNS 答复覆盖新缓存 (#136)": {
+    "zh": "网络切换清空 DNS 缓存后，旧查询不会再把过期的网络结果写回，并跳过已失效的后台重试。",
+    "en": "After a DNS cache flush, keep late replies from the old network out of the cache and skip obsolete background retries."
   }
 }
