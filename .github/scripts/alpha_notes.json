@@ -110,5 +110,9 @@
   "避免订阅更新把 HTTP 错误或分段响应当成完整配置 (#138)": {
     "zh": "修复订阅服务器返回错误或分段响应时，原配置可能被临时内容覆盖的问题。",
     "en": "Keep the previous profile when the subscription server returns an HTTP error or partial response."
+  },
+  "删除订阅后不再被迟到的更新重新设置闹钟 (#139)": {
+    "zh": "修复删除订阅时，尚未完成的更新可能重新设置定时任务并误报更新结果的问题。",
+    "en": "Prevent a late update from scheduling another alarm or reporting a result for a deleted profile."
   }
 }

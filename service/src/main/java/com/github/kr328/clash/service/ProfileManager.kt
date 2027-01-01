@@ -142,10 +142,6 @@ class ProfileManager(private val context: Context) : IProfileManager,
     }
 
     override suspend fun delete(uuid: UUID) {
-        ImportedDao().queryByUUID(uuid)?.also {
-            ProfileReceiver.cancelNext(context, it)
-        }
-
         ProfileProcessor.delete(context, uuid)
     }
 
@@ -226,12 +222,12 @@ class ProfileManager(private val context: Context) : IProfileManager,
     }
 
     private suspend fun scheduleUpdate(uuid: UUID, startImmediately: Boolean) {
-        val imported = ImportedDao().queryByUUID(uuid) ?: return
-
-        if (startImmediately) {
-            ProfileReceiver.schedule(context, imported)
-        } else {
-            ProfileReceiver.scheduleNext(context, imported)
+        ProfileProcessor.scheduleIfImported(uuid) { imported ->
+            if (startImmediately) {
+                ProfileReceiver.schedule(context, imported)
+            } else {
+                ProfileReceiver.scheduleNext(context, imported)
+            }
         }
     }
 }

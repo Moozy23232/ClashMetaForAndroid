@@ -6,10 +6,13 @@ import android.content.Context
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.common.util.uuid
 import com.github.kr328.clash.service.data.Imported
+import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.processingDir
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -164,5 +167,46 @@ class ProfileReceiverTest {
         }
         ProfileReceiver.cancelNext(ctx, p1)
         assertEquals(1, alarm.scheduledAlarms.size)
+    }
+
+    @Test
+    fun lateUpdateCannotRestoreDeletedProfileAlarm() = runBlocking {
+        val p = profile(UUID.randomUUID())
+        val dao = ImportedDao()
+        dao.insert(p)
+        try {
+            assertEquals(p, ProfileReceiver.scheduleAfterUpdate(context, p.uuid, retry = true))
+            assertEquals(1, alarms.scheduledAlarms.size)
+            ProfileProcessor.delete(context, p.uuid)
+            assertTrue(alarms.scheduledAlarms.isEmpty())
+
+            for (retry in listOf(false, true)) {
+                assertNull(ProfileReceiver.scheduleAfterUpdate(context, p.uuid, retry))
+                assertTrue(alarms.scheduledAlarms.isEmpty())
+            }
+        } finally {
+            dao.remove(p.uuid)
+        }
+        Unit
+    }
+
+    @Test
+    fun lateUpdateReadsCurrentInterval() = runBlocking {
+        val p = profile(UUID.randomUUID())
+        val dao = ImportedDao()
+        dao.insert(p)
+        try {
+            assertEquals(p, ProfileReceiver.scheduleAfterUpdate(context, p.uuid, retry = false))
+            assertEquals(1, alarms.scheduledAlarms.size)
+            val disabled = p.copy(interval = 0)
+            dao.update(disabled)
+            for (retry in listOf(true, false)) {
+                assertEquals(disabled, ProfileReceiver.scheduleAfterUpdate(context, p.uuid, retry))
+                assertTrue(alarms.scheduledAlarms.isEmpty())
+            }
+        } finally {
+            dao.remove(p.uuid)
+        }
+        Unit
     }
 }

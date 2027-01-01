@@ -87,15 +87,11 @@ class ProfileWorker : BaseService() {
                 ProfileProcessor.update(this, imported.uuid, null)
             }
 
-            completed(imported.uuid, imported.name)
-
-            ProfileReceiver.scheduleNext(this, imported)
+            val current = ProfileReceiver.scheduleAfterUpdate(this, uuid, retry = false) ?: return
+            completed(uuid, current.name)
         } catch (e: Exception) {
-            failed(imported.uuid, imported.name, e.message ?: "Unknown")
-
-            // Without this, one failed scheduled update (no network when the alarm fires, a timeout)
-            // leaves the profile with no alarm at all until a reboot, an app update or a manual update.
-            ProfileReceiver.scheduleRetry(this, imported)
+            val current = ProfileReceiver.scheduleAfterUpdate(this, uuid, retry = true) ?: return
+            failed(uuid, current.name, e.message ?: "Unknown")
         }
     }
 

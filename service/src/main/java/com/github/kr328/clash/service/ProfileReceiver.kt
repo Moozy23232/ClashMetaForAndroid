@@ -17,9 +17,11 @@ import com.github.kr328.clash.service.data.Imported
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -62,12 +64,19 @@ class ProfileReceiver : BroadcastReceiver() {
 
             Log.i("Reschedule all profiles update")
 
-            val dao = ImportedDao()
-            dao.queryAllUUIDs()
-                .mapNotNull { dao.queryByUUID(it) }
-                .filter { it.type != Profile.Type.File }
-                .forEach { scheduleNext(context, it) }
+            ImportedDao().queryAllUUIDs().forEach { uuid ->
+                ProfileProcessor.scheduleIfImported(uuid) {
+                    if (it.type != Profile.Type.File) scheduleNext(context, it)
+                }
+            }
         }
+
+        internal suspend fun scheduleAfterUpdate(context: Context, uuid: UUID, retry: Boolean): Imported? =
+            withContext(NonCancellable) {
+                ProfileProcessor.scheduleIfImported(uuid) {
+                    if (retry) scheduleRetry(context, it) else scheduleNext(context, it)
+                }
+            }
 
         fun cancelNext(context: Context, imported: Imported) {
             failures.remove(imported.uuid)
