@@ -66,5 +66,9 @@
   "修复 UDP 超时包装器在并发读取时丢弃数据报 (#126)": {
     "zh": "修复并发读取同一个 UDP 连接时可能漏收数据报的问题，并让后设的读取超时对仍在等待的读取生效。",
     "en": "Fix dropped datagrams when multiple readers share a UDP connection and apply a new deadline to native reads still in progress."
+  },
+  "关闭 UDP 连接时释放计时器与迟到的数据报缓冲区 (#128)": {
+    "zh": "关闭 UDP 连接后立即停止残留的读取计时器，并释放尚未被读取的迟到数据报缓冲区，减少不必要的后台处理。",
+    "en": "Cancel remaining UDP read timers and release unclaimed late datagram buffers when a connection closes, avoiding unnecessary background work."
   }
 }
