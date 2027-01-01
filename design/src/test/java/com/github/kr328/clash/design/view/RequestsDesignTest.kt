@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.ContextThemeWrapper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -213,26 +214,27 @@ class RequestsDesignTest {
     @Test fun elapsedOnlyUpdatesDoNotHideLaterRateOrTotalChanges() {
         open(390, false, 1f, false)
         val original = entry(0, Route.DIRECT)
-        fun render(item: ObservedConnection) {
+        fun render(item: ObservedConnection, ready: (List<String>) -> Boolean) {
             page.show(RequestScreen("a", active = listOf(item), total = 1))
-            flush()
+            // Wait for the asynchronous ListAdapter payload to reach the row.
+            flush { ready(texts()) }
         }
-        render(original)
+        render(original) { fields -> fields.count { it.startsWith("↑") } == 1 }
         val first = texts().single { it.startsWith("↑") }
         val older = original.copy(seen = original.start + 63_000L)
-        render(older)
+        render(older) { "01:03" in it }
         assertTrue("01:03" in texts())
         assertTrue(first in texts())
         val rate = older.copy(upRate = 128L, downRate = 512L)
-        render(rate)
+        render(rate) { fields -> fields.any { "128 B/s" in it } }
         val second = texts().single { it.startsWith("↑") }
         assertTrue("128 B/s" in second && "512 B/s" in second)
         assertFalse(first in texts())
-        render(rate.copy(up = 2L, down = 5L))
+        render(rate.copy(up = 2L, down = 5L)) { fields -> fields.any { "7 B" in it } }
         val third = texts().single { it.startsWith("↑") }
         assertTrue("7 B" in third && "128 B/s" in third)
         assertFalse(second in texts())
-        render(rate.copy(upRate = null, downRate = null))
+        render(rate.copy(upRate = null, downRate = null)) { fields -> fields.none { it.startsWith("↑") } }
         assertFalse(texts().any { it.startsWith("↑") })
     }
 
@@ -343,5 +345,109 @@ class RequestsDesignTest {
         render(row)
         assertTrue(child("Audio").text.endsWith("UDP"))
         assertEquals(0, child("Audio").layout.getEllipsisCount(0))
+    }
+
+    @Test fun rtlKeepsTheRouteWithItsIconAndNavigationAtTheLeadingEdge() {
+        open(720, false, 1f, true)
+        val back = find<ImageView>(R.id.requests_back)
+        assertTrue(back.drawable.isAutoMirrored)
+        val host = views().filterIsInstance<TextView>().first { it.text.toString() == "shop.example" }
+        val title = views().filterIsInstance<TextView>().first {
+            it.text.toString() == it.context.getString(R.string.requests_title)
+        }
+        val chain = views().filterIsInstance<TextView>().first { it.text.startsWith("DIRECT") }
+        for (v in listOf(title, host, chain)) {
+            assertTrue(v.layout.getLineRight(0) >= v.layout.width - 1)
+        }
+        assertEquals(View.TEXT_ALIGNMENT_CENTER, find<TextView>(R.id.requests_proxy).textAlignment)
+        assertTrue(find<View>(R.id.requests_proxy).performClick())
+        flush { "cdn.example" in texts() && "shop.example" !in texts() }
+        assertTrue("cdn.example" in texts())
+        assertFalse("shop.example" in texts())
+    }
+
+    @Test fun rtlSearchRestoresTheHintAndKeepsTheCaretVisibleInBothDirections() {
+        open(320, true, 2f, true)
+        val input = find<EditText>(R.id.requests_search)
+        val clear = (input.parent as ViewGroup).getChildAt(1)
+        fun tap(v: View) {
+            val xy = IntArray(2)
+            v.getLocationInWindow(xy)
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val e = MotionEvent.obtain(now, now, action, xy[0] + v.width / 2f, xy[1] + v.height / 2f, 0)
+                try { assertTrue(activity.window.decorView.dispatchTouchEvent(e)) } finally { e.recycle() }
+            }
+            flush()
+        }
+        tap(input)
+        assertTrue(input.hasFocus())
+        val frame = Bitmap.createBitmap(page.root.width, page.root.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(frame)
+        for (query in listOf("org.example.long.process.".repeat(4), "تطبيق اختبار ".repeat(8))) {
+            input.setText(query)
+            for (i in listOf(query.length, 1, query.length / 2)) {
+                input.setSelection(i)
+                // EditText applies the viewport scroll during draw on older releases.
+                repeat(4) {
+                    shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+                    page.root.draw(canvas)
+                }
+                val caret = input.layout.getPrimaryHorizontal(i) - input.scrollX
+                val span = input.width - input.compoundPaddingLeft - input.compoundPaddingRight
+                assertTrue("caret=$caret span=$span index=$i", caret in -1f..(span + 1f))
+                assertEquals(1, input.lineCount)
+                assertTrue(input.height >= 48)
+            }
+            tap(clear)
+            flush { "shop.example" in texts() }
+            assertTrue(input.text.isEmpty())
+            assertEquals(0, input.scrollX)
+            assertEquals(View.GONE, clear.visibility)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, input.textAlignment)
+            assertTrue(input.layout.width <= input.width)
+            assertTrue(input.height >= 48)
+            assertTrue("shop.example" in texts())
+        }
+        frame.recycle()
+        assertTrue(page.requests.tryReceive().isFailure)
+    }
+
+    @Test fun emptyResultsFollowTheNoticeEvenAtDoubleTextSizeWithLittleRoom() {
+        open(320, true, 2f, true)
+        page.root.layoutParams = page.root.layoutParams.apply { height = 520 }
+        val list = find<RecyclerView>(R.id.requests_list)
+        val input = find<EditText>(R.id.requests_search)
+        val ctx = page.root.context
+        val message = ctx.getString(R.string.requests_no_match)
+        input.setText("missing.example")
+        flush { message in texts() && "shop.example" !in texts() }
+        fun checkRows(notice: String, content: String) {
+            val rows = views(list).filterIsInstance<TextView>()
+            val first = rows.first { it.text.contains(notice) }
+            val second = rows.first { it.text.toString() == content }
+            assertTrue(first.bottom <= second.top)
+            assertTrue("message ${second.top}..${second.bottom} of ${list.height} (${second.lineCount} lines)",
+                second.top >= 0 && second.bottom <= list.height)
+        }
+        checkRows(ctx.getString(R.string.requests_tip), message)
+        page.show(sample.copy(remaining = 91_000))
+        flush()
+        checkRows("01:31", message)
+        page.show(sample.copy(error = R.string.requests_waiting))
+        flush { ctx.getString(R.string.requests_waiting) in texts() }
+        checkRows(ctx.getString(R.string.requests_tip), ctx.getString(R.string.requests_waiting))
+        input.text.clear()
+        page.show(sample)
+        flush { "shop.example" in texts() }
+        assertFalse(message in texts())
+        page.show(RequestScreen(error = R.string.requests_offline))
+        assertFalse(list.isShown)
+        val offline = views().filterIsInstance<TextView>().single {
+            it.isShown && it.text.toString() == ctx.getString(R.string.requests_offline)
+        }
+        flush()
+        assertEquals((offline.parent as View).height, offline.height)
+        assertTrue(page.requests.tryReceive().isFailure)
     }
 }

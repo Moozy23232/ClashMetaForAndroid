@@ -109,6 +109,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         textSize = size.toFloat()
         setTextColor(ink)
         if (bold) setTypeface(typeface, Typeface.BOLD)
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
@@ -120,6 +121,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
         background = ripple(Color.TRANSPARENT, 24)
         setImageResource(icon)
+        if (key == R.id.requests_back) drawable.mutate().isAutoMirrored = true
         setColorFilter(primary)
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(13), dp(13), dp(13), dp(13))
@@ -131,6 +133,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         setText(title)
         minHeight = dp(48)
         gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
         setPadding(dp(13), dp(4), dp(13), dp(4))
         minWidth = dp(48)
         isFocusable = true
@@ -177,8 +180,13 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         background = null
         textSize = 15f
         isSingleLine = true
-        ellipsize = TextUtils.TruncateAt.END
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        ellipsize = TextUtils.TruncateAt.END
+        // Single-line text uses a very wide layout. Keep an empty RTL hint
+        // inside the field, and let Android scroll to the caret when editing.
+        setHorizontallyScrolling(false)
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         isSaveEnabled = false
         minHeight = dp(48)
@@ -195,11 +203,13 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         clipToPadding = false
         setPadding(0, 0, 0, dp(12))
     }
-    private val empty = label(15, secondary).apply {
+    private fun messageLabel(inset: Int) = label(15, secondary).apply {
         gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
         maxLines = 5
-        setPadding(dp(12), dp(8), dp(12), dp(8))
+        setPadding(inset, dp(8), inset, dp(8))
     }
+    private val standalone = messageLabel(dp(12))
     private var windowEdges = Insets.NONE
     private var keyboardOpen = false
     private var compactSearch = false
@@ -314,7 +324,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         val pane = FrameLayout(context).apply {
             setPadding(dp(14), 0, dp(14), 0)
             addView(list, MATCH_PARENT, MATCH_PARENT)
-            addView(empty, MATCH_PARENT, MATCH_PARENT)
+            addView(standalone, MATCH_PARENT, MATCH_PARENT)
         }
         root.addView(pane, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // On Android 10 a posted click may run between a consumed dispatch
@@ -343,7 +353,13 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         erase.visibility = View.GONE
         field.addView(erase)
         search.doAfterTextChanged {
-            erase.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE
+            val editing = !it.isNullOrEmpty()
+            if (editing != (erase.visibility == View.VISIBLE)) {
+                erase.visibility = if (editing) View.VISIBLE else View.GONE
+                search.ellipsize = if (editing) null else TextUtils.TruncateAt.END
+                search.setHorizontallyScrolling(editing)
+                if (!editing) search.scrollTo(0, 0)
+            }
             redraw(true)
         }
         root.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -452,7 +468,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
     }
 
     private fun anchorMatch(rows: List<Cell>) {
-        firstMatch = rows.indexOfFirst { it.item != null }
+        firstMatch = rows.indexOfFirst { it.item != null || it.key == "empty" }
         if (firstMatch != RecyclerView.NO_POSITION) manager.scrollToPositionWithOffset(firstMatch, 0)
     }
 
@@ -482,14 +498,22 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
                 visible += Cell(item.id, "", item, past)
             }
         }
-        val noRows = screen.error != 0 || shown.isEmpty()
-        empty.visibility = if (noRows) View.VISIBLE else View.GONE
-        if (noRows) empty.setText(when {
-            screen.error != 0 -> screen.error
-            query.isNotEmpty() || filter != null -> R.string.requests_no_match
-            past -> R.string.requests_none_ended
-            else -> R.string.requests_none
-        })
+        // The recording notice can take most of a short IME viewport at large
+        // font scales. Scroll both messages in order instead of overlaying them.
+        if (screen.error != 0 || shown.isEmpty()) {
+            val message = when {
+                screen.error != 0 -> screen.error
+                query.isNotEmpty() || filter != null -> R.string.requests_no_match
+                past -> R.string.requests_none_ended
+                else -> R.string.requests_none
+            }
+            if (visible.isEmpty()) standalone.update(context.getString(message))
+            else visible += Cell("empty", context.getString(message))
+        }
+        // Only the disconnected (no heading) case owns the whole pane. Hide
+        // stale rows immediately, even while their diff is still running.
+        standalone.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        list.visibility = if (visible.isEmpty()) View.INVISIBLE else View.VISIBLE
         val follow = !reset && atFirstMatch()
         val top = reset || follow || (!list.canScrollVertically(-1) && list.scrollState == RecyclerView.SCROLL_STATE_IDLE)
         adapter.submitList(visible) {
@@ -627,7 +651,6 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             val info = row(true)
             top.addView(info, weight())
             val details = if (largeType) {
-                for (field in listOf(host, time, chain, name, traffic)) field.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 info.addView(host, MATCH_PARENT, WRAP_CONTENT)
                 info.addView(time, MATCH_PARENT, WRAP_CONTENT)
                 container
@@ -699,13 +722,21 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             if (currentList.firstOrNull()?.key == "status") notifyItemChanged(0, "status")
         }
 
-        override fun getItemViewType(position: Int) = if (getItem(position).item == null) 0 else 1
-        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
-            if (type == 1) ConnectionHolder(row(largeType)) else Heading(label(13, secondary).apply {
+        override fun getItemViewType(position: Int) = when {
+            getItem(position).item != null -> 1
+            getItem(position).key == "empty" -> 2
+            else -> 0
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
+            if (type == 1) return ConnectionHolder(row(largeType))
+            val text = if (type == 2) messageLabel(dp(8)) else label(13, secondary).apply {
                 maxLines = 4
                 setPadding(dp(8), dp(9), dp(8), dp(8))
-                layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-            })
+            }
+            text.layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            return Heading(text)
+        }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val cell = getItem(position)
