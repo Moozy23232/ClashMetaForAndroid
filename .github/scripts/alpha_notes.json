@@ -126,5 +126,9 @@
   "避免迟到的订阅校验回滚新配置的运行设置 (#142)": {
     "zh": "旧订阅校验结束时不再覆盖刚启用的模式、进程匹配和统一延迟设置。",
     "en": "Prevent a late subscription validation from reverting the newly applied routing mode, process matching and unified delay settings."
+  },
+  "阻止已重置的服务加载旧配置并重启健康检查 (#143)": {
+    "zh": "停止或重启服务后，迟到的旧加载不再启用旧策略组和后台健康检查，也不会覆盖新的连接归属。",
+    "en": "Prevent a late profile load from restoring old proxy groups and health checks or replacing the new connection snapshot after a service reset."
   }
 }
