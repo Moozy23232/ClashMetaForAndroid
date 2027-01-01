@@ -23,6 +23,21 @@ func queryTunnelState() *C.char {
 	return marshalJson(response)
 }
 
+//export watchIdleRate
+func watchIdleRate(completable unsafe.Pointer) C.uint64_t {
+	return C.uint64_t(tunnel.WatchIdleRate(func(woke bool) {
+		defer C.release_object(completable)
+		if woke {
+			C.complete(completable, nil)
+		}
+	}))
+}
+
+//export cancelIdleRate
+func cancelIdleRate(id C.uint64_t) {
+	tunnel.CancelIdleRate(uint64(id))
+}
+
 //export queryNow
 func queryNow(upload, download *C.uint64_t) {
 	up, down := tunnel.Now()

@@ -20,7 +20,6 @@ import com.github.kr328.clash.service.StatusProvider
 import com.github.kr328.clash.service.withClashIcon
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
 import java.util.concurrent.TimeUnit
 
 class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
@@ -53,6 +52,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
             if (Build.VERSION.SDK_INT >= 28) {
                 addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
                 addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
@@ -77,15 +77,10 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
             notificationManager.notify(R.id.nf_clash_status, notification)
         }
         // A rendezvous sender waits without waking once per second while there is no receiver.
-        val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
-        while (true) {
-            select<Unit> {
-                visibility.onReceive { status.sync() }
-                loaded.onReceive {
-                    status.loaded(StatusProvider.currentProfile ?: service.getString(R.string.running))
-                }
-                if (status.active) ticker.onReceive { status.tick() }
-            }
-        }
+        status.collect(
+            visibility, loaded, ticker(TimeUnit.SECONDS.toMillis(1)),
+            currentTitle = { StatusProvider.currentProfile ?: service.getString(R.string.running) },
+            watchIdle = Clash::nextTrafficIfIdle,
+        )
     }
 }

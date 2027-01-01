@@ -153,3 +153,114 @@ func TestConcurrentRateReset(t *testing.T) {
 		}
 	})
 }
+
+func TestIdleWatchDoesNotStartAClockOrConsumeABucket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := testManager()
+		var deliveries, cancellations int
+		var lock sync.Mutex
+		onEvent := func(woke bool) {
+			lock.Lock()
+			defer lock.Unlock()
+			if woke {
+				deliveries++
+			} else {
+				cancellations++
+			}
+		}
+		check := func(delivered, cancelled int) {
+			t.Helper()
+			synctest.Wait()
+			lock.Lock()
+			defer lock.Unlock()
+			if deliveries != delivered || cancellations != cancelled {
+				t.Fatalf("released %d/%d, expected %d/%d", deliveries, cancellations, delivered, cancelled)
+			}
+		}
+		first := m.WatchIdleRate(onEvent)
+		second := m.WatchIdleRate(onEvent)
+		if first == 0 || second == 0 || first == second {
+			t.Fatal("missing or duplicate token")
+		}
+		m.CancelIdleRate(first)
+		m.CancelIdleRate(first)
+		m.PushDownloaded(0)
+		time.Sleep(10*time.Hour + 950*time.Millisecond)
+		check(0, 1)
+		if m.rate.active.Load() {
+			t.Fatal("a waiter started the clock")
+		}
+		m.PushUploaded(33)
+		if m.WatchIdleRate(onEvent) != 0 {
+			t.Fatal("busy registrations must stay with the caller")
+		}
+		time.Sleep(49 * time.Millisecond)
+		check(0, 1)
+		time.Sleep(time.Millisecond)
+		check(1, 1)
+		m.CancelIdleRate(second)
+		time.Sleep(500 * time.Millisecond)
+		if u, d := m.Now(); u != 33 || d != 0 {
+			t.Fatal(u, d)
+		}
+		time.Sleep(time.Second)
+		check(1, 1)
+		if m.WatchIdleRate(onEvent) == 0 {
+			t.Fatal("did not return to idle")
+		}
+		m.ResetStatistic()
+		check(2, 1)
+		if u, d := m.Total(); u != 0 || d != 0 {
+			t.Fatal(u, d)
+		}
+		if m.WatchIdleRate(onEvent) == 0 {
+			t.Fatal("failed to rearm")
+		}
+		m.PushDownloaded(25)
+		time.Sleep(time.Second)
+		check(3, 1)
+		time.Sleep(time.Second)
+		if m.rate.active.Load() || len(m.rate.pending) != 0 {
+			t.Fatal("retained idle work")
+		}
+	})
+}
+
+func TestIdleWatchOwnershipOnCancelAndReset(t *testing.T) {
+	m := testManager()
+	for i := 0; i < 256; i++ {
+		var wg sync.WaitGroup
+		var lock sync.Mutex
+		var calls int
+		fired := make(chan struct{}, 1)
+		id := m.WatchIdleRate(func(bool) {
+			// Re-entering the manager should not deadlock.
+			m.CancelIdleRate(0)
+			lock.Lock()
+			calls++
+			lock.Unlock()
+			select {
+			case fired <- struct{}{}:
+			default:
+			}
+		})
+		if id == 0 {
+			t.Fatal("refused idle watch")
+		}
+		wg.Add(3)
+		go func() { defer wg.Done(); m.ResetStatistic() }()
+		go func() { defer wg.Done(); m.CancelIdleRate(id) }()
+		go func() { defer wg.Done(); m.CancelIdleRate(id) }()
+		wg.Wait()
+		select {
+		case <-fired:
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing release")
+		}
+		lock.Lock()
+		if calls != 1 || len(m.rate.pending) != 0 {
+			t.Fatal("wrong completion count", calls)
+		}
+		lock.Unlock()
+	}
+}

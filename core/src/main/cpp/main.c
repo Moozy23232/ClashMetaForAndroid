@@ -76,6 +76,23 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConnectionOwner(JNIEnv
 }
 
 JNIEXPORT jlong JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeWatchIdleRate(JNIEnv *env, jobject thiz,
+                                                                   jobject completable) {
+    jobject callback = new_global(completable);
+    if (callback == NULL) return 0;
+    uint64_t token = watchIdleRate(callback);
+    // A nonzero token transfers this reference to exactly one Go callback.
+    if (!token) del_global(callback);
+    return (jlong) token;
+}
+
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCancelIdleRate(JNIEnv *env, jobject thiz,
+                                                                    jlong token) {
+    cancelIdleRate((uint64_t) token);
+}
+
+JNIEXPORT jlong JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTrafficNow(JNIEnv *env, jobject thiz) {
     TRACE_METHOD();
 

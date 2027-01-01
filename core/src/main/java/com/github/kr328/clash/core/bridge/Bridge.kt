@@ -17,6 +17,8 @@ object Bridge {
     external fun nativeObserveRequestOwners(enable: Boolean)
     external fun nativeQueryConnections(): String
     external fun nativeQueryConnectionOwner(id: String): Int
+    external fun nativeWatchIdleRate(wake: CompletableDeferred<Unit>): Long
+    external fun nativeCancelIdleRate(token: Long)
     external fun nativeQueryTrafficNow(): Long
     external fun nativeQueryTrafficTotal(): Long
     external fun nativeNotifyDnsChanged(dnsList: String)

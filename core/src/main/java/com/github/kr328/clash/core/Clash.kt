@@ -4,6 +4,7 @@ import com.github.kr328.clash.core.bridge.*
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.core.util.parseInetSocketAddress
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.serialization.builtins.ListSerializer
@@ -45,6 +46,17 @@ object Clash {
     fun observeRequestOwners(enable: Boolean) = Bridge.nativeObserveRequestOwners(enable)
     fun queryConnections(): String = Bridge.nativeQueryConnections()
     fun queryConnectionOwner(id: String): Int = Bridge.nativeQueryConnectionOwner(id)
+
+    /** An idle clock wakes once on a complete rate bucket or reset. Cancel when no longer visible. */
+    fun nextTrafficIfIdle(): Deferred<Unit>? {
+        val wake = CompletableDeferred<Unit>()
+        val token = Bridge.nativeWatchIdleRate(wake)
+        if (token == 0L) return null
+        wake.invokeOnCompletion { cause ->
+            if (cause != null) Bridge.nativeCancelIdleRate(token)
+        }
+        return wake
+    }
 
     fun queryTrafficNow(): Traffic {
         return Bridge.nativeQueryTrafficNow()
