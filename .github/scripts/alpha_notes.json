@@ -150,5 +150,9 @@
   "订阅校验成功后不再重复强制回收 Go 堆 (#148)": {
     "zh": "订阅校验成功后少做一次重复的强制回收，保留校验清理、报错和配置加载流程。",
     "en": "Skip a duplicate forced garbage collection after successful profile validation. Preserve validation cleanup, error handling and profile activation."
+  },
+  "文件资源关闭后跳过尚未开始的延迟刷新 (#149)": {
+    "zh": "关闭文件资源后，跳过仍在等待的变更回调。停止服务或替换配置时，减少对旧规则和旧节点文件的重复读取。",
+    "en": "Skip delayed file change callbacks after the provider closes, avoiding unnecessary reads of retired rules and proxy lists during shutdown or profile replacement."
   }
 }

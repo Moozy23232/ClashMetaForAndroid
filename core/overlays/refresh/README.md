@@ -37,3 +37,13 @@ With the same tests applied to the unmodified fetcher from
 requests. The patched fixture should see one. This count only applies
 to initialization with an expired cache and a successful refresh.
 It does not measure Android battery drain.
+
+## File change callbacks
+
+The pinned fswatch dependency delays an update for 100 ms after a write.
+Closing the underlying file watcher does not retract an already scheduled
+callback. The callback now checks the fetcher's own cancellation signal
+before starting work. This avoids reopening and parsing an obsolete file.
+An update already in progress can finish. This does not cancel the timer
+inside fswatch or change periodic network requests. The regression test
+delivers the delayed callback directly to avoid depending on host timing.
