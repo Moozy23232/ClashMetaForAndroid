@@ -296,6 +296,47 @@ func (expiry logExpiry) String() string { return time.Time(expiry).Format("2006-
 	return s
 }
 
+func patchTruncatedTCP(s string) string {
+	change := func(old, next string) {
+		if strings.Count(s, old) != 1 {
+			log.Fatal("unexpected DNS TCP fallback source segment")
+		}
+		s = strings.Replace(s, old, next, 1)
+	}
+	change(`"github.com/metacubex/mihomo/component/resolver"`, `"github.com/metacubex/mihomo/common/contextutils"
+	"github.com/metacubex/mihomo/component/resolver"`)
+	change(`defer tcpConn.Close()
+			dConn.Conn = tcpConn
+			msg, _, err = dClient.ExchangeWithConn(m, dConn)`, `dConn.Conn = tcpConn
+			exchangeTruncatedTCP(ctx, dClient, m, dConn, func(answer *D.Msg, fail error) {
+				ch <- result{answer, fail}
+			})
+			return`)
+	return s + `
+// The outer select closes the original UDP socket, not this dedicated
+// TCP fallback. A faster resolver can cancel the batch while TCP is reading.
+func exchangeTruncatedTCP(ctx context.Context, client *D.Client, m *D.Msg, conn *D.Conn, reply func(*D.Msg, error)) {
+	stop := contextutils.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer func() {
+		if stop() {
+			_ = conn.Close()
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		reply(nil, err)
+		return
+	}
+	msg, _, err := client.ExchangeWithConn(m, conn)
+	if err != nil && ctx.Err() != nil {
+		reply(nil, ctx.Err())
+		return
+	}
+	// As in the original exchange, publish before a potentially blocking close.
+	reply(msg, err)
+}
+`
+}
+
 func main() {
 	if len(os.Args) != 4 {
 		log.Fatal("usage: prepare.go <core root> <base overlay.json> <output directory>")
@@ -346,6 +387,7 @@ func main() {
 	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
 	apply("patch_android.go", "415e4721fa87e6066e302777ce95def3df04aad3e45fb072291b0327b614a6ba", "android_system_test.go", patchSystem)
 	apply("resolver.go", "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912", "android_cache_test.go", patchResolver)
+	apply("client.go", "b11cea570b82d782aa222a1fa994a91534aa845e340ffac0cc55b3fce7fad9c6", "android_client_test.go", patchTruncatedTCP)
 	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSLog)
 	data, err = json.Marshal(o)
 	must(err)
