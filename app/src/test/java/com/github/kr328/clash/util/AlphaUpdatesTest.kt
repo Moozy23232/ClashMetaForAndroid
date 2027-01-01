@@ -163,9 +163,9 @@ class AlphaUpdatesTest {
     @Test fun downloadVerifiesBytesAndDigestAfterTagMovesAndCleansUpFailures() {
         val asset = index().parse().assets.getValue("x86")
         val dir = temp.newFolder()
-        val progress = mutableListOf<Int>()
+        val progress = mutableListOf<Long>()
         val file = client(apk, redirect = cdn).download(asset, dir, { false }) { progress += it }
-        assertEquals(100, progress.last())
+        assertEquals(asset.size, progress.last())
         assertArrayEquals(apk, file.readBytes())
         assertEquals(AlphaUpdates.DOWNLOAD + asset.name, requests.first().toString())
         val different = apk.copyOf().also { it[4]++ }
@@ -179,6 +179,33 @@ class AlphaUpdatesTest {
         val nonZip = ByteArray(apk.size)
         invalid { client(nonZip).download(asset.copy(sha256 = hash(nonZip)), dir, { false }) {} }
         assertEquals(listOf(file), dir.listFiles()!!.toList())
+    }
+
+    @Test fun progressHasBoundedFrequencyAndNeverReportsAnUnverifiedCompletion() {
+        val events = mutableListOf<Long>()
+        val progress = AlphaReleaseClient.Progress(10_000L) { events += it }
+        progress.read(80, 0L)
+        progress.read(100, 0L)
+        progress.read(500, 149_999_999L)
+        progress.read(800, 150_000_000L)
+        progress.read(899, 400_000_000L)
+        progress.read(9_999, 410_000_000L)
+        progress.read(10_000, 800_000_000L)
+        assertEquals(listOf(100L, 800L, 9_999L), events)
+
+        val asset = index().parse().assets.getValue("x86")
+        val dir = temp.newFolder()
+        events.clear()
+        val changed = apk.copyOf().also { it[4]++ }
+        try {
+            client(changed).download(asset, dir, { false }) { events += it }
+            fail("a different payload under the same tag must not be handed to Android")
+        } catch (_: AlphaReleaseClient.AssetChanged) { }
+        assertFalse(events.contains(asset.size))
+        var checks = 0
+        invalid { client(apk).download(asset, dir, { ++checks > 2 }) { events += it } }
+        assertFalse(events.contains(asset.size))
+        assertTrue(dir.listFiles()!!.isEmpty())
     }
 
     @Test fun explicitRetryWindowOutlivesBackoffAndIsBoundToBuild() {

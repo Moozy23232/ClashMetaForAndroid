@@ -231,7 +231,6 @@ class ToolsHubTest {
                 val ctx = context(scale, dark)
                 val hub = SettingsDesign(ctx)
                 hub.setTabTitle()
-                hub.setBuildInfo("Alpha · 2026-09-01 · abc1234")
                 hub.setUpdateAvailable(true)
                 hub.refreshDevice(DarkMode.Auto)
                 hub.refresh(values)
@@ -248,7 +247,10 @@ class ToolsHubTest {
                         if (detail.isShown) checkInk(detail)
                     }
                 }
-                assertTrue(root.required<View>(R.id.tool_check_update).required<View>(R.id.available_badge).isShown)
+                val update = root.required<View>(R.id.tool_check_update)
+                assertTrue(update.required<View>(R.id.available_badge).isShown)
+                assertEquals(View.GONE, update.required<View>(R.id.summary_view).visibility)
+                assertEquals(ctx.getString(R.string.check_update), update.required<TextView>(R.id.title_view).text.toString())
                 val image = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
                 body.draw(Canvas(image))
                 image.recycle()

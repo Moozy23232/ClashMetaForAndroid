@@ -95,7 +95,6 @@ class MainActivity : BaseActivity<ShellDesign>() {
         val settings = SettingsDesign(this).apply {
             setTabTitle()
             surface.bottomOverlay = bottomOverlay
-            setBuildInfo(AppUpdater.buildInfoText(this@MainActivity))
         }
         val shell = ShellDesign(this).also { this.shell = it }
         val tools = ToolsController(this, settings, uiStore, { clashRunning }) {

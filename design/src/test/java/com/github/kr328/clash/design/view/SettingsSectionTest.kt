@@ -110,10 +110,7 @@ class SettingsSectionTest {
                     row.required<ImageView>(R.id.icon_view).setImageResource(image)
                     val update = id == R.id.tool_check_update
                     row.required<View>(R.id.available_badge).visibility = if (update) View.VISIBLE else View.GONE
-                    row.required<TextView>(R.id.summary_view).apply {
-                        visibility = if (update) View.VISIBLE else View.GONE
-                        if (update) this.text = "Alpha · 2026-09-01 · abc1234"
-                    }
+                    row.required<TextView>(R.id.summary_view).visibility = View.GONE
                     row.setOnClickListener { labels += id }
                 }
                 show(root, width, rtl)
@@ -143,7 +140,7 @@ class SettingsSectionTest {
                 val update = root.required<ViewGroup>(R.id.tool_check_update)
                 val badge = update.required<View>(R.id.available_badge)
                 assertTrue(badge.isShown && badge.width > 0)
-                checkInk(update.required(R.id.summary_view))
+                assertEquals(View.GONE, update.required<View>(R.id.summary_view).visibility)
                 if (!dark) {
                     provider.visibility = View.VISIBLE
                     flush()
