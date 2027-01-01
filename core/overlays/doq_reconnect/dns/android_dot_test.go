@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -218,4 +219,28 @@ func TestAndroidDoTDeadlineAfterHandshake(t *testing.T) {
 		t.Fatal("did not reach read after TLS handshake")
 	}
 	androidDoTWait(t, func() bool { return p.closed.Load() == 1 })
+}
+
+type unpublishedDoTDeadline struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c unpublishedDoTDeadline) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func TestAndroidDoTDeadlineErrorMapping(t *testing.T) {
+	timeout := &net.OpError{Op: "read", Net: "tcp", Err: os.ErrDeadlineExceeded}
+	expired := unpublishedDoTDeadline{Context: context.Background(), deadline: time.Now().Add(-time.Millisecond)}
+	active := unpublishedDoTDeadline{Context: context.Background(), deadline: time.Now().Add(time.Hour)}
+	if !errors.Is(expiredDoTBudget(expired, timeout), context.DeadlineExceeded) {
+		t.Fatal("socket deadline won the race against context timer")
+	}
+	if expiredDoTBudget(active, timeout) != nil || expiredDoTBudget(expired, io.ErrUnexpectedEOF) != nil {
+		t.Fatal("unrelated errors changed")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if !errors.Is(expiredDoTBudget(ctx, timeout), context.Canceled) {
+		t.Fatal("published cancellation lost precedence")
+	}
 }

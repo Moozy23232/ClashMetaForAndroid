@@ -157,11 +157,37 @@ func patchDoH(s string) string {
 
 // Honor the existing query deadline without closing healthy, late race losers.
 func patchDoT(s string) string {
-	const old = "msg, _, err = dClient.ExchangeWithConn(m, dConn)"
-	if strings.Count(s, old) != 1 {
-		log.Fatal("unexpected DoT exchange source")
+	change := func(old, next string) {
+		if strings.Count(s, old) != 1 {
+			log.Fatal("unexpected DoT source segment")
+		}
+		s = strings.Replace(s, old, next, 1)
 	}
-	return strings.Replace(s, old, "msg, _, err = dClient.ExchangeWithConnContext(ctx, m, dConn)", 1)
+	change("\t\"context\"\n", "\t\"context\"\n\t\"errors\"\n\t\"os\"\n")
+	change("msg, _, err = dClient.ExchangeWithConn(m, dConn)", "msg, _, err = dClient.ExchangeWithConnContext(ctx, m, dConn)")
+	change("conn = nil\n\t\t\t\tif isOldConn", `conn = nil
+				if budgetErr := expiredDoTBudget(ctx, err); budgetErr != nil {
+					err = budgetErr
+					return
+				}
+				if isOldConn`)
+	change("func (t *dnsOverTLS) dialContext(", `// A socket deadline can fire before the context timer publishes ctx.Err().
+	// Only translate a socket deadline failure when the query's own budget ended.
+	func expiredDoTBudget(ctx context.Context, err error) error {
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil
+		}
+		if cause := ctx.Err(); cause != nil {
+			return cause
+		}
+		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
+
+	func (t *dnsOverTLS) dialContext(`)
+	return s
 }
 
 func must(err error) {
