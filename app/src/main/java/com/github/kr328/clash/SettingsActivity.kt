@@ -8,9 +8,7 @@ import kotlinx.coroutines.selects.select
 
 class SettingsActivity : BaseActivity<SettingsDesign>() {
     override suspend fun main() {
-        val design = SettingsDesign(this).apply {
-            setBuildInfo(AppUpdater.buildInfoText(this@SettingsActivity))
-        }
+        val design = SettingsDesign(this)
         val tools = ToolsController(this, design, uiStore, { clashRunning }, { activityStarted })
         setContentDesign(design)
         tools.refresh()

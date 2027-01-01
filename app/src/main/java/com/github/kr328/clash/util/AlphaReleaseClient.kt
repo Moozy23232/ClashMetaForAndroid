@@ -17,6 +17,7 @@ internal class AlphaReleaseClient(
 ) {
     class RateLimited(val retryAt: Long) : IOException()
     class MissingAsset : IOException()
+    class AssetChanged : IOException()
 
     private val cdnHosts = setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com")
     private val cdnPath = Regex(
@@ -96,19 +97,36 @@ internal class AlphaReleaseClient(
         AlphaHistory.parse(data.toString("UTF-8"))
     }
 
+    /** Keep the UI honest about byte counts, with at most one update per
+     * percentage point and 150 ms. Always deliver the verified final size. */
+    internal class Progress(private val size: Long, private val report: (Long) -> Unit) {
+        private var lastPercent = 0L
+        private var lastTime: Long? = null
+
+        fun read(bytes: Long, now: Long) {
+            val percent = bytes * 100 / size
+            if (percent <= lastPercent || percent >= 100) return
+            val previous = lastTime
+            if (previous != null && now - previous < 150_000_000L) return
+            lastPercent = percent
+            lastTime = now
+            report(bytes)
+        }
+    }
+
     /** The fixed tag may have moved between the check and the user's confirmation. */
     fun download(
-        asset: AlphaUpdates.Asset, directory: File, cancelled: () -> Boolean, progress: (Int) -> Unit,
+        asset: AlphaUpdates.Asset, directory: File, cancelled: () -> Boolean, progress: (Long) -> Unit,
     ): File = get(asset.name) { connection ->
         val length = connection.getHeaderField("Content-Length")?.toLong()
-        require(length == null || length == asset.size)
+        if (length != null && length != asset.size) throw AssetChanged()
         require(directory.isDirectory || directory.mkdirs())
         val file = File.createTempFile("alpha-", ".apk", directory)
         var verified = false
         try {
             val sha = MessageDigest.getInstance("SHA-256")
             var bytes = 0L
-            var previous = -1
+            val updates = Progress(asset.size, progress)
             connection.inputStream.use { input ->
                 file.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -117,23 +135,21 @@ internal class AlphaReleaseClient(
                         val count = input.read(buffer)
                         if (count < 0) break
                         bytes += count
-                        require(bytes <= asset.size)
+                        if (bytes > asset.size) throw AssetChanged()
                         sha.update(buffer, 0, count)
                         output.write(buffer, 0, count)
-                        val percent = (bytes * 100 / asset.size).toInt()
-                        if (percent != previous) {
-                            progress(percent)
-                            previous = percent
-                        }
+                        updates.read(bytes, System.nanoTime())
                     }
                 }
             }
             require(!cancelled() && bytes == asset.size && file.length() == asset.size)
             val hash = sha.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
-            require(hash == asset.sha256)
+            if (hash != asset.sha256) throw AssetChanged()
             file.inputStream().use {
                 require(it.read() == 0x50 && it.read() == 0x4b && it.read() == 3 && it.read() == 4)
             }
+            if (cancelled()) throw IOException("Cancelled")
+            progress(bytes)
             verified = true
             file
         } finally {

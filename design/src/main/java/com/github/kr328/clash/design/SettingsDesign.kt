@@ -75,11 +75,6 @@ class SettingsDesign(context: Context) : Design<SettingsDesign.Request>(context)
         binding.activityBarLayout.applyTabTitle(context, R.string.dash_tools)
     }
 
-    /** Subtitle of the check-update row: current build date + commit. */
-    fun setBuildInfo(text: String) {
-        binding.buildInfo = text
-    }
-
     fun setUpdateAvailable(available: Boolean) {
         binding.updateAvailable = available
     }

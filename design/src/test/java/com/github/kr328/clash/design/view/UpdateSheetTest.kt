@@ -41,9 +41,10 @@ class UpdateSheetTest {
             val rows = if (empty) emptyList() else List(31) {
                 UpdateSheet.Change(99L + it, "Fix #$it · 更新说明 ".repeat(3))
             }
-            val sheet = UpdateSheet(host, 98, 129, "2027-01-01 12:35", "39.8 MiB", rows,
-                partial = !empty, close = { events += "later" }, download = { events += "go" },
-                skip = { events += "skip" })
+            val sheet = UpdateSheet(host, "Alpha 98", "2027-01-01 12:35 · abc1234") { events += it.name }
+            sheet.render(UpdateSheet.Step.Available(
+                UpdateSheet.Release(129, 1798806900000, 41733325, rows, partial = !empty)
+            ))
             dialog.setDashboardContent(sheet)
             dialog.show()
             shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
@@ -52,7 +53,7 @@ class UpdateSheetTest {
             val labels = views.filterIsInstance<TextView>()
             val notice = if (empty) R.string.update_no_notes else R.string.update_partial_notes
             assertTrue(labels.any { it.text == host.getString(notice) })
-            assertTrue(labels.any { it.text.contains("39.8 MiB") })
+            assertTrue(labels.any { it.text.contains(String.format(java.util.Locale.getDefault(), "%.1f MiB", 39.8)) })
             assertTrue(labels.any { it.text.contains("Alpha 98") && it.text.contains("Alpha 129") })
             val list = views.filterIsInstance<NestedScrollView>().single()
             assertTrue(list.height >= 48)
@@ -70,11 +71,73 @@ class UpdateSheetTest {
                 assertTrue(button.width >= 48 && button.height >= 48)
                 assertTrue(button.performClick())
             }
-            assertEquals(listOf("later", "skip", "go"), events)
+            assertEquals(listOf("Close", "Skip", "Download"), events)
         } finally {
             dialog.dismiss()
             ctl.pause().stop().destroy()
             if (large) RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test fun oneCardKeepsBuildDetailsAndProgressViewsAcrossManualStates() {
+        val ctl = Robolectric.buildActivity(Activity::class.java)
+        val host = ctl.get()
+        host.setTheme(R.style.AppThemeDark)
+        ctl.setup()
+        val dialog = AppBottomSheetDialog(host)
+        val actions = mutableListOf<UpdateSheet.Action>()
+        val stamp = "2027-01-01 12:35 · abc1234"
+        val sheet = UpdateSheet(host, "Alpha 98", stamp) { actions += it }
+        val release = UpdateSheet.Release(129, 1798806900000, 4_194_304, emptyList(), true)
+        fun show(step: UpdateSheet.Step) {
+            sheet.render(step)
+            shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+            assertTrue(dialog.isShowing)
+            val text = sheet.all().filterIsInstance<TextView>()
+            assertTrue(text.any { it.text == stamp })
+            assertTrue(text.any { it.text.contains("Alpha 98") })
+        }
+        fun click(label: Int) {
+            val button = sheet.all().filterIsInstance<Button>().single { it.text == host.getString(label) }
+            assertTrue(button.performClick())
+        }
+        try {
+            sheet.render(UpdateSheet.Step.CheckAgain)
+            dialog.setDashboardContent(sheet)
+            dialog.show()
+            show(UpdateSheet.Step.CheckAgain)
+            click(R.string.check_update)
+            show(UpdateSheet.Step.Checking)
+            show(UpdateSheet.Step.Current)
+            click(R.string.ok)
+            show(UpdateSheet.Step.Permission(release))
+            click(R.string.update_open_settings)
+            show(UpdateSheet.Step.Downloading(release, 0))
+            val initial = sheet.all()
+            val bar = initial.filterIsInstance<android.widget.ProgressBar>().single()
+            show(UpdateSheet.Step.Downloading(release, release.size / 2))
+            assertEquals(50, bar.progress)
+            assertEquals(initial, sheet.all())
+            show(UpdateSheet.Step.Downloading(release, release.size + 1))
+            assertEquals(100, bar.progress)
+            click(R.string.update_cancel_download)
+            show(UpdateSheet.Step.Notice(R.string.update_changed, retry = true))
+            click(R.string.update_retry)
+            show(UpdateSheet.Step.Verified(release))
+            show(UpdateSheet.Step.Handoff(release, failed = true))
+            click(R.string.update_open_release)
+            show(UpdateSheet.Step.Handoff(release, failed = true, browserMissing = true))
+            val labels = sheet.all().filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(host.getString(R.string.update_link_failed) in labels)
+            assertFalse(host.getString(R.string.update_open_release) in labels)
+            click(R.string.update_install)
+            show(UpdateSheet.Step.Handoff(release, failed = false))
+            click(R.string.close)
+            assertEquals(listOf("Check", "Close", "Settings", "Close", "Check", "Releases", "Install", "Close"),
+                actions.map { it.name })
+        } finally {
+            dialog.dismiss()
+            ctl.pause().stop().destroy()
         }
     }
 

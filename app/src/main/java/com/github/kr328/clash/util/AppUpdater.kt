@@ -1,29 +1,29 @@
 package com.github.kr328.clash.util
 
-import android.app.Activity
+import android.app.Application
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.Toast
-import androidx.core.content.FileProvider
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.AndroidViewModel
 import com.github.kr328.clash.BuildConfig
-import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
 import com.github.kr328.clash.design.view.UpdateSheet
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.delay
+import com.github.kr328.clash.design.view.UpdateSheet.Step
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,8 +63,12 @@ object AppUpdater {
         data class Failed(val kind: FailKind, val retryAt: Long = 0L) : CheckResult()
     }
 
-    /** "Current build 2026-12-30 13:05 · abc1234" for the tools tab row. */
-    fun buildInfoText(context: Context): String {
+    private const val TAG = "manual-update"
+
+    internal fun versionLabel(): String = if (BuildConfig.FLAVOR == "alpha" && installed.sequence > 0)
+        "Alpha ${installed.sequence}" else BuildConfig.VERSION_NAME
+
+    internal fun buildInfoText(context: Context): String {
         val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             .format(Date(BuildConfig.BUILD_TIME))
         return context.getString(
@@ -73,41 +77,11 @@ object AppUpdater {
         )
     }
 
-    /** Manual check from the tools tab: always reports the outcome. */
-    suspend fun manualCheck(activity: Activity) {
-        if (BuildConfig.FLAVOR != "alpha") {
-            toast(activity, activity.getString(DesignR.string.update_alpha_only))
-            return
-        }
-        if (!eligible) {
-            showReleaseLink(activity, DesignR.string.update_unordered)
-            return
-        }
-        when (val result = refresh(activity, manual = true) ?: return) {
-            is CheckResult.Available -> showUpdateDialog(activity, result.info)
-            CheckResult.UpToDate -> toast(activity, activity.getString(DesignR.string.update_up_to_date))
-            is CheckResult.Failed -> showReleaseLink(activity, when (result.kind) {
-                CheckResult.FailKind.RATE_LIMITED -> DesignR.string.update_rate_limited
-                CheckResult.FailKind.PARSE -> DesignR.string.update_parse_failed
-                CheckResult.FailKind.NETWORK -> DesignR.string.update_check_failed
-            })
-        }
-    }
-
-    private fun showReleaseLink(activity: Activity, message: Int) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(DesignR.string.check_update)
-            .setMessage(message)
-            .setPositiveButton(DesignR.string.update_open_release) { _, _ ->
-                try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AlphaUpdates.RELEASE)))
-                } catch (_: android.content.ActivityNotFoundException) {
-                    toast(activity, AlphaUpdates.RELEASE)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+    fun manualCheck(activity: FragmentActivity) {
+        val manager = activity.supportFragmentManager
+        if (activity.isFinishing || activity.isDestroyed || manager.isStateSaved ||
+            manager.findFragmentByTag(TAG) != null) return
+        UpdateDialog().showNow(manager, TAG)
     }
 
     /** Activity-owned collectors update both tools surfaces, even after a manual check. */
@@ -179,124 +153,160 @@ object AppUpdater {
         else -> CheckResult.Failed(CheckResult.FailKind.PARSE)
     }
 
-    private fun showUpdateDialog(
-        activity: Activity,
-        info: UpdateInfo,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val published = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-            .format(Date(info.builtAt))
-        val sizeMb = String.format(Locale.getDefault(), "%.1f MiB", info.asset.size / 1048576.0)
+    /** An explicit check belongs to one dialog. Retain data, never an Activity or its views. */
+    internal class Session(application: Application) : AndroidViewModel(application) {
+        private val app = application
+        private val scope = MainScope()
+        private val state = MutableStateFlow<Step>(Step.CheckAgain)
+        val steps = state.asStateFlow()
+        private var available: UpdateInfo? = null
+        private var verified: File? = null
+        private var shared = false
 
-        val dialog = AppBottomSheetDialog(activity)
-        dialog.setDashboardContent(UpdateSheet(
-            activity, installed.sequence, info.sequence, published, sizeMb,
-            info.changes.entries.map { UpdateSheet.Change(it.sequence, it.title) }, info.changes.partial,
-            close = dialog::dismiss,
-            download = {
-                dialog.dismiss()
-                downloadAndInstall(activity, info)
-            },
-            skip = {
-                dialog.dismiss()
-                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_SKIPPED_ASSET, info.skipKey)
-                    .putBoolean(KEY_AVAILABLE, false).apply()
-                badgeUntil.value = 0L
-            },
-        ))
-        dialog.show()
-    }
-
-    private fun downloadAndInstall(activity: Activity, info: UpdateInfo) {
-        // Android 8+: installing needs the per-app unknown-sources grant.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
-        ) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle(DesignR.string.update_install_permission_title)
-                .setMessage(DesignR.string.update_install_permission_message)
-                .setPositiveButton(DesignR.string.update_open_settings) { _, _ ->
-                    activity.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${activity.packageName}")
-                        )
-                    )
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-            return
-        }
-
-        val progress = ProgressBar(
-            activity, null, android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = 100
-            isIndeterminate = false
-        }
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            addView(progress)
-        }
-        val cancelled = AtomicBoolean()
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(DesignR.string.update_downloading)
-            .setView(container)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
-            .setCancelable(false)
-            .show()
-
-        Thread {
-            val result = runCatching {
-                client.download(info.asset, File(activity.cacheDir, "updates"), cancelled::get) { percent ->
-                    activity.runOnUiThread {
-                        if (!cancelled.get()) progress.progress = percent
+        fun check() {
+            if (state.value !is Step.CheckAgain && state.value !is Step.Notice) return
+            if (BuildConfig.FLAVOR != "alpha") {
+                state.value = Step.Notice(DesignR.string.update_alpha_only, retry = false, releases = false)
+                return
+            }
+            if (!eligible) {
+                state.value = Step.Notice(DesignR.string.update_unordered, retry = false)
+                return
+            }
+            state.value = Step.Checking
+            scope.launch {
+                state.value = when (val result = refresh(app, manual = true)) {
+                    is CheckResult.Available -> {
+                        available = result.info
+                        Step.Available(result.info.release())
                     }
+                    is CheckResult.Failed -> errorPage(result)
+                    else -> Step.Current
                 }
             }
-            activity.runOnUiThread {
-                val file = result.getOrNull()
-                if (!activity.isDestroyed) dialog.dismiss()
-                if (cancelled.get() || activity.isFinishing || activity.isDestroyed) {
-                    file?.delete()
-                } else if (file != null) {
-                    install(activity, file)
-                } else {
-                    val error = failure(result.exceptionOrNull() as? Exception ?: IOException())
-                    remember(activity, error)
-                    showReleaseLink(activity, if (error.kind == CheckResult.FailKind.RATE_LIMITED)
-                        DesignR.string.update_rate_limited else DesignR.string.update_download_failed)
-                }
-            }
-        }.start()
-    }
+        }
 
-    private fun install(activity: Activity, file: File) {
-        val uri = FileProvider.getUriForFile(
-            activity, "${activity.packageName}.fileprovider", file
+        private fun UpdateInfo.release() = UpdateSheet.Release(
+            sequence, builtAt, asset.size,
+            changes.entries.map { UpdateSheet.Change(it.sequence, it.title) }, changes.partial,
         )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-            )
-        }
-        try {
-            activity.startActivity(intent)
-        } catch (e: Exception) {
-            toast(
-                activity,
-                activity.getString(DesignR.string.update_download_failed)
-            )
-        }
-    }
 
-    private fun toast(activity: Activity, text: String) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+        private fun errorPage(failed: CheckResult.Failed) = Step.Notice(when (failed.kind) {
+            CheckResult.FailKind.RATE_LIMITED -> DesignR.string.update_rate_limited
+            CheckResult.FailKind.PARSE -> DesignR.string.update_parse_failed
+            CheckResult.FailKind.NETWORK -> DesignR.string.update_check_failed
+        }, retry = true)
+
+        fun skip() {
+            if (state.value !is Step.Available) return
+            val key = available?.skipKey ?: return
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_SKIPPED_ASSET, key)
+                .putBoolean(KEY_AVAILABLE, false).apply()
+            badgeUntil.value = 0L
+        }
+
+        fun allowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            app.packageManager.canRequestPackageInstalls()
+
+        fun resumePermission() {
+            if (state.value is Step.Permission && allowed()) proceed()
+        }
+
+        fun proceed() {
+            val info = available ?: return
+            val release = when (val step = state.value) {
+                is Step.Available -> step.release
+                is Step.Permission -> step.release
+                else -> return
+            }
+            if (!allowed()) {
+                state.value = Step.Permission(release)
+                return
+            }
+            if (verified != null) {
+                state.value = Step.Verified(release)
+                return
+            }
+            state.value = Step.Downloading(release, 0)
+            scope.launch {
+                // A cancelled withContext can discard its result even after
+                // verification. Keep ownership until the main thread receives it.
+                var temp: File? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        val job = coroutineContext.job
+                        temp = client.download(info.asset, File(app.cacheDir, "updates"), { !job.isActive }) { bytes ->
+                            if (job.isActive) state.value = Step.Downloading(release, bytes)
+                        }
+                    }
+                    ensureActive()
+                    verified = checkNotNull(temp)
+                    temp = null
+                    state.value = Step.Verified(release)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ensureActive()
+                    val reason = failure(e)
+                    remember(app, reason)
+                    available = null
+                    state.value = Step.Notice(when (e) {
+                        is AlphaReleaseClient.RateLimited -> DesignR.string.update_rate_limited
+                        is AlphaReleaseClient.MissingAsset, is AlphaReleaseClient.AssetChanged -> DesignR.string.update_changed
+                        else -> DesignR.string.update_download_failed
+                    }, retry = true)
+                } finally {
+                    temp?.delete()
+                }
+            }
+        }
+
+        fun handoff(start: (File) -> Unit) {
+            val release = when (val step = state.value) {
+                is Step.Verified -> step.release
+                is Step.Handoff -> step.release
+                else -> return
+            }
+            if (!allowed()) {
+                state.value = Step.Permission(release)
+                return
+            }
+            val file = verified
+            if (file == null || !file.isFile) {
+                verified = null
+                available = null
+                state.value = Step.Notice(DesignR.string.update_download_failed, retry = true)
+                return
+            }
+            try {
+                start(file)
+                shared = true
+                state.value = Step.Handoff(release, failed = false)
+            } catch (_: Exception) {
+                state.value = Step.Handoff(release, failed = true)
+            }
+        }
+
+        fun settingsUnavailable() {
+            val permission = state.value as? Step.Permission ?: return
+            state.value = permission.copy(settingsFailed = true)
+        }
+
+        fun noBrowser() {
+            when (val old = state.value) {
+                is Step.Notice -> state.value = old.copy(message = DesignR.string.update_link_failed, releases = false)
+                is Step.Handoff -> if (old.failed) state.value = old.copy(browserMissing = true)
+                else -> Unit
+            }
+        }
+
+        fun cancel() {
+            scope.cancel()
+            if (!shared) verified?.delete()
+            verified = null
+        }
+
+        override fun onCleared() = cancel()
     }
 }

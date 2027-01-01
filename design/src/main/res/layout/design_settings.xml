@@ -12,9 +12,6 @@
         <variable
             name="hasProviders"
             type="boolean" />
-        <variable
-            name="buildInfo"
-            type="String" />
 
         <variable
             name="updateAvailable"
@@ -243,7 +240,6 @@
                         app:request="@{Request.CheckUpdate}"
                         app:title="@{@string/check_update}"
                         app:icon="@{@drawable/ic_baseline_cloud_download}"
-                        app:subtitle="@{buildInfo}"
                         app:showUpdate="@{updateAvailable}" />
                 </com.github.kr328.clash.design.view.SettingsSection>
             </LinearLayout>
