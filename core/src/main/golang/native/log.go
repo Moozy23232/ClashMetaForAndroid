@@ -4,11 +4,11 @@ package main
 import "C"
 
 import (
-	"strings"
 	"time"
 	"unsafe"
 
 	"cfa/native/config"
+	"cfa/native/logstream"
 
 	"github.com/metacubex/mihomo/log"
 )
@@ -49,31 +49,21 @@ func init() {
 }
 
 //export subscribeLogcat
-func subscribeLogcat(remote unsafe.Pointer) {
-	go func(remote unsafe.Pointer) {
-		sub := log.Subscribe()
-		defer log.UnSubscribe(sub)
-
-		for msg := range sub {
-			if msg.LogLevel < log.Level() && !strings.HasPrefix(msg.Payload, "[APP]") {
-				continue
-			}
-
-			rMsg := &message{
-				Level:   msg.LogLevel.String(),
-				Message: msg.Payload,
-				Time:    time.Now().UnixNano() / 1000 / 1000,
-			}
-
-			if C.logcat_received(remote, marshalJson(rMsg)) != 0 {
-				C.release_object(remote)
-
-				log.Debugln("Logcat subscriber closed")
-
-				break
-			}
+func subscribeLogcat(remote unsafe.Pointer) C.int64_t {
+	id := logstream.Start(func(msg log.Event) bool {
+		rMsg := &message{
+			Level:   msg.LogLevel.String(),
+			Message: msg.Payload,
+			Time:    time.Now().UnixNano() / 1000 / 1000,
 		}
-	}(remote)
+		return C.logcat_received(remote, marshalJson(rMsg)) == 0
+	}, func() { C.release_object(remote) })
 
 	log.Infoln("[APP] Logcat level: %s", log.Level().String())
+	return C.int64_t(id)
+}
+
+//export unsubscribeLogcat
+func unsubscribeLogcat(id C.int64_t) {
+	logstream.Stop(int64(id))
 }

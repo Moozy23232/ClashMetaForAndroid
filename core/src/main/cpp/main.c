@@ -418,14 +418,25 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConfiguration(JNIEnv *
     return new_string(response);
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jlong JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeSubscribeLogcat(JNIEnv *env, jobject thiz,
                                                                      jobject callback) {
     TRACE_METHOD();
 
     jobject _callback = new_global(callback);
 
-    subscribeLogcat(_callback);
+    if (!_callback)
+        return 0;
+
+    return (jlong) subscribeLogcat(_callback);
+}
+
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeUnsubscribeLogcat(JNIEnv *env, jobject thiz,
+                                                                       jlong handle) {
+    TRACE_METHOD();
+
+    unsubscribeLogcat((int64_t) handle);
 }
 
 
