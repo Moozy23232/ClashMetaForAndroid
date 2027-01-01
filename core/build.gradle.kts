@@ -133,19 +133,35 @@ val prepareLogOverlay = tasks.register<Exec>("prepareLogOverlay") {
 val delaySource = file("src/foss/golang/clash/adapter")
 val delayTools = file("overlays/delay")
 val delayOutput = layout.buildDirectory.dir("generated/delay").get().asFile
-val combinedOverlay = delayOutput.resolve("overlay.json")
+val delayOverlay = delayOutput.resolve("overlay.json")
 val prepareDelayOverlay = tasks.register<Exec>("prepareDelayOverlay") {
     dependsOn(prepareLogOverlay)
     inputs.files(delaySource.resolve("adapter.go"), logOverlay)
     inputs.dir(delayTools)
-    outputs.files(combinedOverlay, delayOutput.resolve("adapter.go"))
+    outputs.files(delayOverlay, delayOutput.resolve("adapter.go"))
     workingDir(delayTools)
     commandLine("go", "run", "prepare.go", delaySource.absolutePath, logOverlay.absolutePath,
         delayOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val cacheSource = file("src/foss/golang/clash/common/lru")
+val cacheTools = file("overlays/lru")
+val cacheOutput = layout.buildDirectory.dir("generated/lru").get().asFile
+val combinedOverlay = cacheOutput.resolve("overlay.json")
+val prepareCacheOverlay = tasks.register<Exec>("prepareCacheOverlay") {
     dependsOn(prepareDelayOverlay)
+    inputs.files(cacheSource.resolve("lrucache.go"), delayOverlay)
+    inputs.dir(cacheTools)
+    outputs.files(combinedOverlay, cacheOutput.resolve("lrucache.go"))
+    workingDir(cacheTools)
+    commandLine("go", "run", "prepare.go", cacheSource.absolutePath, delayOverlay.absolutePath,
+        cacheOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareCacheOverlay)
+    inputs.dir(cacheTools)
+    inputs.file(cacheOutput.resolve("lrucache.go"))
     inputs.dir(delayTools)
     inputs.file(delayOutput.resolve("adapter.go"))
     inputs.dir(logTools)
@@ -164,7 +180,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots")
     }
 }
 
