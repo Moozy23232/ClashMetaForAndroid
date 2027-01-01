@@ -4,14 +4,13 @@ This is an Android Go build overlay for the pinned MetaCubeX/mihomo revision
 `d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. The build verifies the upstream
 file before applying the local implementation. Review it on every core update.
 
-A read may park while waiting on the network. The callback state belongs to a
-single call, even if readers share a socket. It is separate from the payload.
-No UDP receive buffer stays checked out while the socket is waiting on EAGAIN.
-The positive-length payload is still owned by the caller until its release
-function runs. The address can outlive that function. Empty packets still
-carry their sender. Socket deadlines, the number of reads, and packet order
-are unchanged. This removes repeated allocations in the receive loop. No
-claim about battery drain follows from object counts.
+Concurrent first reads must not race on the socket's RawConn. The only
+Android change here is to initialize it once and return any initialization
+error to all callers. From the local readErr declaration onward, the receive
+callback, payload release and address copies match upstream byte for byte.
+
+The previous reusable callback was removed after mixed results in bursty
+UDP forwarding tests. This change makes no allocation or energy claim.
 
 ## Reproduce
 
@@ -45,5 +44,4 @@ PY
 ```
 
 The last command intentionally exercises an upstream data race during the
-first concurrent read. It can fail on the unpatched source. Ordinary one-reader
-relays do not need concurrent access to benefit from the allocation change.
+first concurrent read. It can fail on the unpatched source.
