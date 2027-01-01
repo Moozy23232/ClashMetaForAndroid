@@ -34,7 +34,7 @@ func (hc *HealthCheck) process() {
 			}
 		}
 	}
-	// Serialize startup with close(). Neither the touch nor timer path takes mu.
+	// Serialize startup with close(). Touching and arming the clock stay lock-free.
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
 	if hc.ctx.Err() != nil || hc.clock.Load() != nil {

@@ -61,6 +61,27 @@ func main() {
 	replaceRange("func (hc *HealthCheck) touch() {", "func (hc *HealthCheck) check() {", "")
 	replace("hc.ctxCancel()", "hc.ctxCancel()\n\thc.mu.Lock()\n\thc.clock.Store(nil)\n\thc.mu.Unlock()")
 
+	// Read the current slice once per URL. Never hold mu across a probe or
+	// a wait for the errgroup's concurrency limit.
+	replace("hc.proxies = proxies", "hc.mu.Lock()\n\thc.proxies = proxies\n\thc.mu.Unlock()")
+	replace("func (hc *HealthCheck) check() {", `func (hc *HealthCheck) checkProxies() []C.Proxy {
+	hc.mu.Lock()
+	defer hc.mu.Unlock()
+	return hc.proxies
+}
+
+func (hc *HealthCheck) check() {`)
+	replace("len(hc.proxies)", "len(hc.checkProxies())")
+	replace("for _, proxy := range hc.proxies {", `for _, proxy := range hc.checkProxies() {
+		if hc.ctx.Err() != nil {
+			return
+		}`)
+	replace("b.Go(func() error {", `b.Go(func() error {
+			// Go may have blocked on the ten in-flight checks.
+			if hc.ctx.Err() != nil {
+				return nil
+			}`)
+
 	prior, err := os.ReadFile(os.Args[2])
 	must(err)
 	var overlay struct{ Replace map[string]string }
@@ -72,7 +93,7 @@ func main() {
 	target := filepath.Join(out, "healthcheck.go")
 	must(os.WriteFile(target, []byte(code), 0644))
 	overlay.Replace[hcFile] = target
-	for _, name := range []string{"idle_clock.go", "idle_clock_test.go"} {
+	for _, name := range []string{"idle_clock.go", "idle_clock_test.go", "health_lifecycle_test.go"} {
 		dest := filepath.Join(src, name)
 		_, exists := overlay.Replace[dest]
 		if _, err := os.Stat(dest); !os.IsNotExist(err) || exists {
