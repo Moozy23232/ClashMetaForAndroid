@@ -106,5 +106,9 @@
   "停止日志捕捉时释放后台订阅和跨语言回调 (#137)": {
     "zh": "关闭或更换日志捕捉后，后台不再继续向已停用的监听器发送日志，减少多余的格式化和回调。",
     "en": "Release native log subscriptions when capture stops or switches, avoiding redundant formatting and callbacks to inactive listeners."
+  },
+  "避免订阅更新把 HTTP 错误或分段响应当成完整配置 (#138)": {
+    "zh": "修复订阅服务器返回错误或分段响应时，原配置可能被临时内容覆盖的问题。",
+    "en": "Keep the previous profile when the subscription server returns an HTTP error or partial response."
   }
 }

@@ -45,6 +45,14 @@ func openUrl(ctx context.Context, url string) (io.ReadCloser, fetchHeader, error
 		return nil, fetchHeader{}, err
 	}
 
+	// No range or conditional request is sent here. An error page or a
+	// partial reply can be valid YAML and must not replace a complete file.
+	if code := response.StatusCode; code < 200 || code >= 300 ||
+		code == http.StatusNoContent || code == http.StatusResetContent || code == http.StatusPartialContent {
+		_ = response.Body.Close()
+		return nil, fetchHeader{}, fmt.Errorf("download failed: HTTP %d", code)
+	}
+
 	return response.Body, fetchHeader{
 		SubscriptionUserInfo:  response.Header.Get("subscription-userinfo"),
 		ProfileUpdateInterval: response.Header.Get("profile-update-interval"),
