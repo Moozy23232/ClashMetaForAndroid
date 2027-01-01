@@ -132,3 +132,39 @@ HTTP/3 counts are UDP datagrams and payload bytes on a local test socket.
 They can vary with packetization and path MTU discovery. They measure neither
 radio wakeups nor phone battery use. This fix concerns obsolete resolvers.
 A device that keeps one profile active will not get this benefit.
+
+## HTTP client ownership during DNS over HTTPS recovery
+
+An HTTP/3 connection can become unreachable while idle, for example if
+its previous network mapping disappears. Several concurrent requests can
+then report failures from the same HTTP client. Without an identity check,
+each one can close a replacement that a preceding request has already
+created. This also affects the final cleanup of non-retryable HTTP errors.
+
+Pass the client that made the attempt to both reset sites. Under the
+existing lock, reuse a newer client without changing its transport or
+QUIC token store. A rejection from the current client still replaces
+its token store. The two-retry limit, deadlines, idle maintenance,
+HTTP version selection and explicit network reset are unchanged.
+This does not prevent a failure on the still-current client from
+interrupting other streams on that client.
+
+Run in the Mihomo directory with the prepared Android overlay. The first
+test injects errors into an old transport and keeps a real response open on
+the replacement. The early-data rejection is fault injection, not a claim
+that the loopback origin negotiated 0-RTT.
+
+```sh
+go test -count=10 -race -overlay="$out/overlay.json" \
+  -run '^TestAndroidDoHDelayedFailure$' ./dns
+CMFA_DOH_HANDOVER=1 go test -count=3 -v -overlay="$out/overlay.json" \
+  -run '^TestAndroidDoHIdleHandover$' ./dns
+```
+
+The second test needs a real clock. Its HTTP/3 loopback server advertises
+a five-second idle timeout. After three warm-up queries, only traffic on
+the already established path is dropped. Sixteen distinct questions use
+the normal resolver after 4.1 seconds, followed by one more query. Check
+that the server accepts exactly one replacement and all answers are
+correct. Counts include UDP reads on the lost path and actual UDP writes.
+Tests make no external connections and do not measure radio power.

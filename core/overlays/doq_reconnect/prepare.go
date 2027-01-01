@@ -152,6 +152,16 @@ func patchDoH(s string) string {
 	change("if host, _, err := net.SplitHostPort(doh.url.Host); err == nil {", "if host, _, err := net.SplitHostPort(serverHost); err == nil {")
 	change("tlsCfg.ServerName = doh.url.Host", "tlsCfg.ServerName = serverHost")
 	change("conn, err := doh.dialQuic(ctx, addr, tlsConfig, doh.getQUICConfig())", "conn, err := dialDoHQUIC(doh.dialer, doh.url.Host, ctx, addr, tlsConfig, doh.getQUICConfig())")
+	change("client, err = doh.resetClient(ctx, err)", "client, err = doh.resetClient(ctx, err, client)")
+	change("_, resErr := doh.resetClient(ctx, err)", "_, resErr := doh.resetClient(ctx, err, client)")
+	change("resetClient(ctx context.Context, resetErr error)", "resetClient(ctx context.Context, resetErr error, failed *http.Client)")
+	change("if errors.Is(resetErr, quic.Err0RTTRejected) {", `// A peer may already have replaced the failed client while this
+	// response was in flight. Leave its streams and token store intact.
+	if current := doh.client; current != nil && current != failed {
+		return current, nil
+	}
+
+	if errors.Is(resetErr, quic.Err0RTTRejected) {`)
 	return s
 }
 

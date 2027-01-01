@@ -55,6 +55,10 @@
     "zh": "修复 DNS over QUIC 并发重连或取消单次查询时可能中断其他查询的问题。",
     "en": "Prevent concurrent DNS over QUIC reconnects or canceling one query from interrupting other queries."
   },
+  "避免并发 DNS 查询的迟到错误关闭新 DoH 连接 (#130)": {
+    "zh": "并发 DoH 查询遇到网络中断时，旧连接迟到的错误不再关闭已经恢复的新连接，减少反复握手。",
+    "en": "Keep late errors from closing the replacement DNS over HTTPS connection when several lookups recover from a network interruption."
+  },
   "Avoid duplicate explicit GC before releasing Go heap memory (#122)": {
     "zh": "内核重置或主动回收内存时，省去一次重复的垃圾回收。",
     "en": "Avoid a redundant garbage collection when resetting the core or explicitly freeing memory."

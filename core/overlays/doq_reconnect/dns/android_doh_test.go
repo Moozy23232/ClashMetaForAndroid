@@ -54,6 +54,11 @@ func (p *dohPeer) reply(encoded string, flush func()) []byte {
 
 func localDoH(t *testing.T, proto string) *dohPeer {
 	t.Helper()
+	return localDoHIdle(t, proto, nil)
+}
+
+func localDoHIdle(t *testing.T, proto string, cfg *quic.Config) *dohPeer {
+	t.Helper()
 	p := &dohPeer{headers: make(chan struct{}, 1), resume: make(chan struct{})}
 	h2 := httptest.NewUnstartedServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		if r.ProtoMajor != 2 {
@@ -91,7 +96,7 @@ func localDoH(t *testing.T, proto string) *dohPeer {
 	}
 	t.Cleanup(func() { pc.Close() })
 	p.udp = &dohDatagrams{PacketConn: pc}
-	l, err := quic.Listen(p.udp, &tls.Config{Certificates: []tls.Certificate{{Certificate: cert.Certificate, PrivateKey: cert.PrivateKey}}, NextProtos: []string{"h3"}}, nil)
+	l, err := quic.Listen(p.udp, &tls.Config{Certificates: []tls.Certificate{{Certificate: cert.Certificate, PrivateKey: cert.PrivateKey}}, NextProtos: []string{"h3"}}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,18 +214,33 @@ func TestAndroidDoHBodyInFlight(t *testing.T) {
 // or external destination is recorded. Do not infer TCP packets from reads.
 type dohDatagrams struct {
 	net.PacketConn
-	count, total atomic.Int64
+	count, total, drops atomic.Int64
+	peer, lost          atomic.Value
 }
 
 func (d *dohDatagrams) ReadFrom(b []byte) (int, net.Addr, error) {
-	n, a, e := d.PacketConn.ReadFrom(b)
-	if n > 0 {
-		d.count.Add(1)
-		d.total.Add(int64(n))
+	for {
+		n, a, e := d.PacketConn.ReadFrom(b)
+		if n > 0 {
+			d.count.Add(1)
+			d.total.Add(int64(n))
+			if e == nil && a != nil {
+				addr := a.String()
+				d.peer.Store(addr)
+				if addr == d.lost.Load() {
+					d.drops.Add(1)
+					continue
+				}
+			}
+		}
+		return n, a, e
 	}
-	return n, a, e
 }
 func (d *dohDatagrams) WriteTo(b []byte, a net.Addr) (int, error) {
+	if addr := d.lost.Load(); addr != nil && addr == a.String() {
+		d.drops.Add(1)
+		return len(b), nil
+	}
 	n, e := d.PacketConn.WriteTo(b, a)
 	if n > 0 {
 		d.count.Add(1)
@@ -273,5 +293,147 @@ func TestAndroidDoHIdleTraffic(t *testing.T) {
 				owner.ResetConnection()
 			}
 		})
+	}
+}
+
+// Hold several requests on the same client until the test chooses which
+// error arrives first. The replacement talks to a real H2 or H3 server.
+type oldDoH chan chan error
+
+func (tr oldDoH) RoundTrip(req *http.Request) (*http.Response, error) {
+	failure := make(chan error, 1)
+	select {
+	case tr <- failure:
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	}
+	select {
+	case err := <-failure:
+		return nil, err
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	}
+}
+
+func TestAndroidDoHDelayedFailure(t *testing.T) {
+	for _, proto := range []string{"h2", "h3"} {
+		t.Run(proto, func(t *testing.T) {
+			p := localDoH(t, proto)
+			d := transform([]NameServer{p.ns}, nil)[0].(*dnsOverHTTPS)
+			defer d.ResetConnection()
+			tr := make(oldDoH)
+			d.client = &http.Client{Transport: tr}
+			start := func(label string) <-chan error {
+				done := make(chan error, 1)
+				go func() { done <- dohQuestion(d, label) }()
+				return done
+			}
+			type call struct {
+				fail chan error
+				done <-chan error
+			}
+			var calls [4]call
+			for i := range calls {
+				done := start(fmt.Sprint(i))
+				select {
+				case ch := <-tr:
+					calls[i] = call{ch, done}
+				case err := <-done:
+					t.Fatalf("did not enter old transport: %v", err)
+				case <-time.After(2 * time.Second):
+					t.Fatal("transport timeout")
+				}
+			}
+			before := d.getQUICConfig()
+			calls[0].fail <- quic.Err0RTTRejected
+			if err := <-calls[0].done; err != nil {
+				t.Fatal(err)
+			}
+			fresh := d.getQUICConfig()
+			if fresh.TokenStore == before.TokenStore {
+				t.Fatal("current rejection left token store unchanged")
+			}
+			winner, _, _ := d.getClient(context.Background())
+			held := start("held")
+			var released bool
+			defer func() {
+				if !released {
+					close(p.resume)
+				}
+			}()
+			select {
+			case <-p.headers:
+			case err := <-held:
+				t.Fatalf("held exchange ended early: %v", err)
+			case <-time.After(2 * time.Second):
+				t.Fatal("no headers")
+			}
+			terminal := errors.New("terminal failure")
+			for i, fail := range []error{context.DeadlineExceeded, quic.Err0RTTRejected, terminal} {
+				calls[i+1].fail <- fail
+				err := <-calls[i+1].done
+				if (fail == terminal && !errors.Is(err, terminal)) || (fail != terminal && err != nil) {
+					t.Fatalf("error %d: %v", i, err)
+				}
+				current, _, _ := d.getClient(context.Background())
+				if current != winner || d.getQUICConfig() != fresh {
+					t.Fatalf("stale error %d replaced the successor", i)
+				}
+			}
+			if p.opened.Load() != 1 || p.queries.Load() != 4 {
+				t.Fatalf("opened=%d queries=%d", p.opened.Load(), p.queries.Load())
+			}
+			close(p.resume)
+			released = true
+			if err := <-held; err != nil {
+				t.Fatal(err)
+			}
+			d.ResetConnection()
+			if err := dohQuestion(d, "after-reset"); err != nil {
+				t.Fatal(err)
+			}
+			if p.opened.Load() != 2 {
+				t.Fatal("explicit reset did not replace the active client")
+			}
+		})
+	}
+}
+
+// Only the established path is lost. A fresh source port still reaches
+// the same peer. Use a real clock and the resolver's normal 5 s budget.
+func TestAndroidDoHIdleHandover(t *testing.T) {
+	if os.Getenv("CMFA_DOH_HANDOVER") != "1" {
+		t.Skip("opt in to an idle path failure on loopback")
+	}
+	p := localDoHIdle(t, "h3", &quic.Config{MaxIdleTimeout: 5 * time.Second})
+	r := NewResolverFromClient(transform([]NameServer{p.ns}, nil)[0])
+	defer r.ResetConnection()
+	for i := 0; i < 3; i++ {
+		if err := dohQuestion(r, fmt.Sprint("warm", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := p.udp
+	time.Sleep(25 * time.Millisecond)
+	d.lost.Store(d.peer.Load())
+	start := d.count.Load()
+	time.Sleep(4100 * time.Millisecond)
+	const n = 16
+	done := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func(i int) { done <- dohQuestion(r, fmt.Sprint("new", i)) }(i)
+	}
+	for i := 0; i < n; i++ {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	if err := dohQuestion(r, "still-open"); err != nil {
+		t.Error(err)
+	}
+	time.Sleep(180 * time.Millisecond)
+	t.Logf("blocked=%d datagrams=%d handshakes=%d queries=%d", d.drops.Load(), d.count.Load()-start, p.opened.Load()-1, p.queries.Load())
+	if d.drops.Load() == 0 || p.opened.Load() != 2 || p.queries.Load() != 3+n+1 {
+		t.Fatal("expected exactly one replacement and all answers")
 	}
 }
