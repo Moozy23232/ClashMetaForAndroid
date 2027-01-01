@@ -267,6 +267,7 @@ val prepareGeneralOverlay = tasks.register<Exec>("prepareGeneralOverlay") {
     dependsOn(prepareDialerOverlay)
     inputs.file(dialerOverlay)
     inputs.file(generalSource.resolve("executor.go"))
+    inputs.file(pairSource.resolve("adapter/provider/provider.go"))
     inputs.dir(generalTools)
     outputs.file(combinedOverlay)
     outputs.file(generalOutput.resolve("executor.go"))
@@ -315,7 +316,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots and preference-only dual-stack fallback ticks plus scoped parse rollback")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots and preference-only dual-stack fallback ticks plus scoped parse rollback and retired group checks")
     }
 }
 

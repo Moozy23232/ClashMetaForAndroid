@@ -1,4 +1,4 @@
-// Scope the rollback of temporary parse settings to the last full apply.
+// Keep parse rollback and group health checks scoped to installed profiles.
 package main
 
 import (
@@ -14,6 +14,8 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 const executorSHA = "a5a19f24a2d163c2ac0887b13077eadfc0328c51427fa7f809c2301733326c7d"
+
+const providerSHA = "69cb24313f68cc457c5f4e45ecab0d1355c1f5d22e3e2ec0559a7d753ee1672f"
 
 func must(err error) {
 	if err != nil {
@@ -40,6 +42,18 @@ func main() {
 	if fmt.Sprintf("%x", sha256.Sum256([]byte(code))) != executorSHA {
 		log.Fatal("review pinned hub/executor/executor.go")
 	}
+	// CompatibleProvider.Close must keep its narrow ownership contract.
+	pin := filepath.Join(dir, "..", "..", "adapter", "provider", "provider.go")
+	data, err = os.ReadFile(pin)
+	must(err)
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(string(data), "\r\n", "\n")))) != providerSHA {
+		log.Fatal("review pinned CompatibleProvider.Close")
+	}
+	const swap = "tunnel.UpdateProxies(proxies, providers)"
+	if strings.Count(code, swap) != 1 {
+		log.Fatal("unexpected proxy publication source")
+	}
+	code = strings.Replace(code, swap, "replaceGroupChecks(proxies, providers)", 1)
 	const apply = "updateGeneral(cfg.General, true)"
 	const old = `//go:linkname temporaryUpdateGeneral github.com/metacubex/mihomo/config.temporaryUpdateGeneral
 func temporaryUpdateGeneral(general *config.General) func() {
@@ -64,28 +78,30 @@ func temporaryUpdateGeneral(general *config.General) func() {
 	if len(prev.Replace) == 0 {
 		log.Fatal("empty input overlay")
 	}
-	const test = "android_general_test.go"
-	target := filepath.Join(dir, test)
-	src, err := filepath.Abs(filepath.Join("executor", test))
-	must(err)
-	_, err = os.Stat(src)
-	must(err)
-	if _, err := os.Lstat(target); !os.IsNotExist(err) {
-		log.Fatal("unexpected upstream test file")
-	}
-	for _, key := range []string{name, target} {
-		if _, ok := prev.Replace[key]; ok {
-			log.Fatal("conflicting overlay for ", key)
-		}
+	if _, ok := prev.Replace[name]; ok {
+		log.Fatal("conflicting overlay for ", name)
 	}
 	prev.Replace[name] = filepath.Join(out, "executor.go")
-	prev.Replace[target] = src
+	for _, source := range []string{"android_general_test.go", "android_retired.go", "android_retired_test.go"} {
+		target := filepath.Join(dir, source)
+		src, err := filepath.Abs(filepath.Join("executor", source))
+		must(err)
+		_, err = os.Stat(src)
+		must(err)
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			log.Fatal("unexpected upstream file ", target)
+		}
+		if _, ok := prev.Replace[target]; ok {
+			log.Fatal("conflicting overlay for ", target)
+		}
+		prev.Replace[target] = src
+	}
 	data, err = json.Marshal(prev)
 	must(err)
 	must(os.MkdirAll(out, 0755))
 	must(os.WriteFile(prev.Replace[name], modified, 0644))
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
-	fmt.Println("Prepared Android general settings overlay")
+	fmt.Println("Prepared Android general settings and retired group checks overlay")
 }
 
 const replacement = `// Parsing borrows the general settings for geodata setup. A separate

@@ -130,5 +130,9 @@
   "阻止已重置的服务加载旧配置并重启健康检查 (#143)": {
     "zh": "停止或重启服务后，迟到的旧加载不再启用旧策略组和后台健康检查，也不会覆盖新的连接归属。",
     "en": "Prevent a late profile load from restoring old proxy groups and health checks or replacing the new connection snapshot after a service reset."
+  },
+  "替换或重置配置后及时停止旧策略组的自动测速 (#144)": {
+    "zh": "切换配置或停止服务后，已移除的内置策略组不再等待垃圾回收才结束测速。当前组的检查周期和现有连接处理不变。",
+    "en": "Stop health checks for retired built-in groups when switching or resetting profiles. Preserve checks for the active groups and existing connection handling."
   }
 }
