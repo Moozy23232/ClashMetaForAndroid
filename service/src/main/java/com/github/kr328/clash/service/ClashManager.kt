@@ -97,32 +97,27 @@ class ClashManager(private val context: Context) : IClashManager,
 
     override fun setLogObserver(observer: ILogObserver?) {
         synchronized(this) {
-            logReceiver?.apply {
-                cancel()
+            logReceiver?.cancel()
+            logReceiver = null
+            if (observer == null || !isActive) return
 
-                Clash.forceGc()
-            }
-
-            if (observer != null) {
-                logReceiver = Clash.subscribeLogcat().also { c ->
-                    launch {
-                        try {
-                            while (isActive) {
-                                observer.newItem(c.receive())
-                            }
-                        } catch (e: CancellationException) {
-                            // intended behavior
-                            // ignore
-                        } catch (e: Exception) {
-                            Log.w("UI crashed", e)
-                        } finally {
-                            withContext(NonCancellable) {
-                                c.cancel()
-
-                                Clash.forceGc()
-                            }
-                        }
+            val channel = Clash.subscribeLogcat()
+            logReceiver = channel
+            launch {
+                try {
+                    while (isActive) {
+                        observer.newItem(channel.receive())
                     }
+                } catch (_: CancellationException) {
+                    // Observer replaced or service stopped.
+                } catch (e: Exception) {
+                    Log.w("UI crashed", e)
+                }
+            }.invokeOnCompletion {
+                // Also runs if the service was canceled before the launch started.
+                channel.cancel()
+                synchronized(this) {
+                    if (logReceiver === channel) logReceiver = null
                 }
             }
         }

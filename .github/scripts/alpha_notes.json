@@ -102,5 +102,9 @@
   "网络切换后阻止迟到的 DNS 答复覆盖新缓存 (#136)": {
     "zh": "网络切换清空 DNS 缓存后，旧查询不会再把过期的网络结果写回，并跳过已失效的后台重试。",
     "en": "After a DNS cache flush, keep late replies from the old network out of the cache and skip obsolete background retries."
+  },
+  "停止日志捕捉时释放后台订阅和跨语言回调 (#137)": {
+    "zh": "关闭或更换日志捕捉后，后台不再继续向已停用的监听器发送日志，减少多余的格式化和回调。",
+    "en": "Release native log subscriptions when capture stops or switches, avoiding redundant formatting and callbacks to inactive listeners."
   }
 }

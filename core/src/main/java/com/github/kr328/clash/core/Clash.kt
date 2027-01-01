@@ -236,11 +236,16 @@ object Clash {
 
     fun subscribeLogcat(): ReceiveChannel<LogMessage> {
         return Channel<LogMessage>(32).apply {
-            Bridge.nativeSubscribeLogcat(object : LogcatInterface {
+            val handle = Bridge.nativeSubscribeLogcat(object : LogcatInterface {
                 override fun received(jsonPayload: String) {
                     trySend(Json.decodeFromString(LogMessage.serializer(), jsonPayload))
                 }
             })
+            if (handle == 0L) {
+                cancel()
+            } else {
+                invokeOnClose { Bridge.nativeUnsubscribeLogcat(handle) }
+            }
         }
     }
 
