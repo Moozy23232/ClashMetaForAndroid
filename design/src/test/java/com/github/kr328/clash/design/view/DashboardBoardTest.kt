@@ -244,6 +244,105 @@ class DashboardBoardTest {
         assertEquals(1, power)
     }
 
+    @Test fun noEditorFramesWithoutVisibleMovableCards() {
+        saved = DashboardLayout(cards = listOf(DashboardWidget.Status)).encode()
+        setup(w = 320, scale = 2f)
+        // Account for the bottom dock and the system navigation inset.
+        list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, 112)
+        val editor = (list as DashboardList).sway!!
+        val clock = DashboardSway::class.java.getDeclaredField("clock")
+            .apply { isAccessible = true }.get(editor) as android.animation.ValueAnimator
+        var frames = 0
+        clock.addUpdateListener { frames++ }
+        fun checkClock(expected: Boolean) {
+            place()
+            val before = frames
+            repeat(6) { idle(16) }
+            assertEquals(expected, clock.isStarted)
+            assertEquals(expected, frames > before)
+        }
+        tap(R.id.widget_edit)
+        checkClock(true)
+        val row = list.getChildAt(0) as SwayRow
+        val y = (row.top + row.bottom) / 2f
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width / 2f, y, 0)
+            list.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN)
+        idle(650)
+        assertTrue(row.held)
+        checkClock(false)
+        send(MotionEvent.ACTION_CANCEL)
+        // The paused test choreographer needs individual frames for the
+        // ItemTouchHelper recovery animation to call clearView.
+        repeat(30) { idle(16) }
+        assertFalse(row.held)
+        checkClock(true)
+        list.scrollBy(0, 10_000)
+        // A prefetched holder can remain attached outside the viewport.
+        val topCard = list.findViewHolderForAdapterPosition(0)?.itemView
+        assertTrue("first card bottom=${topCard?.bottom}", topCard == null || topCard.bottom <= 0)
+        checkClock(false)
+        list.scrollBy(0, -10_000)
+        checkClock(true)
+        screen.visibility = View.INVISIBLE
+        checkClock(false)
+        screen.visibility = View.VISIBLE
+        checkClock(true)
+        list.scrollToPosition(list.adapter!!.itemCount - 1)
+        checkClock(false)
+        tap(R.id.widget_reset)
+        checkClock(true)
+        tap(R.id.widget_cancel)
+        checkClock(false)
+        assertEquals(0, power)
+        assertEquals(listOf(DashboardWidget.Status), DashboardLayout.decode(saved).cards)
+    }
+
+    @Test fun titleIsOpaqueOverScrollButTheLowerEdgeFades() {
+        for (w in listOf(320, 390, 720)) {
+            setup(w, if (w == 320) 2f else 1f, rtl = w == 720, dark = w == 320)
+            tap(R.id.widget_edit)
+            list.scrollBy(0, 200)
+            val header = child(R.id.dash_header)
+            val frame = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
+            header.draw(Canvas(frame))
+            fun alpha(y: Int) = android.graphics.Color.alpha(frame.getPixel(0, y))
+            assertEquals(255, alpha(header.height / 2))
+            assertEquals(255, alpha(header.height * 4 / 5))
+            assertTrue(alpha(header.height - 1) < 128)
+            frame.recycle()
+            tap(R.id.widget_cancel)
+        }
+    }
+
+    @Test fun latinTextStaysNextToItsRtlIconOrLabel() {
+        saved = DashboardLayout(cards = listOf(DashboardWidget.Status)).encode()
+        setup(w = 720, rtl = true, dark = false)
+        tap(R.id.widget_edit)
+        idle(64)
+        fun aligned(view: View) {
+            val label = view as android.widget.TextView
+            val layout = checkNotNull(label.layout)
+            val gap = layout.width - layout.getLineRight(0)
+            assertTrue("end gap for ${label.text} was $gap", gap <= 1f)
+        }
+        aligned((child(R.id.dash_header) as ViewGroup).getChildAt(0))
+        aligned(child(R.id.exit_probe_title))
+        aligned(child(R.id.exit_probe_org))
+        val add = action(R.string.widget_add, DashboardWidget.Speed) as ViewGroup
+        aligned(add.getChildAt(1))
+        assertTrue(add.getChildAt(0).left > add.getChildAt(1).right)
+        assertTrue(add.performClick())
+        place()
+        tap(R.id.widget_edit)
+        assertTrue(widgets.contains(DashboardWidget.Speed))
+        assertEquals(0, power)
+    }
+
     @Test fun editingMovesOnlyVisibleSavedCardsAndStopsImmediately() {
         setup()
         val dashboard = list as DashboardList

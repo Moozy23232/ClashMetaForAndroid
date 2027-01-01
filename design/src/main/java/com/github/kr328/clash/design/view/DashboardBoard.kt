@@ -32,6 +32,10 @@ internal fun Context.widgetText(size: Int, strong: Boolean = false) = TextView(t
     setTextColor(resolveThemedColor(if (strong) R.attr.dashTextPrimary else R.attr.dashTextSecondary))
 }
 
+// Labels next to an icon follow the row, including English text in RTL.
+private fun Context.boardLabel(size: Int, strong: Boolean = false) =
+    widgetText(size, strong).apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+
 internal fun Context.glyph(icon: Int, accent: Boolean = false) = ImageView(this).apply {
     setImageResource(icon)
     setColorFilter(resolveThemedColor(if (accent) R.attr.dashAccent else R.attr.dashTextPrimary))
@@ -97,7 +101,20 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (isAttachedToWindow && !isShown) resetContact()
+        if (isAttachedToWindow) {
+            if (!isShown) resetContact()
+            sway?.sync()
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        sway?.viewportChanged()
+    }
+
+    override fun onScrolled(dx: Int, dy: Int) {
+        super.onScrolled(dx, dy)
+        sway?.viewportChanged()
     }
 
     override fun onAttachedToWindow() {
@@ -130,6 +147,17 @@ class DashboardList(context: Context, attrs: AttributeSet?) : RecyclerView(conte
 }
 
 class DashboardHeader(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
+    override fun onFinishInflate() {
+        super.onFinishInflate()
+        getChildAt(0).textAlignment = TEXT_ALIGNMENT_VIEW_START
+        // Only the lower edge fades. A scrolled row must not show through
+        // either the title or the actions, also when they wrap onto two rows.
+        val color = context.resolveThemedColor(R.attr.dashBackground)
+        val stops = IntArray(9) { color }
+        stops[stops.lastIndex] = ColorUtils.setAlphaComponent(color, 0)
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, stops)
+    }
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val title = getChildAt(0) as TextView
         val actions = getChildAt(1)
@@ -172,14 +200,17 @@ internal class DashboardBoard(
     private val sway = DashboardSway(list)
     private val drag = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
         override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
-            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG)
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                 (viewHolder?.itemView as? SwayRow)?.held = true
+                sway.viewportChanged()
+            }
             super.onSelectedChanged(viewHolder, actionState)
         }
 
         override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
             super.clearView(recyclerView, viewHolder)
             (viewHolder.itemView as? SwayRow)?.held = false
+            sway.viewportChanged()
         }
 
         override fun isLongPressDragEnabled() = false
@@ -352,7 +383,7 @@ internal class DashboardBoard(
                     if (editing) addControls(holder, key)
                 }
                 position == draft.cards.size -> {
-                    val hint = context.widgetText(13).apply {
+                    val hint = context.boardLabel(13).apply {
                         setPaddingRelative(0, context.dp(8), 0, context.dp(8))
                         text = listOfNotNull(
                             context.getString(R.string.widget_drag),
@@ -425,7 +456,7 @@ internal class DashboardBoard(
         stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_scale)
         setPaddingRelative(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
         addView(context.glyph(card.icon), context.dp(22), context.dp(22))
-        addView(context.widgetText(16, true).apply { setText(card.label) },
+        addView(context.boardLabel(16, true).apply { setText(card.label) },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 marginStart = context.dp(12)
                 marginEnd = context.dp(8)
@@ -444,8 +475,8 @@ internal class DashboardBoard(
 }
 
 internal class DashboardMetric(context: Context, widget: DashboardWidget) : LinearLayout(context) {
-    private val value = context.widgetText(22, true)
-    private val caption = context.widgetText(13)
+    private val value = context.boardLabel(22, true)
+    private val caption = context.boardLabel(13)
 
     init {
         orientation = VERTICAL
@@ -457,7 +488,7 @@ internal class DashboardMetric(context: Context, widget: DashboardWidget) : Line
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(context.glyph(widget.icon), context.dp(18), context.dp(18))
-            addView(context.widgetText(16, true).apply { setText(widget.label) },
+            addView(context.boardLabel(16, true).apply { setText(widget.label) },
                 LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = context.dp(8) })
         })
         addView(value, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })

@@ -24,6 +24,7 @@ internal class DashboardSway(private val list: DashboardList) {
     private var attached = false
     private var watching = false
     private var editing = false
+    private var enabled = false
     private val settings = list.context.contentResolver
     private val scaleChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = sync()
@@ -32,7 +33,11 @@ internal class DashboardSway(private val list: DashboardList) {
         duration = 5120L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { applyPhase(it.animatedFraction) }
+        addUpdateListener {
+            // start() dispatches its initial value synchronously during layout.
+            // Leave the initial hit geometry untouched until time advances.
+            if (it.animatedFraction > 0f) applyPhase(it.animatedFraction)
+        }
     }
 
     fun attach() {
@@ -53,7 +58,8 @@ internal class DashboardSway(private val list: DashboardList) {
     }
 
     fun sync() {
-        val active = attached && editing && list.pageSelected && list.windowVisibility == View.VISIBLE &&
+        val active = attached && editing && list.pageSelected && list.isShown &&
+            list.windowVisibility == View.VISIBLE &&
             lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false
         if (active != watching) {
             if (active) {
@@ -64,12 +70,27 @@ internal class DashboardSway(private val list: DashboardList) {
             }
             watching = active
         }
-        if (active && animationsEnabled()) {
-            if (!clock.isStarted) clock.start()
+        enabled = active && animationsEnabled()
+        if (enabled) {
+            viewportChanged()
         } else {
             clock.cancel()
             for (i in 0 until list.childCount) (list.getChildAt(i) as? SwayRow)?.resetPose()
         }
+    }
+
+    // Save the scale check for lifecycle/settings events. Scrolling only
+    // examines attached rows while editing and never polls to restart.
+    fun viewportChanged() {
+        if (!enabled) return
+        for (i in 0 until list.childCount) {
+            val row = list.getChildAt(i) as? SwayRow ?: continue
+            if (row.seed >= 0 && !row.held && row.bottom > 0 && row.top < list.height) {
+                if (!clock.isStarted) clock.start()
+                return
+            }
+        }
+        if (clock.isStarted) clock.cancel()
     }
 
     private fun animationsEnabled(): Boolean {
