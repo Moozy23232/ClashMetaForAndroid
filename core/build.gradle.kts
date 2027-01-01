@@ -226,12 +226,14 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     inputs.file(pairSource.resolve("dns/doq.go"))
     inputs.file(pairSource.resolve("dns/doh.go"))
     inputs.file(pairSource.resolve("dns/dot.go"))
+    inputs.file(pairSource.resolve("dns/patch_android.go"))
     inputs.file(packetClockOverlay)
     inputs.dir(doqTools)
     outputs.file(combinedOverlay)
     outputs.file(doqOutput.resolve("doq.go"))
     outputs.file(doqOutput.resolve("doh.go"))
     outputs.file(doqOutput.resolve("dot.go"))
+    outputs.file(doqOutput.resolve("patch_android.go"))
     workingDir(doqTools)
     commandLine("go", "run", "prepare.go", pairSource.absolutePath, packetClockOverlay.absolutePath,
         doqOutput.absolutePath)
@@ -243,6 +245,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.file(doqOutput.resolve("doq.go"))
     inputs.file(doqOutput.resolve("doh.go"))
     inputs.file(doqOutput.resolve("dot.go"))
+    inputs.file(doqOutput.resolve("patch_android.go"))
     inputs.dir(packetClockTools)
     inputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
     inputs.dir(receiveTools)
@@ -270,7 +273,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots")
     }
 }
 

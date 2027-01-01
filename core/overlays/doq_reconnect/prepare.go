@@ -206,6 +206,36 @@ func must(err error) {
 	}
 }
 
+// Publish a complete server list for both queries and asynchronous resets.
+// Android + cmfa only. Keep all address parsing and fallback in upstream.
+func patchSystem(s string) string {
+	change := func(old, next string) {
+		if strings.Count(s, old) != 1 {
+			log.Fatal("unexpected Android DNS source segment")
+		}
+		s = strings.Replace(s, old, next, 1)
+	}
+	change("import (", `import (
+	"sync/atomic"
+`)
+	change("var systemResolver []dnsClient", `// Network changes, lookups, and asynchronous resets can overlap. Readers
+// may finish with their old list, so never edit a published backing array.
+var systemResolver atomic.Pointer[[]dnsClient]
+
+func systemClientsSnapshot() []dnsClient {
+	if list := systemResolver.Load(); list != nil {
+		return *list
+	}
+	return nil
+}`)
+	change("\tif len(addr) == 0 {\n\t\tsystemResolver = nil\n\t}\n\n", "")
+	change("\tsystemResolver = transform(ns, nil)", `	next := transform(ns, nil)
+	systemResolver.Store(&next)`)
+	change("return systemResolver, nil", "return systemClientsSnapshot(), nil")
+	change("range systemResolver {", "range systemClientsSnapshot() {")
+	return s
+}
+
 func main() {
 	if len(os.Args) != 4 {
 		log.Fatal("usage: prepare.go <core root> <base overlay.json> <output directory>")
@@ -254,6 +284,7 @@ func main() {
 	apply("doq.go", "e41e2799fc479df8f7506e0f45fc20d64d9f54a957ee5117588c64f86f4735df", "android_doq_test.go", patch)
 	apply("doh.go", "50d6a2f979433768e0a8edddd6e37fd3e37b921c71326924501a27fe6cea6897", "android_doh_test.go", patchDoH)
 	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
+	apply("patch_android.go", "415e4721fa87e6066e302777ce95def3df04aad3e45fb072291b0327b614a6ba", "android_system_test.go", patchSystem)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))

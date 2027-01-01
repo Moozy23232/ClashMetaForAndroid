@@ -78,5 +78,9 @@
   "让 DoT 查询遵守原有超时预算 (#129)": {
     "zh": "DNS over TLS 的读写遵守本次查询剩余超时预算，减少超时后仍留存的连接。保留正常竞速败者的连接复用。",
     "en": "Honor the remaining DNS over TLS query deadline so timed-out connections are released sooner, while preserving normal race-loser connection reuse."
+  },
+  "网络切换时完整更新 Android 系统 DNS 列表 (#131)": {
+    "zh": "修复网络切换时查询和连接重置可能读到不完整系统 DNS 列表的问题。服务器顺序和备用解析规则保持不变。",
+    "en": "Keep the Android system DNS list consistent during lookups and connection resets on network changes. Preserve server order and fallback behavior."
   }
 }

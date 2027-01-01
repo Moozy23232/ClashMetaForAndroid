@@ -201,3 +201,49 @@ the normal resolver after 4.1 seconds, followed by one more query. Check
 that the server accepts exactly one replacement and all answers are
 correct. Counts include UDP reads on the lost path and actual UDP writes.
 Tests make no external connections and do not measure radio power.
+
+## Consistent Android system DNS lists
+
+On a real DNS list change, Android calls `NotifyDnsChanged`, which replaces
+the list and asks existing resolvers to reset. The reset goroutine can still
+be walking the list at the next change. A racing slice assignment could
+expose mismatched header fields or a partially initialized client to a reset
+or lookup. Publish the fully built list with one atomic pointer store. Each
+reader loads one immutable list. A query already using the previous list
+may finish there. Queries after publication see the new list, or the existing
+fallback when the list is empty.
+
+No changes to notification frequency, cache flushes, fallback servers,
+IP scope, list order, duplicate entries, or DNS transport deadlines.
+No extra background work. This fixes a race and does not measure phone power.
+
+From the Mihomo directory, using the `out` generated above, select the
+Android implementation instead of the host stub in a temporary test overlay.
+The only source edit is dropping its Android build constraint. Linux with
+the race detector runs actual UDP lookups against two loopback servers.
+The fallback in the query test is also local.
+
+```sh
+python3 - "$out" <<'PY'
+from pathlib import Path
+import json,sys
+out = Path(sys.argv[1])
+for mode in ("original", "fixed"):
+    overlay = json.loads((out/"overlay.json").read_text())
+    mapping = overlay["Replace"]
+    android, = (k for k in mapping if k.endswith("/dns/patch_android.go"))
+    source = Path(mapping[android] if mode == "fixed" else android)
+    directive, body = source.read_text().split("\n\n", 1)
+    assert directive == "//go:build android && cmfa"
+    host = out/(mode+"_system.go")
+    host.write_text(body)
+    mapping[str(Path(android).with_name("system_common.go"))] = str(host)
+    (out/(mode+".json")).write_text(json.dumps(overlay))
+PY
+go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
+  -run '^TestAndroidSystem' ./dns
+```
+
+For a negative control, use `original.json` with the same flags. The
+concurrent reader test should report a data race. The host overlay exercises
+the pinned Android DNS code, not the phone's network callback timing.
