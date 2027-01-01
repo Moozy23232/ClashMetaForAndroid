@@ -74,5 +74,9 @@
   "切换配置后释放旧 DoH 解析器的空闲连接 (#127)": {
     "zh": "切换配置后，旧 DNS over HTTPS 连接可随解析器回收，减少无用的后台保活。当前解析器仍正常复用连接。",
     "en": "Release unused DNS over HTTPS connections when retired resolvers are collected after a profile change. Keep reusing connections on the active resolver."
+  },
+  "让 DoT 查询遵守原有超时预算 (#129)": {
+    "zh": "DNS over TLS 的读写遵守本次查询剩余超时预算，减少超时后仍留存的连接。保留正常竞速败者的连接复用。",
+    "en": "Honor the remaining DNS over TLS query deadline so timed-out connections are released sooner, while preserving normal race-loser connection reuse."
   }
 }
