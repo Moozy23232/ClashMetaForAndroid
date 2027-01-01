@@ -6,12 +6,16 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"time"
 
+	"github.com/metacubex/mihomo/component/proxydialer"
 	C "github.com/metacubex/mihomo/constant"
+	P "github.com/metacubex/mihomo/constant/provider"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mipstack"
 )
 
 func Start(fd int, stack, gateway, portal, dns string) (io.Closer, error) {
@@ -31,7 +35,7 @@ func Start(fd int, stack, gateway, portal, dns string) (io.Closer, error) {
 		}
 		prefix, err := netip.ParsePrefix(gatewayStr)
 		if err != nil {
-			log.Errorln("TUN:", err)
+			log.Errorln("TUN: %v", err)
 			return nil, err
 		}
 
@@ -67,11 +71,40 @@ func Start(fd int, stack, gateway, portal, dns string) (io.Closer, error) {
 	tunOptions, _ := json.Marshal(options)
 	log.Debugln(string(tunOptions))
 
-	listener, err := sing_tun.New(options, tunnel.Tunnel)
+	listener, err := sing_tun.New(options, localInbound(tunStack, tunnel.Tunnel))
 	if err != nil {
-		log.Errorln("TUN:", err)
+		log.Errorln("TUN: %v", err)
 		return nil, err
 	}
 
 	return listener, nil
+}
+
+// sing_tun.New also requires access to the rule provider callbacks.
+type inboundTunnel interface {
+	proxydialer.Tunnel
+	P.Tunnel
+}
+
+// Only the virtual TCP peer of an Android app. Do not change transport
+// keepalives on the network side, DNS interception, or any other stack.
+type localMipsTunnel struct{ inboundTunnel }
+
+func localInbound(stack C.TUNStack, next inboundTunnel) inboundTunnel {
+	if stack == C.TunMips {
+		return localMipsTunnel{next}
+	}
+	return next
+}
+
+func (t localMipsTunnel) HandleTCPConn(conn net.Conn, metadata *C.Metadata) {
+	if local, ok := conn.(*mipstack.TCPConn); ok && metadata != nil && metadata.Type == C.TUN && metadata.NetWork == C.TCP {
+		// sing-tun 0.4.30 probes every 15s even for a responsive local peer.
+		// Keep its nine missed probes and 150s nominal timeout from last
+		// activity (15 + 9*15 = 60 + 9*10). An error must not reject a flow.
+		_ = local.SetKeepAliveConfig(mipstack.KeepAliveConfig{
+			Idle: 60 * time.Second, Interval: 10 * time.Second, Count: 9,
+		})
+	}
+	t.inboundTunnel.HandleTCPConn(conn, metadata)
 }
