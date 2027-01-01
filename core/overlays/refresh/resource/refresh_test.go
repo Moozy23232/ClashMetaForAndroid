@@ -231,3 +231,51 @@ func TestOverdueHTTP(t *testing.T) {
 		t.Fatalf("got %d GETs after successful refresh", n)
 	}
 }
+
+type countedFile struct {
+	*FileVehicle
+	reads atomic.Int32
+}
+
+func (f *countedFile) Read(ctx context.Context, old utils.HashType) ([]byte, utils.HashType, error) {
+	f.reads.Add(1)
+	return f.FileVehicle.Read(ctx, old)
+}
+
+func TestDelayedFileChangeAfterClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "local")
+	build := func() (*Fetcher[string], *countedFile, *atomic.Int32) {
+		v := &countedFile{FileVehicle: NewFileVehicle(path)}
+		var published atomic.Int32
+		f := NewFetcher("local", 0, v, nil, func(b []byte) (string, error) {
+			return string(b), nil
+		}, func(string) { published.Add(1) })
+		return f, v, &published
+	}
+
+	// Invoke exactly the callback registered with fswatch. Deliver it by
+	// hand to place Close deterministically inside the debounce window.
+	old, previous, sent := build()
+	if err := previous.Write([]byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	old.updateCallback(path)
+	if err := previous.Write([]byte("second")); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	current, active, got := build()
+	defer current.Close()
+	old.updateCallback(path)
+	current.updateCallback(path)
+	current.updateCallback(path) // Same contents still suppress publication.
+
+	if previous.reads.Load() != 1 || sent.Load() != 1 {
+		t.Fatalf("retired provider read %d, published %d", previous.reads.Load(), sent.Load())
+	}
+	if active.reads.Load() != 2 || got.Load() != 1 {
+		t.Fatalf("current provider read %d, published %d", active.reads.Load(), got.Load())
+	}
+}

@@ -55,6 +55,11 @@ func main() {
     }
     }
     if attempt :=`)
+	replace("func (f *Fetcher[V]) updateCallback(path string) {", `func (f *Fetcher[V]) updateCallback(path string) {
+	// A file event can already be waiting in fswatch's delayed callback.
+	if f.ctx.Err() != nil {
+		return
+	}`)
 	modified, err := format.Source([]byte(code))
 	must(err)
 	data, err = os.ReadFile(os.Args[2])
