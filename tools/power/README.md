@@ -17,7 +17,7 @@
 
 ## 采集
 
-使用 Python 3.9+ 和 Android Platform Tools。只连接一台已授权的测试机。脚本默认使用 Alpha 包 `com.github.metacubex.clash.alpha`，Meta 包请在两条采集命令末尾都加 `--flavor meta`。仅支持这两个原有包名。输出文件保存在自己的临时目录中，路径不可复用。
+使用 Python 3.9+ 和 Android Platform Tools。只连接一台已授权的测试机。脚本默认使用 Alpha 包 `com.github.metacubex.clash.alpha`，Meta 包请在两条采集命令末尾都加 `--flavor meta`。还可按下文显式指定其他 VPN 与一个业务应用。输出文件保存在自己的临时目录中，路径不可复用。
 
 1. 设好场景，连接 USB。在仓库目录运行第一次采样。手机可提前熄屏。
 2. **实际拔掉 USB，移离无线充电板。** 让屏幕保持关闭。在外部计时，期间不运行 ADB。不要用 `dumpsys battery unplug` 模拟断电。USB 供电和 ADB 本身会影响深度休眠。
@@ -58,9 +58,41 @@ python3 tools/power/measure.py sample stopped /tmp/sigma-off-end.json --diagnost
 python3 tools/power/measure.py compare /tmp/sigma-off-start.json /tmp/sigma-off-end.json
 ```
 
-接着开启 Sigma 并选择直连出站（VPN/TUN 仍工作，而不是把测试应用加入绕过列表），确保初始化和测速已结束，改用 `minimal` 参数及全新文件名重复 60 分钟；最后按同样流程做 `normal`（实际 AnyTLS 配置，不记录节点凭据）。如果需要比较 FlClash，当前脚本仅识别 Sigma 的 Alpha/Meta UID：对照 FlClash 时只使用整机指标，勿把 Sigma UID 统计当作 FlClash 的。
+接着开启 Sigma 并选择直连出站（VPN/TUN 仍工作，而不是把测试应用加入绕过列表），确保初始化和测速已结束，改用 `minimal` 参数及全新文件名重复 60 分钟；最后按同样流程做 `normal`（实际 AnyTLS 配置，不记录节点凭据）。
 
 活跃视频测试另做 `active` 窗口，同一视频、码率、播放时长、亮度、信号/网络条件；核实请求确实走预定路径、成功传输量和超时相近。至少重复三轮，轮换先后顺序；一次对照只用于发现线索。空闲和播放的整机 mAh 不可直接混算。可仅分享 `compare` 的 JSON 结果，不需要提供快照、原始系统记录或订阅。
+
+### 同一窗口分别看 VPN 和视频应用
+
+给 `sample` 加 `--workload-package` 可以同时测一个业务应用。VPN 仍默认为 Alpha，可用 `--flavor meta` 切到 Meta。比较其他 VPN 时用 `--vpn-package`，它与 `--flavor` 互斥。脚本不会启动、切换或验证 VPN，也不会判断哪个应用在播放。
+
+先在同一台已授权设备上只核对准备使用的包。下面以 FlClash 的[发行包候选](https://github.com/concord-net/FlClash/blob/3bd22c49e67c1ae805a6278d102bd317435ad844/android/app/build.gradle.kts#L35-L38)和一个视频应用为例。分发渠道和开发版包名可能不同。每条应只返回一行匹配项。没有精确结果时，先从应用详情或发行方确认实际包名，避免把另一个版本算进去。
+
+```sh
+adb shell 'pm list packages -U --user "$(am get-current-user)" com.follow.clash | grep -E "^package:com[.]follow[.]clash uid:[0-9]+$"'
+adb shell 'pm list packages -U --user "$(am get-current-user)" tv.danmaku.bili | grep -E "^package:tv[.]danmaku[.]bili uid:[0-9]+$"'
+```
+
+下例的每一对是一个独立的 `active` 播放窗口。在开始采集前选定 VPN、出站和清晰度并完成预热。中间拔线，同一段视频播放相同时长，再接线采集。两轮之间手动切换 VPN，原 VPN 完全退出后再预热。
+
+```sh
+python3 tools/power/measure.py sample active /tmp/sigma-video-start.json --workload-package tv.danmaku.bili --diagnostics
+# 使用 Sigma，拔线并播放指定内容，再接线
+python3 tools/power/measure.py sample active /tmp/sigma-video-end.json --workload-package tv.danmaku.bili --diagnostics
+python3 tools/power/measure.py compare /tmp/sigma-video-start.json /tmp/sigma-video-end.json
+
+python3 tools/power/measure.py sample active /tmp/fl-video-start.json --vpn-package com.follow.clash --workload-package tv.danmaku.bili --diagnostics
+# 使用 FlClash，在相同网络条件下重复实验
+python3 tools/power/measure.py sample active /tmp/fl-video-end.json --vpn-package com.follow.clash --workload-package tv.danmaku.bili --diagnostics
+python3 tools/power/measure.py compare /tmp/fl-video-start.json /tmp/fl-video-end.json
+```
+
+- 每个端点只执行一次 `dumpsys batterystats -c --charged`。设备端只放行必要的整机计数、指定 UID 的数字行以及可选的格式编号。脚本在读取前后核验当前用户、包名、UID、反查唯一性和安装更新时间。只接受当前用户下独立的普通应用 UID。共享 UID、缺失身份、设备不支持反查或读取中途换包时放弃该次采集。
+- 指定任一包名选项时快照为 schema 2，本地含所选包名、UID 和安装时间，请保密。旧选项仍写 schema 1，原有成对快照可继续使用。两端必须是同一模式、角色、统计起点和安装身份。分别运行 `compare`，再比较两份结果，不跨 VPN 直接相减。
+- 新报告在顶层只给一次整机统计。分别查看 `roles.vpn` 和 `roles.workload` 下的 CPU 时间、移动与 Wi-Fi 字节及可选的 `diagnostics.metrics`。未指定业务应用时只有 VPN 角色。数值为 null 时检查对应警告，不能按零计算。报告省略包名与 UID。
+- Android 可能把经过 VPN 的字节重新归属给原应用，多个 UID 也会共享无线电活跃时间。不能把两个角色的值相加作为整机消耗、VPN 独占能量或视频有效吞吐。另记实际播放进度、成功载荷、卡顿与失败次数。缓存命中、码率、广告或线路差异明显的两轮不宜直接比较。
+
+### 读取扩展计数
 
 扩展报告中的 `diagnostics.metrics` 是同一统计周期两次累计计数的差。单位在字段名中标出；原始微秒计数先相减再转成毫秒。所有字段均可为 null；缺行、重复、未知布局、ROM 改动、不可用硬件计数或计数回退时不假定零（两端均存在且无增长的合法计数才显示 0）。两端缺失/混用扩展或版本不一致时，仍可看原有基础报告，扩展指标不做推断。
 
