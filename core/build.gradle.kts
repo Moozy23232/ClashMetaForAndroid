@@ -246,21 +246,39 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
 val dialerTools = file("overlays/dialer")
 val dialerOutput = layout.buildDirectory.dir("generated/dialer").get().asFile
 val dialerSource = pairSource.resolve("component/dialer")
-val combinedOverlay = dialerOutput.resolve("overlay.json")
+val dialerOverlay = dialerOutput.resolve("overlay.json")
 val prepareDialerOverlay = tasks.register<Exec>("prepareDialerOverlay") {
     dependsOn(prepareDoqOverlay)
     inputs.file(dialerSource.resolve("dialer.go"))
     inputs.file(doqOverlay)
     inputs.dir(dialerTools)
-    outputs.file(combinedOverlay)
+    outputs.file(dialerOverlay)
     outputs.file(dialerOutput.resolve("dialer.go"))
     workingDir(dialerTools)
     commandLine("go", "run", "prepare.go", dialerSource.absolutePath, doqOverlay.absolutePath,
         dialerOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val generalTools = file("overlays/general")
+val generalOutput = layout.buildDirectory.dir("generated/general").get().asFile
+val generalSource = pairSource.resolve("hub/executor")
+val combinedOverlay = generalOutput.resolve("overlay.json")
+val prepareGeneralOverlay = tasks.register<Exec>("prepareGeneralOverlay") {
     dependsOn(prepareDialerOverlay)
+    inputs.file(dialerOverlay)
+    inputs.file(generalSource.resolve("executor.go"))
+    inputs.dir(generalTools)
+    outputs.file(combinedOverlay)
+    outputs.file(generalOutput.resolve("executor.go"))
+    workingDir(generalTools)
+    commandLine("go", "run", "prepare.go", generalSource.absolutePath, dialerOverlay.absolutePath,
+        generalOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareGeneralOverlay)
+    inputs.dir(generalTools)
+    inputs.file(generalOutput.resolve("executor.go"))
     inputs.dir(dialerTools)
     inputs.file(dialerOutput.resolve("dialer.go"))
     inputs.dir(doqTools)
@@ -297,7 +315,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots and preference-only dual-stack fallback ticks")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots and preference-only dual-stack fallback ticks plus scoped parse rollback")
     }
 }
 
