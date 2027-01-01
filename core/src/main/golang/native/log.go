@@ -21,7 +21,7 @@ type message struct {
 
 func init() {
 	go func() {
-		sub := log.Subscribe()
+		sub := config.SubscribeLogcat()
 		defer log.UnSubscribe(sub)
 
 		for msg := range sub {
