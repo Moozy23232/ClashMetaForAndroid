@@ -26,7 +26,10 @@ class ProfileWorker : BaseService() {
     private val service: ProfileWorker
         get() = this
 
-    private val jobs = mutableListOf<Job>()
+    private val starts = ProfileStarts { id ->
+        // Android rejects an old ID if another start has already arrived.
+        if (isActive) stopSelfResult(id)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -35,15 +38,7 @@ class ProfileWorker : BaseService() {
 
         foreground()
 
-        launch {
-            delay(TimeUnit.SECONDS.toMillis(10))
-
-            while (true) {
-                jobs.removeFirstOrNull()?.join() ?: break
-            }
-
-            stopSelf()
-        }
+        starts.track(null, launch { delay(TimeUnit.SECONDS.toMillis(10)) })
     }
 
     override fun onDestroy() {
@@ -55,26 +50,17 @@ class ProfileWorker : BaseService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
-        when (intent?.action) {
-            Intents.ACTION_PROFILE_REQUEST_UPDATE -> {
-                intent.uuid?.also {
-                    val job = launch {
-                        run(it)
-                    }
-
-                    jobs.add(job)
-                }
+        val work = when (intent?.action) {
+            Intents.ACTION_PROFILE_REQUEST_UPDATE -> intent.uuid?.let { uuid ->
+                launch { run(uuid) }
             }
-            Intents.ACTION_PROFILE_SCHEDULE_UPDATES -> {
-                val job = launch {
-                    ProfileReceiver.rescheduleAll(service)
-
-                    delay(TimeUnit.SECONDS.toMillis(30))
-                }
-
-                jobs.add(job)
+            Intents.ACTION_PROFILE_SCHEDULE_UPDATES -> launch {
+                ProfileReceiver.rescheduleAll(service)
+                delay(TimeUnit.SECONDS.toMillis(30))
             }
+            else -> null
         }
+        starts.track(startId, work)
 
         return START_NOT_STICKY
     }
@@ -209,5 +195,29 @@ class ProfileWorker : BaseService() {
 
     override fun onBind(intent: Intent?): IBinder {
         return Binder()
+    }
+}
+
+// Starts arrive on the main thread and work finishes on the service dispatcher.
+// Count the initial grace period too, without retaining completed jobs.
+internal class ProfileStarts(private val stop: (Int) -> Unit) {
+    private var latest: Int? = null
+    private var pending = 0
+
+    fun track(startId: Int?, work: Job?) {
+        synchronized(this) {
+            if (startId != null) latest = startId
+            pending++
+        }
+        // invokeOnCompletion also handles completion before registration.
+        if (work == null) finished() else work.invokeOnCompletion { finished() }
+    }
+
+    private fun finished() {
+        val id = synchronized(this) {
+            pending--
+            if (pending == 0) latest else null
+        }
+        if (id != null) stop(id)
     }
 }
