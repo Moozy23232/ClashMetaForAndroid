@@ -20,6 +20,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.*
 import java.util.concurrent.TimeUnit
 
@@ -96,12 +97,7 @@ object ProfileProcessor {
                     val imported =
                         ImportedDao().queryByUUID(uuid) ?: throw IllegalArgumentException("profile $uuid not found")
 
-                    context.processingDir.deleteRecursively()
-                    context.processingDir.mkdirs()
-
-                    context.importedDir.resolve(imported.uuid.toString())
-                        .copyRecursively(context.processingDir, overwrite = true)
-
+                    prepareUpdate(context, imported)
                     imported
                 }
 
@@ -131,6 +127,20 @@ object ProfileProcessor {
                     }
                 }
             }
+        }
+    }
+
+    // Invoked under the processing and profile locks. Never reuse leftover files
+    // from another profile when the downloaded directory itself has gone missing.
+    internal fun prepareUpdate(context: Context, imported: Imported) {
+        val working = context.processingDir
+        if (!working.deleteRecursively() || !working.mkdirs()) {
+            throw IOException("Could not prepare the profile directory")
+        }
+
+        val previous = context.importedDir.resolve(imported.uuid.toString())
+        if (previous.exists() || imported.type == Profile.Type.File) {
+            previous.copyRecursively(working, overwrite = true)
         }
     }
 
