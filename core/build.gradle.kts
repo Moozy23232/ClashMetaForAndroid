@@ -101,21 +101,38 @@ val prepareHealthCheckOverlay = tasks.register<Exec>("prepareHealthCheckOverlay"
 val groupSource = file("src/foss/golang/clash/adapter/outboundgroup")
 val groupTools = file("overlays/outboundgroup")
 val groupOutput = layout.buildDirectory.dir("generated/outboundgroup").get().asFile
-val combinedOverlay = groupOutput.resolve("overlay.json")
+val groupOverlay = groupOutput.resolve("overlay.json")
 val prepareGroupOverlay = tasks.register<Exec>("prepareGroupOverlay") {
     dependsOn(prepareHealthCheckOverlay)
     inputs.files(groupSource.resolve("groupbase.go"), groupSource.resolve("selector.go"),
         groupSource.resolve("urltest.go"), providerSource.resolve("provider.go"), healthOverlay)
     inputs.dir(groupTools)
-    outputs.files(combinedOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
+    outputs.files(groupOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
         groupOutput.resolve("urltest.go"))
     workingDir(groupTools)
     commandLine("go", "run", "prepare.go", groupSource.absolutePath,
         healthOverlay.absolutePath, groupOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val logSource = file("src/foss/golang/clash/log")
+val logBinding = golangSource.resolve("config/logcat.go")
+val logTools = file("overlays/log")
+val logOutput = layout.buildDirectory.dir("generated/log").get().asFile
+val combinedOverlay = logOutput.resolve("overlay.json")
+val prepareLogOverlay = tasks.register<Exec>("prepareLogOverlay") {
     dependsOn(prepareGroupOverlay)
+    inputs.files(logSource.resolve("log.go"), logBinding, groupOverlay)
+    inputs.dir(logTools)
+    outputs.files(combinedOverlay, logOutput.resolve("log.go"), logOutput.resolve("logcat.go"))
+    workingDir(logTools)
+    commandLine("go", "run", "prepare.go", logSource.absolutePath, groupOverlay.absolutePath,
+        logOutput.absolutePath, logBinding.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareLogOverlay)
+    inputs.dir(logTools)
+    inputs.files(logOutput.resolve("log.go"), logOutput.resolve("logcat.go"))
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -130,7 +147,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering")
     }
 }
 

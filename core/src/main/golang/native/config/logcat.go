@@ -4,12 +4,18 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/metacubex/mihomo/common/observable"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/log"
 )
 
-// The always-on Android mirror runs concurrently with profile reloads.
-// Reading Mihomo's plain log.Level variable here would race with SetLevel.
+// Keep standalone Go builds on the stock API. The Android delivery overlay
+// registers this one permanent subscriber with its existing logcat filter.
+// Interactive capture and external controllers stay on log.Subscribe.
+func SubscribeLogcat() observable.Subscription[log.Event] {
+	return log.Subscribe()
+}
+
 // Zero keeps the original debug stream until the first config is applied.
 var logcatLevel atomic.Int32
 
