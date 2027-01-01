@@ -15,9 +15,14 @@ commit `6063529`. Screen state does not participate in scheduling.
   timestamp. Later touches rearm it, including touches racing a slow check.
 * The pinned condition is strictly less than one interval since the last
   touch. The initial probe covers touches at or before startup.
-* Manual tests, reload checks, extra URLs, limits, lazy settings and failure
-  handling use the original code. Idle ticks no longer issue debug messages
-  about skipping an unused check.
+* An open provider keeps the original URLs, filters, concurrency limit and
+  error handling. Each URL obtains the current proxy slice under a short lock,
+  paired with the existing provider swap. No check runs under that lock.
+* Closing a provider still cancels checks in flight. Stop scheduling queued
+  probes after cancellation, including a task that waited for a free slot.
+  A request already racing cancellation still uses the original context.
+  This avoids recording failed tests for nodes that were never dialed.
+* Idle ticks no longer issue debug messages about skipping an unused check.
 
 ## Reproduce on a host with Go 1.26
 
@@ -36,7 +41,7 @@ out="$(mktemp -d)"
 cd "$pin"
 overlay="$out/health/overlay.json"
 GODEBUG=asynctimerchan=0 go test -mod=readonly -race -count=10 -overlay="$overlay" ./adapter/provider ./tunnel/statistic ./transport/anytls/session
-GODEBUG=asynctimerchan=1 go test -mod=readonly -race -count=10 -overlay="$overlay" -run '^TestAndroidHealthCloseConcurrent$' ./adapter/provider
+GODEBUG=asynctimerchan=1 go test -mod=readonly -race -count=10 -overlay="$overlay" -run '^TestAndroidHealth(Close|Check)' ./adapter/provider
 go test -mod=readonly -overlay="$overlay" -run '^$' -bench '^BenchmarkAndroidHealthTouch$' -benchmem -count=5 ./adapter/provider
 ```
 
