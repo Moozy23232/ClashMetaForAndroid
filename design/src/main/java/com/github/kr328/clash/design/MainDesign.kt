@@ -7,7 +7,6 @@ import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.decodeTraffic
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import android.widget.TextView
-import com.github.kr328.clash.design.util.applyDashHeaderScrim
 import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.toBytesString
@@ -280,7 +279,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     init {
         binding.self = this
-        binding.dashHeader.applyDashHeaderScrim()
         binding.hasProfileMeta = false
         binding.hasProfileUsage = false
         binding.canRefreshProfile = false

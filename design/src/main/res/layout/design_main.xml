@@ -695,8 +695,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Fixed transparent title bar (FlClash style): cards scroll
-             underneath; scrim gradient applied in MainDesign. -->
+        <!-- Cards scroll under the fixed title. DashboardHeader fades only at its bottom edge. -->
         <com.github.kr328.clash.design.view.DashboardHeader
             android:id="@+id/dash_header"
             android:layout_width="match_parent"

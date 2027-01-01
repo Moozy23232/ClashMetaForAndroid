@@ -108,6 +108,8 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
         for (id in intArrayOf(R.id.service_status, R.id.exit_probe_title, R.id.exit_probe_type,
             R.id.exit_probe_quality, R.id.running_duration, R.id.exit_probe_org)) {
             val field = child<TextView>(id)
+            // An LTR address or organization stays under its own column label in RTL.
+            if (field is StatusField) field.textAlignment = TEXT_ALIGNMENT_VIEW_START
             val font = field.paint.fontMetricsInt
             field.layoutParams.height = maxOf(font.bottom - font.top, ceil(field.textSize * 1.32f).toInt()) +
                 field.paddingTop + field.paddingBottom
