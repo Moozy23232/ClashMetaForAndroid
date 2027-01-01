@@ -33,32 +33,92 @@ func patch(name, s string) string {
 		}
 		s = strings.ReplaceAll(s, old, next)
 	}
+	// The empty channel slot is permission for exactly one underlying
+	// read. Keep it until the worker publishes a result. Returning it
+	// and receiving again outside the select can throw away another
+	// reader's packet, its error, and its buffer release callback.
+	ownRead := func(conn string, readers ...[2]string) {
+		subst := func(s string) string { return strings.ReplaceAll(s, "@", conn) }
+		n := len(readers)
+		change(n, subst(`} else {
+				@.resultCh <- nil
+				break FOR
+			}`), "}")
+		change(n, subst(`os.ErrDeadlineExceeded
+		}
+	}
+
+	if @.disablePipe.Load() {`), subst(`os.ErrDeadlineExceeded
+        }
+
+        if @.disablePipe.Load() {
+            @.resultCh <- nil`))
+		change(n, subst(`@.deadline.Load().IsZero() {
+		@.inRead.Store(true)
+		defer @.inRead.Store(false)`), subst(`@.beginDirectRead() {
+            @.resultCh <- nil
+            defer @.endDirectRead()`))
+		for _, r := range readers {
+			// Continue the same deadline-aware loop instead of recursing.
+			change(1, "<-"+conn+".resultCh\n\tgo c."+r[0]+"\n\n\treturn c."+r[1],
+				"go c."+r[0]+"\n    }")
+		}
+	}
 	switch name {
 	case "packet.go":
-		// Readers use only the presence of a deadline. Publish it inside the same
-		// critical section as the timer, including when two writers overlap.
+		ownRead("c", [2]string{"pipeReadFrom(len(p))", "ReadFrom(p)"})
+		change(1, "inRead       atomic.Bool", "directReaders int // guarded by pipeDeadline.mu")
 		change(1, "deadline     atomic.TypedValue[time.Time]", "hasDeadline atomic.Bool")
-		change(2, "c.deadline.Load().IsZero()", "!c.hasDeadline.Load()")
-		change(1, "c.deadline.Store(t)\n\tc.pipeDeadline.Set(t)", `c.pipeDeadline.mu.Lock()
+		change(1, "c.deadline.Load().IsZero()", "!c.hasDeadline.Load()")
+		// A setter must observe *all* blocked direct reads. Register and
+		// select the delegate under the timer lock, never across socket I/O.
+		change(1, `func (c *NetPacketConn) SetReadDeadline(t time.Time) error {
+	if c.disablePipe.Load() {
+		return c.PacketConn.SetReadDeadline(t)
+	} else if c.inRead.Load() {
+		c.disablePipe.Store(true)
+		return c.PacketConn.SetReadDeadline(t)
+	}
+	c.deadline.Store(t)
+	c.pipeDeadline.Set(t)`, `func (c *NetPacketConn) beginDirectRead() bool {
+    if c.hasDeadline.Load() {return false}
+    c.pipeDeadline.mu.Lock()
     defer c.pipeDeadline.mu.Unlock()
+    if c.hasDeadline.Load() {return false}
+    c.directReaders++
+    return true
+}
+
+func (c *NetPacketConn) endDirectRead() {
+    c.pipeDeadline.mu.Lock()
+    c.directReaders--
+    c.pipeDeadline.mu.Unlock()
+}
+
+func (c *NetPacketConn) SetReadDeadline(t time.Time) error {
+    c.pipeDeadline.mu.Lock()
+    if c.directReaders!=0 || c.disablePipe.Load() {
+        c.disablePipe.Store(true)
+        c.pipeDeadline.mu.Unlock()
+        return c.PacketConn.SetReadDeadline(t)
+    }
     c.hasDeadline.Store(!t.IsZero())
-    c.pipeDeadline.setLocked(t, true)`)
-	case "packet_sing.go", "packet_enhance.go":
-		n := 1
-		if name == "packet_sing.go" {
-			n = 2
-			// The upstream pipe read loses its result buffer, then dereferences
-			// nil on delivery. Pass ownership through the result channel. A UDP
-			// datagram is consumed once even if a later reader supplies less space.
-			change(1, "result := &singReadResult{}", "result := &singReadResult{buffer: buffer}")
-			change(1, `n, _ := buffer.Write(result.buffer.Bytes())
+    c.pipeDeadline.setLocked(t, true)
+    c.pipeDeadline.mu.Unlock()`)
+	case "packet_enhance.go":
+		ownRead("c.netPacketConn", [2]string{"pipeWaitReadFrom()", "WaitReadFrom()"})
+	case "packet_sing.go":
+		ownRead("c.netPacketConn", [2]string{"pipeReadPacket(buffer.FreeLen())", "ReadPacket(buffer)"}, [2]string{"pipeWaitReadPacket()", "WaitReadPacket()"})
+		// The upstream pipe read loses its result buffer, then dereferences
+		// nil on delivery. Pass ownership through the result channel. A UDP
+		// datagram is consumed once even if a later reader supplies less space.
+		change(1, "result := &singReadResult{}", "result := &singReadResult{buffer: buffer}")
+		change(1, `n, _ := buffer.Write(result.buffer.Bytes())
 					result.buffer.Advance(n)
 					if result.buffer.IsEmpty() {
 						result.buffer.Release()
 					}`, `_, _ = buffer.Write(result.buffer.Bytes())
                     result.buffer.Release()`)
-		}
-		change(n, "c.netPacketConn.deadline.Load().IsZero()", "!c.netPacketConn.hasDeadline.Load()")
 	case "pipe.go":
 		// The wrapper for streams keeps using the upstream allocation path.
 		change(1, `if d.timer != nil && !d.timer.Stop() {

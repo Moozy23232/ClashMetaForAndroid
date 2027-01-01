@@ -17,6 +17,18 @@ deadline wrapper. The deadline is still updated for **every** packet.
   atomic boolean and publish it under the timer's existing writer lock.
   A read already delegated to the socket continues using its native deadline.
   The ordinary stream and system UDP paths keep their previous behavior.
+* In the packet wrappers, a nil result gives one reader permission to
+  start a socket read. With a deadline, the reader passes that permission
+  directly to one worker and goes back to the same select. Releasing and
+  then reacquiring it used to let a competing reader mistake an actual
+  datagram for permission to start another read. The worker can outlive a
+  deadline. Its result stays queued for the next matching reader.
+* When the socket handles reads directly, multiple readers may be blocked.
+  Register them under the existing timer lock before returning permission.
+  A later setter delegates to the socket while any reader is still waiting.
+  No lock is held over the socket call. No background reader is started
+  without demand. Normal one-reader operation still uses a goroutine for
+  each packet with an active emulated deadline.
 * In the Sing ReadPacket path the pinned source queues an address and an
   error but drops the buffer that the receiver then dereferences. Carry the
   buffer with the result and release it after consuming this datagram, even
@@ -40,6 +52,33 @@ for mode in 0 1; do
 done
 go test -overlay="$out/overlay.json" -run '^$' -bench AndroidPacketDeadline \
   -benchmem -count=5 ./common/net/deadline
+```
+
+To compare packet ownership with an earlier build, generate its overlay
+using the earlier prepare.go in a separate directory and point the test
+entry at the new android_packet_clock_test.go. Run the reader tests with
+the same number of processors in each build.
+
+```sh
+GOMAXPROCS=4 go test -race -count=10 -overlay="$out/overlay.json" \
+  -run '^TestAndroidPacket(ReaderOwnership|OverlappingDirectReads)$' ./common/net/deadline
+```
+
+The reader fixture verifies unique IDs, destinations, socket read counts
+and enhanced release callbacks across twelve concurrent callers. It also
+combines all four reader APIs. The overlapping native read test uses a
+virtual clock to finish one of two reads before setting a deadline.
+
+The optional socket test binds only to IPv4 loopback. It sends 24
+numbered datagrams to 24 waiting readers for each of two APIs. Buffers
+are released before the next round. Use the same test file with the
+previous generator to distinguish a contention failure from a host
+without loopback support.
+
+```sh
+CMFA_PACKET_LOOPBACK=1 GOMAXPROCS=4 go test -count=30 \
+  -overlay="$out/overlay.json" -run '^TestAndroidPacketLoopbackBurst$' \
+  ./common/net/deadline
 ```
 
 The virtual time tests set synchronous timer mode for synctest. Real-clock

@@ -1,10 +1,12 @@
 package deadline
 
 import (
+	"encoding/binary"
 	"errors"
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -482,6 +484,263 @@ func TestAndroidPacketSmallerRetry(t *testing.T) {
 					t.Fatal("next result ownership mismatch")
 				}
 			})
+		})
+	}
+}
+
+// Every upstream read owns a separate datagram and (for enhanced reads)
+// an explicit release. An unused read is observable even if callers all
+// appeared to succeed and no race is reported by the Go runtime.
+type readSequence struct {
+	net.PacketConn
+	calls, puts, duplicates atomic.Int32
+}
+
+func (s *readSequence) ReadFrom(b []byte) (int, net.Addr, error) {
+	id := s.calls.Add(1)
+	binary.BigEndian.PutUint32(b, uint32(id))
+	return 4, &net.UDPAddr{Port: int(id)}, nil
+}
+func (s *readSequence) WaitReadFrom() ([]byte, func(), net.Addr, error) {
+	var released atomic.Bool
+	p := make([]byte, 4)
+	_, a, e := s.ReadFrom(p)
+	return p, func() {
+		if released.Swap(true) {
+			s.duplicates.Add(1)
+		}
+		s.puts.Add(1)
+	}, a, e
+}
+func (s *readSequence) ReadPacket(b *buf.Buffer) (M.Socksaddr, error) {
+	_, addr, err := s.ReadFrom(b.Extend(4))
+	return M.Socksaddr{Port: uint16(addr.(*net.UDPAddr).Port)}, err
+}
+func (s *readSequence) WritePacket(*buf.Buffer, M.Socksaddr) error  { panic("unexpected write") }
+func (s *readSequence) InitializeReadWaiter(N.ReadWaitOptions) bool { return false }
+func (s *readSequence) WaitReadPacket() (*buf.Buffer, M.Socksaddr, error) {
+	b := buf.NewSize(4)
+	a, e := s.ReadPacket(b)
+	return b, a, e
+}
+
+func TestAndroidPacketReaderOwnership(t *testing.T) {
+	kinds := []string{"plain", "enhanced", "sing", "waiter"}
+	for _, kind := range append(kinds, "mixed") {
+		t.Run(kind, func(t *testing.T) {
+			const readers, rounds = 12, 80
+			raw := new(readSequence)
+			c := NewNetPacketConn(raw).(*EnhanceSingPacketConn)
+			waiter, ok := c.CreateReadWaiter()
+			if !ok {
+				t.Fatal("missing waiter")
+			}
+			waiter.InitializeReadWaiter(N.ReadWaitOptions{})
+			if err := c.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			defer c.SetReadDeadline(time.Time{})
+			check := func(p []byte, id int) int {
+				if len(p) != 4 || int(binary.BigEndian.Uint32(p)) != id {
+					return 0
+				}
+				return id
+			}
+			read := func(kind string) int {
+				switch kind {
+				case "enhanced":
+					p, release, a, e := c.WaitReadFrom()
+					if release != nil {
+						defer release()
+					}
+					if e != nil || release == nil {
+						return 0
+					}
+					return check(p, a.(*net.UDPAddr).Port)
+				case "sing":
+					b := buf.NewSize(4)
+					defer b.Release()
+					a, e := c.ReadPacket(b)
+					if e != nil {
+						return 0
+					}
+					return check(b.Bytes(), int(a.Port))
+				case "waiter":
+					b, a, e := waiter.WaitReadPacket()
+					if b != nil {
+						defer b.Release()
+					}
+					if e != nil || b == nil {
+						return 0
+					}
+					return check(b.Bytes(), int(a.Port))
+				default:
+					var p [4]byte
+					n, a, e := c.ReadFrom(p[:])
+					if e != nil {
+						return 0
+					}
+					return check(p[:n], a.(*net.UDPAddr).Port)
+				}
+			}
+			var group sync.WaitGroup
+			start := make(chan struct{})
+			ids := make(chan int, readers*rounds)
+			for i := 0; i < readers; i++ {
+				group.Add(1)
+				method := kind
+				if kind == "mixed" {
+					method = kinds[i%len(kinds)]
+				}
+				go func() {
+					defer group.Done()
+					<-start
+					for j := 0; j < rounds; j++ {
+						ids <- read(method)
+					}
+				}()
+			}
+			close(start)
+			group.Wait()
+			close(ids)
+			seen := make(map[int]bool)
+			for id := range ids {
+				if id > 0 && id <= readers*rounds {
+					seen[id] = true
+				}
+			}
+			var wantPuts int32
+			switch kind {
+			case "enhanced":
+				wantPuts = readers * rounds
+			case "mixed":
+				wantPuts = int32(readers * rounds / len(kinds))
+			}
+			if len(seen) != readers*rounds || raw.calls.Load() != readers*rounds ||
+				raw.duplicates.Load() != 0 || raw.puts.Load() != wantPuts {
+				t.Fatalf("issued %d, delivered %d/%d, released %d/%d, duplicates %d",
+					raw.calls.Load(), len(seen), readers*rounds, raw.puts.Load(), wantPuts, raw.duplicates.Load())
+			}
+		})
+	}
+}
+
+func TestAndroidPacketOverlappingDirectReads(t *testing.T) {
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",asynctimerchan=0")
+	synctest.Test(t, func(t *testing.T) {
+		g := newGate()
+		defer g.Close()
+		c := NewNetPacketConn(g).(*NetPacketConn)
+		defer c.SetReadDeadline(time.Time{})
+		done := make(chan struct{}, 2)
+		for j := 0; j < 2; j++ {
+			go func() {
+				var p [1]byte
+				_, _, _ = c.ReadFrom(p[:])
+				done <- struct{}{}
+			}()
+		}
+		synctest.Wait()
+		g.in <- 9
+		<-done
+		synctest.Wait()
+		d := time.Now().Add(time.Minute)
+		if e := c.SetReadDeadline(d); e != nil {
+			t.Fatal(e)
+		}
+		select {
+		case got := <-g.deadline:
+			if got != d {
+				t.Fatal(got)
+			}
+		default:
+			t.Fatal("the other native read is still blocked but the deadline was not delegated")
+		}
+	})
+}
+
+// Run on a host with a local IPv4 loopback device. No external address or
+// network service is contacted. The deterministic fixture above also checks
+// the number of socket reads, which a real UDP socket cannot expose.
+func TestAndroidPacketLoopbackBurst(t *testing.T) {
+	if os.Getenv("CMFA_PACKET_LOOPBACK") != "1" {
+		t.Skip("opt-in loopback test")
+	}
+	for _, kind := range []string{"plain", "enhanced"} {
+		t.Run(kind, func(t *testing.T) {
+			const count = 24
+			bind := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
+			receiver, e := net.ListenUDP("udp4", bind)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer receiver.Close()
+			sender, e := net.ListenUDP("udp4", bind)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer sender.Close()
+			var pc net.PacketConn = receiver
+			if kind == "enhanced" {
+				pc = packet.NewEnhancePacketConn(receiver)
+			}
+			c := NewNetPacketConn(pc)
+			if e = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); e != nil {
+				t.Fatal(e)
+			}
+			defer c.SetReadDeadline(time.Time{})
+			var ready sync.WaitGroup
+			ready.Add(count)
+			start := make(chan struct{})
+			ids := make(chan byte, count)
+			for i := 0; i < count; i++ {
+				go func() {
+					ready.Done()
+					<-start
+					var id byte
+					if kind == "plain" {
+						var buf [1]byte
+						if n, _, err := c.ReadFrom(buf[:]); n == 1 && err == nil {
+							id = buf[0]
+						}
+					} else {
+						buf, put, _, err := c.(*EnhancePacketConn).WaitReadFrom()
+						if err == nil && len(buf) == 1 {
+							id = buf[0]
+						}
+						if put != nil {
+							put()
+						}
+					}
+					ids <- id
+				}()
+			}
+			ready.Wait()
+			close(start)
+			time.Sleep(10 * time.Millisecond)
+			for id := byte(1); id <= count; id++ {
+				if _, e := sender.WriteToUDP([]byte{id}, receiver.LocalAddr().(*net.UDPAddr)); e != nil {
+					t.Fatal(e)
+				}
+			}
+			// Bound the prior implementation's uninterruptible second receive too.
+			stop := time.AfterFunc(450*time.Millisecond, func() { _ = receiver.Close() })
+			defer stop.Stop()
+			limit := time.After(time.Second * 3)
+			seen := map[byte]bool{}
+			for i := 0; i < count; i++ {
+				select {
+				case id := <-ids:
+					if id > 0 && id <= count {
+						seen[id] = true
+					}
+				case <-limit:
+					t.Fatal("reader still pending after closing the socket")
+				}
+			}
+			if len(seen) != count {
+				t.Fatalf("delivered %d distinct datagrams out of %d", len(seen), count)
+			}
 		})
 	}
 }

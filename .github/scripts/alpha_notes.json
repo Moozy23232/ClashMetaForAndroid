@@ -62,5 +62,9 @@
   "Add opt-in Android wakelock and radio diagnostic counters (#123)": {
     "zh": "真机诊断脚本可按需比较唤醒锁和无线网络活动，应用不会在后台增加采样。",
     "en": "The optional device diagnostics can now compare wake locks and radio activity without background sampling in the app."
+  },
+  "修复 UDP 超时包装器在并发读取时丢弃数据报 (#126)": {
+    "zh": "修复并发读取同一个 UDP 连接时可能漏收数据报的问题，并让后设的读取超时对仍在等待的读取生效。",
+    "en": "Fix dropped datagrams when multiple readers share a UDP connection and apply a new deadline to native reads still in progress."
   }
 }
