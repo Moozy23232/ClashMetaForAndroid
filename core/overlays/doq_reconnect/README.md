@@ -77,3 +77,58 @@ The real-stream test also checks handshake completion and Used0RTT. The
 separate token-reset test injects errors at cleanup only. Revisit ownership
 and token handling if upstream switches this path to early dialing. HTTP/3
 uses a separate transport.
+
+## Releasing DNS over HTTPS connections after a profile change
+
+The Android build also patches the pinned doh.go. On a profile switch,
+executor.updateDNS installs the replacement resolver. The subsequent
+ResetConnection operates on that replacement. The retired resolver relies
+on its existing finalizer to close its HTTP transport. A dial closure
+capturing the entire resolver creates a reference back from the pooled
+connection to its owner. The old endpoint can still receive keepalive
+traffic after the switch.
+
+Capture only the dialer for HTTP/1.1 and HTTP/2. For HTTP/3 also capture the
+server host and use the same QUIC dial helper in the probe and transport.
+Keep the resolver reachable through the entire exchange, including reading
+the response body and retries. Collection timing is up to the Go runtime.
+There is no new GC call, timer, poll or timeout change in the app. Connections
+held by active resolvers keep their existing liveness checks.
+
+After the preparation steps above, run from the Mihomo directory.
+
+```sh
+go test -race -count=10 -overlay="$out/overlay.json" -run '^TestAndroidDoH(Release|BodyInFlight)$' ./dns
+```
+
+The fixtures trust the local test certificate only inside the test process.
+They exercise HTTP/2 and HTTP/3 over loopback, reuse after GC, a response
+held between headers and body, and server-observed closure after the last
+owner is dropped. Collection in these tests is explicit to bound the wait.
+
+For a real-time comparison, remove only the DoH source replacement while
+retaining the same tests. Set the interval in seconds. Each arm runs two
+windows, one with a live resolver and one with the owner released. Both
+windows start after three warm-up queries. The live arm must still reuse its
+connection. Counts include both directions and teardown packets.
+
+```sh
+python3 - "$out" <<'PY'
+from pathlib import Path
+import json, sys
+out = Path(sys.argv[1])
+overlay = json.loads((out / 'overlay.json').read_text())
+key, = [k for k in overlay['Replace'] if k.endswith('/dns/doh.go')]
+del overlay['Replace'][key]
+(out / 'prior-doh.json').write_text(json.dumps(overlay))
+PY
+for variant in prior-doh overlay; do
+  CMFA_DOH_IDLE_SECONDS=180 go test -count=1 -timeout=10m -v \
+    -overlay="$out/$variant.json" -run '^TestAndroidDoHIdleTraffic$' ./dns
+done
+```
+
+HTTP/3 counts are UDP datagrams and payload bytes on a local test socket.
+They can vary with packetization and path MTU discovery. They measure neither
+radio wakeups nor phone battery use. This fix concerns obsolete resolvers.
+A device that keeps one profile active will not get this benefit.
