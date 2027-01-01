@@ -247,7 +247,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus reusable UDP reads and packet deadlines")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization and packet deadlines")
     }
 }
 
