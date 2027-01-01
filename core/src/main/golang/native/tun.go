@@ -6,6 +6,7 @@ import "C"
 import (
 	"context"
 	"io"
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -45,7 +46,20 @@ func (t *remoteTun) querySocketUid(protocol int, source, target string) int {
 		return -1
 	}
 
-	return int(C.query_socket_uid(t.callback, C.int(protocol), C.CString(source), C.CString(target)))
+	var empty byte
+	srcPtr := (*C.char)(unsafe.Pointer(&empty))
+	if len(source) > 0 {
+		srcPtr = (*C.char)(unsafe.Pointer(unsafe.StringData(source)))
+	}
+	dstPtr := (*C.char)(unsafe.Pointer(&empty))
+	if len(target) > 0 {
+		dstPtr = (*C.char)(unsafe.Pointer(unsafe.StringData(target)))
+	}
+
+	uid := int(C.query_socket_uid_n(t.callback, C.int(protocol), srcPtr, C.int(len(source)), dstPtr, C.int(len(target))))
+	runtime.KeepAlive(source)
+	runtime.KeepAlive(target)
+	return uid
 }
 
 func (t *remoteTun) close() {

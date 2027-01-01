@@ -60,7 +60,8 @@ internal object ExitIpProbe {
     fun parse(json: JSONObject): Result {
         val ip = requireNotNull(json.field("ip"))
         // Permit numeric literals only: validation never makes another network request.
-        require(ip.length <= 45 && ip.matches(Regex("[0-9A-Fa-f:.]+")) &&
+        require(ip.length <= 45 &&
+            ip.all { (it in '0'..'9') || (it in 'A'..'F') || (it in 'a'..'f') || it == ':' || it == '.' } &&
             (ip.contains('.') || ip.contains(':')))
         if (!ip.contains(':')) {
             val parts = ip.split('.')
@@ -72,7 +73,7 @@ internal object ExitIpProbe {
             InetAddress.getByName(ip)
         }
         val country = json.optJSONObject("location").field("country_code")
-            ?.uppercase(Locale.ROOT)?.takeIf { it.matches(Regex("[A-Z]{2}")) }
+            ?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it[0] in 'A'..'Z' && it[1] in 'A'..'Z' }
         val isp = json.optJSONObject("isp")
         val risk = json.optJSONObject("risk")
         val type = classify(risk.flag("is_mobile"), risk.flag("is_datacenter"))

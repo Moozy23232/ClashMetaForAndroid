@@ -32,7 +32,9 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [29, 35], qualifiers = "w390dp-h844dp-mdpi")
 class MetaSettingsTest {
-    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val controller = Robolectric.buildActivity(Activity::class.java).apply {
+        get().setTheme(R.style.AppThemeDark)
+    }.setup()
     private val activity = controller.get()
     private lateinit var screen: MetaFeatureSettingsDesign
     private val root get() = screen.root
@@ -99,6 +101,26 @@ class MetaSettingsTest {
             }
             flush()
             layout()
+            if (android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.let { dir ->
+                val name = when (width) {
+                    320 -> "meta_settings_dark_large.png"
+                    720 -> "meta_settings_dark_rtl.png"
+                    else -> null
+                }
+                if (name != null) {
+                    val bmp = android.graphics.Bitmap.createBitmap(width, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                    val canvas = android.graphics.Canvas(bmp)
+                    val typed = android.util.TypedValue()
+                    if (context.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                        canvas.drawColor(typed.data)
+                    } else {
+                        canvas.drawColor(0xFF141218.toInt())
+                    }
+                    root.draw(canvas)
+                    java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    bmp.recycle()
+                }
+            }
             assertEquals(positions, groups.map { it.top })
             val scroll = root.child<ScrollView>(R.id.scroll_root)
             scroll.scrollTo(0, Int.MAX_VALUE / 4)

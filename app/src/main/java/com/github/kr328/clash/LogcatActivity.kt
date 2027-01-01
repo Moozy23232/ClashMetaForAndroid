@@ -149,7 +149,7 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
     @Suppress("BlockingMethodInNonBlockingContext")
     private suspend fun writeLogTo(messages: List<LogMessage>, file: LogFile, uri: Uri) {
         LogcatFilter(OutputStreamWriter(contentResolver.openOutputStream(uri)), this).use {
-            withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main.immediate) {
                 withModelProgressBar {
                     configure {
                         isIndeterminate = true
@@ -159,10 +159,13 @@ class LogcatActivity : BaseActivity<LogcatDesign>() {
                     withContext(Dispatchers.IO) {
                         it.writeHeader(file.date)
 
+                        val step = maxOf(1, messages.size / 100)
                         messages.forEachIndexed { idx, msg ->
-                            configure {
-                                isIndeterminate = false
-                                progress = idx
+                            if (idx == 0 || idx % step == 0 || idx == messages.lastIndex) {
+                                configure {
+                                    isIndeterminate = false
+                                    progress = idx
+                                }
                             }
 
                             it.writeMessage(msg)

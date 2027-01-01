@@ -56,6 +56,7 @@ class ProxySearchBar(context: Context, attrs: AttributeSet?) : LinearLayout(cont
             textSize = 16f
             minimumHeight = 48.dp
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            configureSingleLineStartAligned()
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             filters = arrayOf(InputFilter.LengthFilter(160))
             isSaveEnabled = false

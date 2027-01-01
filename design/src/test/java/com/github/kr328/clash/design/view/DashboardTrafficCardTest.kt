@@ -60,6 +60,22 @@ class DashboardTrafficCardTest {
                 assertEquals(activity.getString(R.string.widget_traffic_count, up, down), texts[2].text.toString())
             }
             verify("12 KiB", "4 KiB", "8 KiB")
+            if (android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY),
+                )
+                root.layout(0, 0, 390, 844)
+                val bmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val tv = android.util.TypedValue()
+                if (activity.theme.resolveAttribute(R.attr.dashBackground, tv, true)) canvas.drawColor(tv.data)
+                root.draw(canvas)
+                java.io.File(dir).apply { mkdirs() }
+                    .resolve("dashboard_traffic_light_ltr.png")
+                    .outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             var writes = 0
             texts.forEach { it.doAfterTextChanged { writes++ } }
             for (offset in 1..4) sample(4096L + offset, 8192)

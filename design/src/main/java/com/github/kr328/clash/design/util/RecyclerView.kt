@@ -23,8 +23,11 @@ suspend fun <H : RecyclerView.ViewHolder, T> RecyclerView.Adapter<H>.swapDataSet
     newDataset: List<T>,
     compareEquals: Boolean = true
 ) {
+    val current = property.get()
+    if (compareEquals && (current === newDataset || (current.isEmpty() && newDataset.isEmpty()))) return
+
     val ignore = withContext(Dispatchers.Default) {
-        compareEquals && property.get() == newDataset
+        compareEquals && current == newDataset
     }
 
     if (ignore) return
@@ -50,8 +53,11 @@ suspend fun <H : RecyclerView.ViewHolder, T> RecyclerView.Adapter<H>.patchDataSe
     detectMove: Boolean = false,
     id: (T) -> Any? = { it }
 ) {
+    val current = property.get()
+    if (current.isEmpty() && newDataset.isEmpty()) return
+
     val result = withContext(Dispatchers.Default) {
-        property.get().diffWith(newDataset, detectMove, id)
+        current.diffWith(newDataset, detectMove, id)
     }
 
     withContext(Dispatchers.Main) {

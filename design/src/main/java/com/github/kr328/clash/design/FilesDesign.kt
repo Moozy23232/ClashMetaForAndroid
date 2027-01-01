@@ -43,7 +43,7 @@ class FilesDesign(context: Context) : Design<FilesDesign.Request>(context) {
         }
 
     suspend fun swapFiles(files: List<File>, currentInBaseDir: Boolean) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             adapter.patchDataSet(adapter::files, files, id = File::id)
             if (binding.currentInBaseDir != currentInBaseDir) {
                 binding.currentInBaseDir = currentInBaseDir

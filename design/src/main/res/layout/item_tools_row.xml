@@ -50,6 +50,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@{title}"
+                android:textAlignment="viewStart"
                 android:textAppearance="@style/SectionEntryTitle" />
 
             <TextView
@@ -58,6 +59,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:text="@{subtitle}"
+                android:textAlignment="viewStart"
                 android:textAppearance="@style/SectionEntryDetail"
                 android:visibility="@{TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE}" />
         </LinearLayout>

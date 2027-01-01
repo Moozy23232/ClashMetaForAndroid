@@ -197,3 +197,121 @@ func TestRequestsDiscardSamplesDuringReload(t *testing.T) {
 		t.Fatal("successful load did not publish a new epoch")
 	}
 }
+
+func TestLabelFastPathEquivalence(t *testing.T) {
+	cases := []struct {
+		in    string
+		limit int
+		want  string
+	}{
+		{"example.com", 253, "example.com"},
+		{"abcdefghij", 5, "abcde…"},
+		{"user@example.com", 64, ""},
+		{"a?b=c", 64, ""},
+		{"a\\b", 64, ""},
+		{"https://example.com/path", 64, ""},
+		{"192.0.2.0/24", 24, "192.0.2.0/24"},
+		{"/etc/passwd", 64, ""},
+		{"bad\nline", 64, ""},
+		{"bidi\u202ehost", 64, ""},
+		{"中文域名测试", 6, "中文…"},
+		{string([]byte{0xff, 0xfe}), 64, ""},
+	}
+	for _, tc := range cases {
+		if got := label(tc.in, tc.limit); got != tc.want {
+			t.Fatalf("label(%q, %d) = %q, want %q", tc.in, tc.limit, got, tc.want)
+		}
+	}
+}
+
+func TestRecentTrackersUUIDOrderMatchesString(t *testing.T) {
+	same := time.Unix(100, 0)
+	var a, b statistic.TrackerInfo
+	a.Start = same
+	b.Start = same
+	a.UUID = [16]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}
+	b.UUID = [16]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02}
+	q := recentTrackers{&a, &b}
+	if !q.Less(0, 1) || q.Less(1, 0) {
+		t.Fatal("raw UUID byte ordering disagreed")
+	}
+}
+
+func BenchmarkLabelASCII(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if label("api.github.com", 253) == "" {
+			b.Fatal("empty")
+		}
+	}
+}
+
+func TestSampleConnectionsEmptyZeroAllocAndJSONArray(t *testing.T) {
+	empty := new(statistic.Manager)
+	idx := adapterIndex{}
+	batch := sampleConnections(empty, idx)
+	if batch.Total != 0 || batch.Rows == nil || len(batch.Rows) != 0 {
+		t.Fatalf("unexpected empty batch: %+v", batch)
+	}
+	raw, err := json.Marshal(batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"total":0,"rows":[]}` {
+		t.Fatalf("unexpected empty JSON: %s", raw)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if s := sampleConnections(empty, idx); s.Total != 0 || len(s.Rows) != 0 {
+			t.Fatal("non-empty")
+		}
+	}); allocs != 0 {
+		t.Fatalf("empty sampleConnections allocs = %v, want 0", allocs)
+	}
+}
+
+func BenchmarkSampleConnections(b *testing.B) {
+	empty := new(statistic.Manager)
+	b.Run("empty", func(b *testing.B) {
+		b.ReportAllocs()
+		idx := adapterIndex{}
+		for i := 0; i < b.N; i++ {
+			_ = sampleConnections(empty, idx)
+		}
+	})
+
+	manager := new(statistic.Manager)
+	real := adapter.NewProxy(outbound.NewDirect())
+	conns := make([]net.Conn, 200)
+	trackers := make([]statistic.Tracker, 200)
+	for i := range conns {
+		a, peer := net.Pipe()
+		conns[i] = peer
+		meta := &C.Metadata{
+			Type:    C.TUN,
+			NetWork: C.TCP,
+			Host:    "api.github.com",
+			DstIP:   netip.MustParseAddr("140.82.121.6"),
+			DstPort: 443,
+			Process: "org.example.app",
+		}
+		tr := statistic.NewTCPTracker(outbound.NewConn(a, real), manager, meta, nil, int64(i), int64(i*2), false)
+		tr.Info().Start = time.Unix(int64(i+1), 0)
+		trackers[i] = tr
+	}
+	defer func() {
+		for i := range trackers {
+			trackers[i].Close()
+			conns[i].Close()
+		}
+	}()
+	b.Run("200-active-local", func(b *testing.B) {
+		b.ReportAllocs()
+		idx := adapterIndex{local: map[string]C.Proxy{real.Name(): real}}
+		for i := 0; i < b.N; i++ {
+			s := sampleConnections(manager, idx)
+			if s.Total != 200 || len(s.Rows) != maxLive {
+				b.Fatalf("unexpected sample: total=%d rows=%d", s.Total, len(s.Rows))
+			}
+		}
+	})
+}

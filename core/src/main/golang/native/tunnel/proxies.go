@@ -166,34 +166,36 @@ func PatchSelector(selector, name string) bool {
 }
 
 func convertProxies(proxies []C.Proxy, urls checkTargets, uiSubtitlePattern *regexp2.Regexp) []*Proxy {
-	result := make([]*Proxy, 0, 128)
+	n := len(proxies)
+	result := make([]*Proxy, n)
+	backing := make([]Proxy, n)
 
-	for _, p := range proxies {
+	for i, p := range proxies {
 		name := p.Name()
 		title := name
-		subtitle := p.Type().String()
+		pType := p.Type().String()
+		subtitle := pType
+		_, isGroup := p.Adapter().(outboundgroup.ProxyGroup)
 
-		if uiSubtitlePattern != nil {
-			if _, ok := p.Adapter().(outboundgroup.ProxyGroup); !ok {
-				runes := []rune(name)
-				match, err := uiSubtitlePattern.FindRunesMatch(runes)
-				if err == nil && match != nil {
-					title = string(runes[:match.Index]) + string(runes[match.Index+match.Length:])
-					subtitle = string(runes[match.Index : match.Index+match.Length])
-				}
+		if uiSubtitlePattern != nil && !isGroup {
+			runes := []rune(name)
+			match, err := uiSubtitlePattern.FindRunesMatch(runes)
+			if err == nil && match != nil {
+				title = string(runes[:match.Index]) + string(runes[match.Index+match.Length:])
+				subtitle = string(runes[match.Index : match.Index+match.Length])
 			}
 		}
 		_, delay := urls.sample(p)
-		_, isGroup := p.Adapter().(outboundgroup.ProxyGroup)
 
-		result = append(result, &Proxy{
+		backing[i] = Proxy{
 			Name:     name,
 			Title:    strings.TrimSpace(title),
 			Subtitle: strings.TrimSpace(subtitle),
-			Type:     p.Type().String(),
+			Type:     pType,
 			Delay:    delay,
 			IsGroup:  isGroup,
-		})
+		}
+		result[i] = &backing[i]
 	}
 	return result
 }

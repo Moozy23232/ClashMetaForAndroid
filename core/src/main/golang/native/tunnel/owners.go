@@ -72,10 +72,23 @@ func observedUID(m *C.Metadata) uint32 {
 func socketAddress(raw net.Addr, ip netip.Addr, port uint16) netip.AddrPort {
 	endpoint := netip.AddrPortFrom(ip, port)
 	if raw != nil {
-		var err error
-		endpoint, err = netip.ParseAddrPort(raw.String())
-		if err != nil {
-			return netip.AddrPort{}
+		switch a := raw.(type) {
+		case *net.TCPAddr:
+			if a == nil || a.Zone != "" || a.Port <= 0 || a.Port > 65535 {
+				return netip.AddrPort{}
+			}
+			endpoint = a.AddrPort()
+		case *net.UDPAddr:
+			if a == nil || a.Zone != "" || a.Port <= 0 || a.Port > 65535 {
+				return netip.AddrPort{}
+			}
+			endpoint = a.AddrPort()
+		default:
+			var err error
+			endpoint, err = netip.ParseAddrPort(raw.String())
+			if err != nil {
+				return netip.AddrPort{}
+			}
 		}
 	}
 	addr := endpoint.Addr().Unmap()

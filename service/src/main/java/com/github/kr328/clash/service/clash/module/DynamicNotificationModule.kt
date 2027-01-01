@@ -46,6 +46,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         )
 
     private val notificationManager = NotificationManagerCompat.from(service)
+    private val bigTextStyle = NotificationCompat.BigTextStyle()
 
     override suspend fun run() = coroutineScope {
         val power = service.getSystemService<PowerManager>()
@@ -61,10 +62,14 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         val loaded = receiveBroadcast(capacity = Channel.CONFLATED) {
             addAction(Intents.ACTION_PROFILE_LOADED)
         }
+        val visibilityGate = NotificationVisibilityGate(
+            android.os.SystemClock::elapsedRealtime,
+            service::canShowTraffic,
+        )
         val status = TrafficNotification(
             context = service,
             interactive = { power?.isInteractive != false },
-            visible = { service.canShowTraffic() },
+            visible = visibilityGate::get,
             now = { Clash.queryTrafficNow() },
             total = { Clash.queryTrafficTotal() },
         ) { title, speed, totals ->
@@ -72,7 +77,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                 .setContentTitle(title)
                 .setContentText(speed)
                 .setSubText(totals)
-                .setStyle(NotificationCompat.BigTextStyle().bigText("$speed\n$totals"))
+                .setStyle(bigTextStyle.bigText("$speed\n$totals"))
                 .build()
             notificationManager.notify(R.id.nf_clash_status, notification)
         }
@@ -80,8 +85,12 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
         while (true) {
             select<Unit> {
-                visibility.onReceive { status.sync() }
+                visibility.onReceive {
+                    visibilityGate.invalidate()
+                    status.sync()
+                }
                 loaded.onReceive {
+                    visibilityGate.invalidate()
                     status.loaded(StatusProvider.currentProfile ?: service.getString(R.string.running))
                 }
                 if (status.active) ticker.onReceive { status.tick() }

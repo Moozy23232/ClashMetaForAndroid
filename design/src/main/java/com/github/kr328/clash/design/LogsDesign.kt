@@ -34,7 +34,7 @@ class LogsDesign(context: Context) : Design<LogsDesign.Request>(context) {
     }
 
     suspend fun requestDeleteAll(): Boolean {
-        return withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine { ctx ->
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.delete_all_logs)

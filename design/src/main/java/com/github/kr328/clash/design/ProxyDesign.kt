@@ -135,7 +135,7 @@ class ProxyDesign(
     }
 
     suspend fun requestRedrawVisible() {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             redrawNodes()
         }
     }
@@ -160,7 +160,7 @@ class ProxyDesign(
     }
 
     suspend fun showModeSwitchTips() {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             Toast.makeText(context, R.string.mode_switch_tips, Toast.LENGTH_LONG).show()
         }
     }

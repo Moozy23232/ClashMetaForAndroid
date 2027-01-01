@@ -89,6 +89,11 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
     }
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (canvas.isHardwareAccelerated) {
+            power.drawBackdrop(canvas, height)
+            super.dispatchDraw(canvas)
+            return
+        }
         val save = canvas.save()
         canvas.clipPath(mask)
         power.drawBackdrop(canvas, height)
@@ -102,6 +107,7 @@ class StatusCardLayout(context: Context, attrs: AttributeSet?) : FrameLayout(con
         // side. Only the card's own contour clips the artwork.
         clipChildren = false
         clipToPadding = false
+        clipToOutline = true
         label.compoundDrawablesRelative[0]?.mutate()?.setTint(context.resolveThemedColor(R.attr.dashTextPrimary))
         // Reserve line boxes before the first result. Fallback fonts on a long organization
         // or localized status must not move the next RecyclerView row.

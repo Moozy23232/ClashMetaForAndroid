@@ -51,7 +51,7 @@ class ProfilesActivity : BaseActivity<ProfilesDesign>() {
                                     }
                                 }
                                 finally {
-                                    withContext(Dispatchers.Main) {
+                                    withContext(Dispatchers.Main.immediate) {
                                         design.finishUpdateAll();
                                     }
                                 }

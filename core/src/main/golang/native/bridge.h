@@ -30,6 +30,8 @@ extern void mark_socket(void *interface, int fd);
 
 extern int query_socket_uid(void *interface, int protocol, char *source, char *target);
 
+extern int query_socket_uid_n(void *interface, int protocol, const char *source, int source_len, const char *target, int target_len);
+
 extern void complete(void *obj, char *error);
 
 extern void fetch_complete(void *completable, char *exception);

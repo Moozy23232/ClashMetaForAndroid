@@ -47,6 +47,7 @@ class ProxyGroupHostTest {
     private val activity = controller.get()
 
     @After fun tearDown() {
+        ShadowChoreographer.setPaused(false)
         controller.pause().stop().destroy()
     }
 
@@ -62,6 +63,7 @@ class ProxyGroupHostTest {
     }
 
     private fun setup(rtl: Boolean = false, initial: Int = 0, delayed: Int = -1, grid: Boolean = false) {
+        ShadowChoreographer.setPaused(false)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val info = activity.applicationInfo
@@ -206,9 +208,11 @@ class ProxyGroupHostTest {
         assertEquals(0, nodeClicks)
     }
 
+    private var touchDownTime = 0L
     private fun touch(action: Int, x: Float) {
         val t = SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(t, t, action, x, 80f, 0)
+        if (action == MotionEvent.ACTION_DOWN) touchDownTime = t
+        val event = MotionEvent.obtain(touchDownTime, t, action, x, 80f, 0)
         host.dispatchTouchEvent(event)
         event.recycle()
         frames(1)

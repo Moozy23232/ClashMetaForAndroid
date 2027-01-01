@@ -32,6 +32,7 @@ class DashboardDetailTest {
     private val activity = controller.get()
 
     @org.junit.After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
         controller.pause().stop().destroy()
     }
 
@@ -231,8 +232,30 @@ class DashboardDetailTest {
             val sheet = ProfileSwitcherSheet(screen.context, choices, {}, calls::add)
             sheet.layoutDirection = screen.layoutDirection
             sheet.place(320)
+            if (android.os.Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                val outDir = java.io.File(dir).apply { mkdirs() }
+                val bmp = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.drawColor(screen.context.resolveThemedColor(R.attr.dashCard))
+                sheet.draw(canvas)
+                val name = if (rtl) "profile_switcher_dark_rtl.png" else "profile_switcher_light_ltr.png"
+                java.io.File(outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             val list = sheet.getChildAt(sheet.childCount - 1) as RecyclerView
-            val active = list.findViewHolderForAdapterPosition(0)!!.itemView
+            val active = list.findViewHolderForAdapterPosition(0)!!.itemView as ViewGroup
+            val textColumn = active.getChildAt(0) as ViewGroup
+            val activeTitle = textColumn.getChildAt(0) as TextView
+            val activeType = textColumn.getChildAt(1) as TextView
+            val check = active.getChildAt(1)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, activeTitle.textAlignment)
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, activeType.textAlignment)
+            if (rtl) {
+                assertTrue("checkmark should stay left of text column in RTL", check.right <= textColumn.left)
+                assertTrue("title should right-align in RTL", activeTitle.layout.getLineRight(0) >= activeTitle.width - 2)
+            } else {
+                assertTrue("checkmark should stay right of text column in LTR", check.left >= textColumn.right)
+            }
             assertTrue(active.isSelected)
             assertFalse(active.isClickable)
             assertTrue(calls.isEmpty())

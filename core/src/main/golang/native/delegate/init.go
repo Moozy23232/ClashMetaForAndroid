@@ -45,7 +45,9 @@ func Init(home, versionName, gitVersion string, platformVersion int) {
 		owners.Remember(metadata, uid)
 		pkg := app.QueryAppByUid(uid)
 
-		log.Debugln("[PKG] %s --> %s by %d[%s]", metadata.SourceAddress(), metadata.RemoteAddress(), uid, pkg)
+		if log.Level() == log.DEBUG {
+			log.Debugln("[PKG] %s --> %s by %d[%s]", metadata.SourceAddress(), metadata.RemoteAddress(), uid, pkg)
+		}
 
 		return pkg, nil
 	}

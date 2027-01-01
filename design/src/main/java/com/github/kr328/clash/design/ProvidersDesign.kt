@@ -32,13 +32,13 @@ class ProvidersDesign(
     }
 
     suspend fun notifyUpdated(index: Int) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             adapter.notifyUpdated(index)
         }
     }
 
     suspend fun notifyChanged(index: Int) {
-        withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main.immediate) {
             adapter.notifyChanged(index)
         }
     }

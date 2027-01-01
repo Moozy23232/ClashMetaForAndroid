@@ -2,6 +2,9 @@ package com.github.kr328.clash.design.view
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.os.Looper
 import android.view.View
@@ -14,6 +17,7 @@ import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.preference.preferenceScreen
 import com.github.kr328.clash.design.preference.switch
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.service.PreferenceProvider
 import com.github.kr328.clash.service.store.ServiceStore
 import kotlinx.coroutines.MainScope
@@ -27,12 +31,15 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w390dp-h844dp-mdpi")
 class NetworkSettingsTest {
     private val controller = Robolectric.buildActivity(Activity::class.java).setup()
@@ -152,5 +159,31 @@ class NetworkSettingsTest {
         await { writes.size == 3 }
         assertEquals(listOf(true, false, true), writes.toList())
         assertEquals(1, reads.get())
+    }
+
+    @Test fun darkLtrAndRtlRenderCleanly() {
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() } ?: return
+        val outDir = File(dir).apply { mkdirs() }
+        activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        activity.setTheme(R.style.AppThemeDark)
+        ui.enableVpn = true
+        for (rtl in listOf(false, true)) {
+            val (master, vpn, access) = show(false)
+            page.root.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            page.root.measure(
+                View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY),
+            )
+            page.root.layout(0, 0, 390, 844)
+            assertEquals(1, master.childCount)
+            assertTrue(vpn.childCount >= 5 && access.childCount == 2)
+            val bmp = Bitmap.createBitmap(390, 844, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.drawColor(activity.resolveThemedColor(R.attr.dashBackground))
+            page.root.draw(canvas)
+            val name = if (rtl) "network_settings_dark_rtl.png" else "network_settings_dark_ltr.png"
+            File(outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
     }
 }

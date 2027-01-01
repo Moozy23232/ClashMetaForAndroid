@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.util.resolveThemedColor
+import com.github.kr328.clash.design.view.configureSingleLineStartAligned
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,8 +178,8 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         background = null
         textSize = 15f
         isSingleLine = true
-        ellipsize = TextUtils.TruncateAt.END
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        configureSingleLineStartAligned()
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         isSaveEnabled = false
         minHeight = dp(48)
@@ -291,7 +292,10 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         bar.addView(tool(R.id.requests_back, R.drawable.ic_baseline_arrow_back, R.string.close) {
             (context as? Activity)?.finish()
         })
-        bar.addView(label(23, primary, true).apply { setText(R.string.requests_title) }, weight())
+        bar.addView(label(23, primary, true).apply {
+            setText(R.string.requests_title)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }, weight())
         bar.addView(tool(R.id.requests_help, R.drawable.ic_baseline_info, R.string.requests_help) {
             message(context.getString(R.string.requests_help), context.getString(R.string.requests_explain))
         })
@@ -626,8 +630,9 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
             top.addView(icon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
             val info = row(true)
             top.addView(info, weight())
+            for (field in listOf(host, chain, name, traffic)) field.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             val details = if (largeType) {
-                for (field in listOf(host, time, chain, name, traffic)) field.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                time.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 info.addView(host, MATCH_PARENT, WRAP_CONTENT)
                 info.addView(time, MATCH_PARENT, WRAP_CONTENT)
                 container
@@ -703,6 +708,7 @@ class RequestsDesign(context: Context) : Design<RequestsDesign.Action>(context) 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
             if (type == 1) ConnectionHolder(row(largeType)) else Heading(label(13, secondary).apply {
                 maxLines = 4
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 setPadding(dp(8), dp(9), dp(8), dp(8))
                 layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             })

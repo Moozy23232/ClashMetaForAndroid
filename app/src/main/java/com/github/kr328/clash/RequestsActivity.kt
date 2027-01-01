@@ -74,11 +74,12 @@ internal class RequestFeed(
     },
 ) {
     private val pm = context.packageManager
+    private data class AppKey(val uid: Int, val process: String)
     private data class App(
         val process: String, val label: String, val icon: Drawable.ConstantState?,
         val expires: Long = Long.MAX_VALUE,
     )
-    private val apps = LruCache<String, App>(64)
+    private val apps = LruCache<AppKey, App>(64)
     private var session = ""
     private var cursor = 0L
     private val history = ArrayDeque<ObservedConnection>()
@@ -86,10 +87,9 @@ internal class RequestFeed(
     // previous diff is still running. Rebuild only on a cursor change or session reset.
     private var orderedHistory: List<ObservedConnection>? = null
 
-    private fun app(uid: Int, process: String): App {
-        if (uid <= 0 && process.isEmpty()) return App("", "", null)
-        val key = "$uid:$process"
-        val now = SystemClock.elapsedRealtime()
+    private fun app(uid: Int, process: String, now: Long): App {
+        if (uid <= 0 && process.isEmpty()) return EMPTY_APP
+        val key = AppKey(uid, process)
         apps.get(key)?.takeIf { it.expires > now }?.let { return it }
         val found = runCatching {
             // The core may report a package, package:service or a shared UID
@@ -116,15 +116,20 @@ internal class RequestFeed(
         return found
     }
 
-    private fun parse(raw: String): ObservedConnection {
+    private fun parse(raw: String, now: Long): ObservedConnection {
         val row = JSONObject(raw)
         val uid = row.optInt("uid")
-        val app = app(uid, row.optString("process"))
+        val app = app(uid, row.optString("process"), now)
         val path = row.optJSONArray("path")
+        val net = when (val rawNet = row.getString("net")) {
+            "tcp", "TCP" -> "TCP"
+            "udp", "UDP" -> "UDP"
+            else -> rawNet.uppercase(java.util.Locale.ROOT)
+        }
         return ObservedConnection(
             row.getString("id"), row.getLong("start"), row.getLong("seen"),
             row.optString("host"), row.optString("ip"), row.optInt("port"),
-            row.getString("net").uppercase(), app.process, uid, app.label, app.icon,
+            net, app.process, uid, app.label, app.icon,
             row.optString("rule"), row.optString("payload"),
             if (path == null) emptyList() else List(path.length()) { path.getString(it) },
             when (row.optString("route")) {
@@ -162,15 +167,16 @@ internal class RequestFeed(
                 reset()
                 return RequestScreen(error = R.string.requests_offline)
             }
+            val now = SystemClock.elapsedRealtime()
             val token = requireNotNull(first.getString("session"))
             if (session != token) reset(token)
-            val live = first.getStringArrayList("live").orEmpty().map(::parse)
+            val live = first.getStringArrayList("live").orEmpty().map { parse(it, now) }
             var page = first
             // Bound the number of catch-up IPC calls even on an invalid page sequence.
             var chunks = 0
             while (true) {
                 require(page.getString("session") == session)
-                val rows = page.getStringArrayList("ended").orEmpty().map(::parse)
+                val rows = page.getStringArrayList("ended").orEmpty().map { parse(it, now) }
                 val next = page.getLong("cursor")
                 val gap = next - rows.size != cursor
                 if (gap || rows.isNotEmpty()) orderedHistory = null
@@ -199,5 +205,9 @@ internal class RequestFeed(
             // Never log a Binder exception with the content of a connection row.
             return RequestScreen(error = R.string.requests_error)
         }
+    }
+
+    private companion object {
+        val EMPTY_APP = App("", "", null)
     }
 }

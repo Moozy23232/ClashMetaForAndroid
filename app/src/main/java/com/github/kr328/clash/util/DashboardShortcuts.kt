@@ -35,6 +35,7 @@ internal class DashboardShortcuts(
     private val running: () -> Boolean,
     private val loadOffline: suspend () -> List<OfflineGroup>,
     selected: (String, String, Boolean) -> Unit,
+    private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     private var dialog: AppBottomSheetDialog? = null
     private var loading: Job? = null
@@ -55,7 +56,10 @@ internal class DashboardShortcuts(
         loading = null
         val old = dialog
         dialog = null
-        old?.dismiss()
+        if (old != null) {
+            onVisibilityChanged(false)
+            old.dismiss()
+        }
     }
 
     private fun show(view: DashboardSheet) {
@@ -68,9 +72,11 @@ internal class DashboardShortcuts(
                 dialog = null
                 loading?.cancel()
                 loading = null
+                onVisibilityChanged(false)
             }
         }
         sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onVisibilityChanged(true)
         sheet.show()
     }
 

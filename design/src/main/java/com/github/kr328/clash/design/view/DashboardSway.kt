@@ -1,18 +1,23 @@
 package com.github.kr328.clash.design.view
 
 import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.animation.LinearInterpolator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.github.kr328.clash.common.compat.registerReceiverCompat
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -25,9 +30,14 @@ internal class DashboardSway(private val list: DashboardList) {
     private var watching = false
     private var editing = false
     private val settings = list.context.contentResolver
+    private val powerManager = list.context.getSystemService(PowerManager::class.java)
     private val scaleChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = sync()
     }
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = sync()
+    }
+    private val powerFilter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
     private val clock = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 5120L
         repeatCount = ValueAnimator.INFINITE
@@ -53,14 +63,21 @@ internal class DashboardSway(private val list: DashboardList) {
     }
 
     fun sync() {
-        val active = attached && editing && list.pageSelected && list.windowVisibility == View.VISIBLE &&
+        val active = attached && editing && list.pageSelected && !list.occluded &&
+            list.windowVisibility == View.VISIBLE &&
             lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false
         if (active != watching) {
             if (active) {
                 settings.registerContentObserver(
                     Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, scaleChanged)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    list.context.registerReceiver(powerReceiver, powerFilter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    list.context.registerReceiverCompat(powerReceiver, powerFilter)
+                }
             } else {
                 settings.unregisterContentObserver(scaleChanged)
+                runCatching { list.context.unregisterReceiver(powerReceiver) }
             }
             watching = active
         }
@@ -73,6 +90,7 @@ internal class DashboardSway(private val list: DashboardList) {
     }
 
     private fun animationsEnabled(): Boolean {
+        if (powerManager?.isPowerSaveMode == true) return false
         if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return false
         return Settings.Global.getFloat(settings, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }

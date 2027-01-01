@@ -197,6 +197,17 @@ class DashboardControlsTest {
                 assertTrue(field.right <= (field.parent as View).width)
             }
             assertEquals(idleHeight, card.height)
+            if (dark && width == 360 && scale == 1f && Build.VERSION.SDK_INT == 35) System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                val outDir = java.io.File(dir).apply { mkdirs() }
+                val bmp = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val tv = android.util.TypedValue()
+                ctx.theme.resolveAttribute(R.attr.dashBackground, tv, true)
+                canvas.drawColor(tv.data)
+                card.draw(canvas)
+                java.io.File(outDir, "status_card_running_dark.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+            }
             row.performClick()
             info.performClick()
             status.setExit("Checking", true, null, null, null, null)

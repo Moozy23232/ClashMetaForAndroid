@@ -149,6 +149,35 @@ class SettingsSectionTest {
                     flush()
                     assertEquals(provider.bottom, logs.top)
                 }
+                if (android.os.Build.VERSION.SDK_INT == 35 && dark && rtl && width == 390) {
+                    System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { dir ->
+                        provider.visibility = View.VISIBLE
+                        val bar = root.required<ActivityBarLayout>(R.id.activity_bar_layout)
+                        bar.setBackgroundColor(ctx.resolveThemedColor(R.attr.dashBackground))
+                        val scroll = root.required<android.widget.ScrollView>(R.id.scroll_root)
+                        val content = scroll.getChildAt(0)
+                        val prevPad = intArrayOf(content.paddingLeft, content.paddingTop, content.paddingRight, content.paddingBottom)
+                        content.setPadding(0, ctx.resources.getDimensionPixelSize(R.dimen.toolbar_height), 0, ctx.dp(24))
+                        flush()
+                        root.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(820, View.MeasureSpec.EXACTLY),
+                        )
+                        root.layout(0, 0, width, 820)
+                        scroll.scrollTo(0, (content.height - scroll.height).coerceAtLeast(0))
+                        val shot = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(shot)
+                        canvas.drawColor(ctx.resolveThemedColor(R.attr.dashBackground))
+                        root.draw(canvas)
+                        java.io.File(dir).apply { mkdirs() }
+                            .resolve("tools_update_badge_dark_rtl.png")
+                            .outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        shot.recycle()
+                        content.setPadding(prevPad[0], prevPad[1], prevPad[2], prevPad[3])
+                        scroll.scrollTo(0, 0)
+                        bar.background = null
+                    }
+                }
                 val bitmap = Bitmap.createBitmap(width, 820, Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
                 bitmap.recycle()

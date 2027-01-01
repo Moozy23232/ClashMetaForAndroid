@@ -51,7 +51,7 @@ suspend fun Context.withModelProgressBar(block: suspend ModelProgressBarScope.()
 
     val scopeImpl = object : ModelProgressBarScope {
         override suspend fun configure(block: suspend ModelProgressBarConfigure.() -> Unit) {
-            withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main.immediate) {
                 configureImpl.block()
             }
         }

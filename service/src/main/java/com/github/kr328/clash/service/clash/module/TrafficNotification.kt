@@ -26,6 +26,30 @@ internal fun Context.canShowTraffic(): Boolean {
     return channel.importance != NotificationManager.IMPORTANCE_NONE
 }
 
+internal class NotificationVisibilityGate(
+    private val clock: () -> Long,
+    private val check: () -> Boolean,
+    private val ttlMs: Long = 10_000L,
+) {
+    private var cached = false
+    private var valid = false
+    private var checkedAt = 0L
+
+    fun invalidate() {
+        valid = false
+    }
+
+    fun get(): Boolean {
+        val now = clock()
+        if (!valid || now - checkedAt >= ttlMs || now < checkedAt) {
+            cached = check()
+            checkedAt = now
+            valid = true
+        }
+        return cached
+    }
+}
+
 internal class TrafficNotification(
     private val context: Context,
     private val interactive: () -> Boolean,

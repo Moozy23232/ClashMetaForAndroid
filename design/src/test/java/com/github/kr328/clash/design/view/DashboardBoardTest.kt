@@ -20,6 +20,7 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.design.util.applyDashHeaderScrim
 import com.github.kr328.clash.design.util.resolveThemedColor
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,10 @@ class DashboardBoardTest {
     private val controller = Robolectric.buildActivity(Activity::class.java).setup()
     private val activity = controller.get()
 
-    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
+    @org.junit.After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        controller.pause().stop().destroy()
+    }
     private lateinit var screen: View
     private lateinit var status: DashboardStatus
     private lateinit var widgets: DashboardWidgets
@@ -1173,6 +1177,119 @@ class DashboardBoardTest {
             for (surface in listOf(R.attr.dashCard, R.attr.dashCardInner, R.attr.dashNodeSurface)) {
                 for (ink in listOf(R.attr.dashTextPrimary, R.attr.dashTextSecondary, R.attr.dashDelayGood,
                     R.attr.dashDelayWarn, R.attr.dashDelayBad)) pair(ink, surface)
+            }
+        }
+    }
+
+    @Test fun ambientMotionPausesWhenSheetOccludesOrBatterySaverIsActive() {
+        setup(390, dark = true)
+        val board = list as DashboardList
+        val button = child(R.id.power_button) as StatusPowerButton
+        assertTrue(button.rotating)
+        assertTrue(button.motionScale > 0f)
+
+        // Sheet occlusion stops ambient motion immediately and resumes on dismissal.
+        board.occluded = true
+        assertFalse(button.rotating)
+        assertEquals(0f, button.motionScale, 0f)
+        board.occluded = false
+        assertTrue(button.rotating)
+        assertTrue(button.motionScale > 0f)
+
+        // Battery Saver stops ambient motion upon broadcast and resumes once disabled.
+        val powerManager = screen.context.getSystemService(android.os.PowerManager::class.java)
+        val shadowPower = shadowOf(powerManager)
+        try {
+            shadowPower.setIsPowerSaveMode(true)
+            screen.context.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+            idle(32)
+            assertFalse(button.rotating)
+            assertEquals(0f, button.motionScale, 0f)
+        } finally {
+            shadowPower.setIsPowerSaveMode(false)
+            screen.context.sendBroadcast(android.content.Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+            idle(32)
+        }
+        assertTrue(button.rotating)
+        assertTrue(button.motionScale > 0f)
+    }
+
+    @Test fun rtlValuesAlignUnderHeadersAndDumpOptionalScreenshots() {
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        fun dump(name: String, w: Int, scale: Float, rtl: Boolean, dark: Boolean): Bitmap {
+            setup(w, scale = scale, rtl = rtl, dark = dark)
+            val bmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+            screen.draw(Canvas(bmp))
+            if (dir != null) {
+                java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+            return bmp
+        }
+
+        val rtlBmp = dump("dashboard_rtl_fixed.png", 720, 1f, rtl = true, dark = false)
+        try {
+            val org = child(R.id.exit_probe_org) as android.widget.TextView
+            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, org.textAlignment)
+            assertNotNull(org.layout)
+            assertTrue(
+                "expected LTR value aligned to RTL start edge: right=${org.layout.getLineRight(0)} width=${org.width}",
+                org.layout.getLineRight(0) >= org.width - 8f
+            )
+            // Verify actual rendered text pixels appear near the right edge of exit_probe_org.
+            val loc = IntArray(2)
+            org.getLocationInWindow(loc)
+            val bg = screen.context.resolveThemedColor(R.attr.dashCard)
+            var maxInkX = -1
+            for (y in loc[1] until (loc[1] + org.height).coerceAtMost(rtlBmp.height)) {
+                for (x in loc[0] until (loc[0] + org.width).coerceAtMost(rtlBmp.width)) {
+                    if (rtlBmp.getPixel(x, y) != bg) maxInkX = maxOf(maxInkX, x - loc[0])
+                }
+            }
+            assertTrue("expected RTL ink near right edge: maxInkX=$maxInkX width=${org.width}", maxInkX >= org.width * 3 / 4)
+        } finally {
+            rtlBmp.recycle()
+        }
+
+        if (dir != null) {
+            dump("dashboard_dark_fixed.png", 390, 1f, rtl = false, dark = true).recycle()
+            dump("dashboard_large_fixed.png", 320, 2f, rtl = false, dark = false).recycle()
+            if (android.os.Build.VERSION.SDK_INT == 35) {
+                setup(390, scale = 1f, rtl = true, dark = true)
+                child(R.id.widget_edit).performClick()
+                idle(32)
+                // Remove one removable card so both the drag/addable hint and an add row are visible.
+                val firstHolder = list.findViewHolderForAdapterPosition(1)
+                val box = (firstHolder?.itemView as? ViewGroup)?.getChildAt(0) as? ViewGroup
+                val removeButton = box?.let { b ->
+                    (0 until b.childCount).map { b.getChildAt(it) }
+                        .filterIsInstance<android.widget.ImageButton>().firstOrNull()
+                }
+                removeButton?.performClick()
+                idle(32)
+                val adapter = checkNotNull(list.adapter)
+                list.scrollToPosition(adapter.itemCount - 1)
+                idle(32)
+                val hintPos = (0 until list.childCount)
+                    .map { list.getChildAt(it) }
+                    .flatMap { row ->
+                        val frame = (row as? ViewGroup)?.getChildAt(0) as? ViewGroup
+                        if (frame != null) (0 until frame.childCount).map { frame.getChildAt(it) } else emptyList()
+                    }
+                    .filterIsInstance<android.widget.TextView>()
+                    .firstOrNull { it.text.contains(screen.context.getString(R.string.widget_drag)) }
+                assertNotNull("expected edit-mode drag hint", hintPos)
+                assertEquals(View.TEXT_ALIGNMENT_VIEW_START, hintPos!!.textAlignment)
+                child(R.id.dash_header).applyDashHeaderScrim()
+                val editBmp = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+                val editCanvas = Canvas(editBmp)
+                editCanvas.drawColor(screen.context.resolveThemedColor(R.attr.dashBackground))
+                screen.draw(editCanvas)
+                java.io.FileOutputStream(java.io.File(dir, "dashboard_edit_dark_rtl.png")).use { out ->
+                    editBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                editBmp.recycle()
             }
         }
     }

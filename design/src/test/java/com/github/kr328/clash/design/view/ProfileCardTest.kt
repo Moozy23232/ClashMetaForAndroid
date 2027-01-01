@@ -138,6 +138,17 @@ class ProfileCardTest {
                 assertEquals(listOf(data[0], data[0]), menu)
                 val bitmap = Bitmap.createBitmap(width, 720, Bitmap.Config.ARGB_8888)
                 root.draw(Canvas(bitmap))
+                val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+                if (dir != null && dark && ((width == 390 && !rtl) || (width == 720 && rtl) || (width == 320 && !rtl))) {
+                    val name = when {
+                        width == 320 -> "profiles_large_ltr.png"
+                        rtl -> "profiles_dark_rtl.png"
+                        else -> "profiles_dark_ltr.png"
+                    }
+                    java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                }
                 bitmap.recycle()
                 card.bind(data[2].copy(total = 2, download = Long.MAX_VALUE, upload = 4), {}, {})
                 assertFalse(card.isSelected)

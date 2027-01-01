@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launch_name_meta" translatable="false">@string/application_name_meta</string>
+    <string name="launch_name_alpha" translatable="false">@string/application_name_meta</string>
+    <string name="application_name_meta" translatable="false">Clash Meta Sigma</string>
+    <string name="application_name_alpha" translatable="false">@string/application_name_meta</string>
+</resources>

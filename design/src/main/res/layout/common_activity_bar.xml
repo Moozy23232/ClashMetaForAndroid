@@ -27,6 +27,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:textAlignment="viewStart"
         android:textColor="?attr/dashTextPrimary"
         android:textSize="24sp"
         android:textStyle="bold" />

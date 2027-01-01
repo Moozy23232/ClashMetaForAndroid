@@ -123,9 +123,8 @@ class GlassBackdropView @JvmOverloads constructor(
     private var offsetX = Int.MIN_VALUE
     private var offsetY = Int.MIN_VALUE
     private var positionObserver: ViewTreeObserver? = null
-    private val positionListener = ViewTreeObserver.OnPreDrawListener {
-        if (updatePosition()) invalidate()
-        true
+    private val positionListener = ViewTreeObserver.OnGlobalLayoutListener {
+        if (isShown && width > 0 && height > 0 && updatePosition()) invalidate()
     }
 
     fun bind(source: GlassBackdropSource, backgroundColor: Int) {
@@ -143,7 +142,7 @@ class GlassBackdropView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        positionObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(positionListener)
+        positionObserver?.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(positionListener)
         positionObserver = null
         source?.onContentAvailable = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) renderer?.release()
@@ -156,7 +155,7 @@ class GlassBackdropView @JvmOverloads constructor(
         source?.onContentAvailable = { postInvalidateOnAnimation() }
         if (positionObserver?.isAlive == true) return
         positionObserver = viewTreeObserver.also {
-            it.addOnPreDrawListener(positionListener)
+            it.addOnGlobalLayoutListener(positionListener)
         }
     }
 
@@ -199,7 +198,7 @@ class GlassBackdropView @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated) return false
         val content = source?.hardware?.node ?: return false
         if (!content.hasDisplayList()) return false
-        updatePosition()
+        if (offsetX == Int.MIN_VALUE || offsetY == Int.MIN_VALUE) updatePosition()
         if (offsetX == Int.MIN_VALUE || offsetY == Int.MIN_VALUE) return false
         renderer?.draw(canvas, content, width, height, offsetX, offsetY, clearColor)
         return true

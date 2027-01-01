@@ -251,6 +251,22 @@ class ToolsHubTest {
                 assertTrue(root.required<View>(R.id.tool_check_update).required<View>(R.id.available_badge).isShown)
                 val image = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
                 body.draw(Canvas(image))
+                val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+                if (dir != null && dark && ((width == 390 && !rtl) || (width == 720 && rtl) || (width == 320 && !rtl))) {
+                    val name = when {
+                        width == 320 -> "tools_large_ltr.png"
+                        rtl -> "tools_dark_rtl.png"
+                        else -> "tools_dark_ltr.png"
+                    }
+                    val full = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(full)
+                    root.background?.let { it.setBounds(0, 0, body.width, body.height); it.draw(canvas) }
+                    body.draw(canvas)
+                    java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                        full.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    full.recycle()
+                }
                 image.recycle()
                 scroll.scrollTo(0, body.height)
                 flush()

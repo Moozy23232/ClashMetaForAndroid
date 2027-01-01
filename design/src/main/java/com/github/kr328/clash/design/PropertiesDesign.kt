@@ -62,7 +62,7 @@ class PropertiesDesign(context: Context) : Design<PropertiesDesign.Request>(cont
     }
 
     suspend fun requestExitWithoutSaving(): Boolean {
-        return withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine { ctx ->
                 val dialog = MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.exit_without_save)

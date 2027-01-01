@@ -3,6 +3,7 @@ package com.github.kr328.clash.service.clash.module
 import android.app.Service
 import android.net.*
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
@@ -34,10 +35,10 @@ class NetworkObserveModule(
 
     private class NetworkInfo(
         @Volatile var priority: Int? = null,
-        @Volatile var losingMs: Long = 0,
+        @Volatile var losingMs: Long = Long.MIN_VALUE,
         @Volatile var dnsList: List<InetAddress> = emptyList()
     ) {
-        fun isAvailable(): Boolean = losingMs < System.currentTimeMillis()
+        fun isAvailable(): Boolean = losingMs < SystemClock.elapsedRealtime()
     }
 
     private val networkInfos = ConcurrentHashMap<Network, NetworkInfo>()
@@ -61,7 +62,7 @@ class NetworkObserveModule(
 
         override fun onLosing(network: Network, maxMsToLive: Int) {
             Log.i("NetworkObserve onLosing network=$network")
-            networkInfos[network]?.losingMs = System.currentTimeMillis() + maxMsToLive
+            networkInfos[network]?.losingMs = SystemClock.elapsedRealtime() + maxMsToLive
             notifyDnsChange()
 
             networks?.trySend(network)

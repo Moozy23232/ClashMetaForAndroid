@@ -120,8 +120,14 @@ class ProfileQuickSheet(
                         val side = context.dp(14)
                         val vertical = context.dp(9)
                         setPadding(side, vertical, side, vertical)
-                        addView(context.widgetText(21, true).apply { text = stat.second.toString() })
-                        addView(context.widgetText(13).apply { setText(stat.first) })
+                        addView(context.widgetText(21, true).apply {
+                            text = stat.second.toString()
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        })
+                        addView(context.widgetText(13).apply {
+                            setText(stat.first)
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        })
                     }
                     row.addView(tile, LayoutParams(0, MATCH_PARENT, 1f).apply {
                         if (index > 0) marginStart = context.dp(8)
@@ -135,7 +141,10 @@ class ProfileQuickSheet(
         if (profile.usage != null || profile.expiry != null) {
             section(R.string.sheet_subscription)
             profile.usage?.let { usage ->
-                content.addView(context.widgetText(16, true).apply { text = usage })
+                content.addView(context.widgetText(16, true).apply {
+                    text = usage
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                })
                 profile.progress?.let { level ->
                     content.addView(UsageBarView(context).apply { usageProgress = level },
                         LayoutParams(MATCH_PARENT, context.dp(22)))
@@ -158,7 +167,10 @@ class ProfileQuickSheet(
     }
 
     private fun section(label: Int) {
-        content.addView(context.widgetText(16, true).apply { setText(label) },
+        content.addView(context.widgetText(16, true).apply {
+            setText(label)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        },
             LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = context.dp(6)
                 bottomMargin = context.dp(6)
@@ -169,7 +181,10 @@ class ProfileQuickSheet(
         content.addView(LinearLayout(context).apply {
             minimumHeight = context.dp(44)
             gravity = Gravity.CENTER_VERTICAL
-            addView(context.widgetText(14).apply { setText(label) }, LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(context.widgetText(14).apply {
+                setText(label)
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            }, LayoutParams(0, WRAP_CONTENT, 1f))
             addView(context.widgetText(14, true).apply {
                 text = value
                 gravity = Gravity.END
@@ -223,11 +238,14 @@ class GroupQuickSheet(
         list.layoutManager = manager
         list.adapter = nodes
         list.itemAnimator = null
+        list.isVerticalFadingEdgeEnabled = true
+        list.setFadingEdgeLength(context.dp(18))
         addView(list, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val footer = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         input.apply {
             hint = context.getString(R.string.sheet_nodes)
             setSingleLine(true)
+            configureSingleLineStartAligned()
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             textSize = 15f
             minimumHeight = context.dp(52)

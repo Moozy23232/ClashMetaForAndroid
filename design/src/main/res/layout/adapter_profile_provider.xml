@@ -38,16 +38,18 @@
             android:orientation="vertical">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@{provider.name}"
+                android:textAlignment="viewStart"
                 android:textAppearance="@style/SectionEntryTitle" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/item_text_margin"
                 android:text="@{provider.summary}"
+                android:textAlignment="viewStart"
                 android:textAppearance="@style/SectionEntryDetail" />
         </LinearLayout>
 

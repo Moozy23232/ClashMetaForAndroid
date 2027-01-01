@@ -45,6 +45,7 @@ class LogcatDesignTest {
     private fun flush() = shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
 
     private fun open(live: Boolean) {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         activity.setTheme(R.style.AppThemeDark)
         activity.setTitle(R.string.logcat)
         screen = LogcatDesign(activity, live)
@@ -116,6 +117,38 @@ class LogcatDesignTest {
         val warning = row(2).child<TextView>(R.id.level_view).currentTextColor
         val error = row(3).child<TextView>(R.id.level_view).currentTextColor
         assertEquals(3, setOf(neutral, warning, error).size)
+        val dir = System.getProperty("cmfa.screenshotDir")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        if (dir != null) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 390, 844)
+            val bmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            java.io.FileOutputStream(java.io.File(dir, "logcat_dark.png")).use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bmp.recycle()
+            val rtlScreen = LogcatDesign(activity, false)
+            try {
+                rtlScreen.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                activity.setContentView(rtlScreen.root)
+                rtlScreen.patchMessages(List(25, ::sample), 0)
+                flush()
+                rtlScreen.root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+                rtlScreen.root.layout(0, 0, 390, 844)
+                val rtlBmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                rtlScreen.root.draw(android.graphics.Canvas(rtlBmp))
+                java.io.FileOutputStream(java.io.File(dir, "logcat_dark_rtl.png")).use { out ->
+                    rtlBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                rtlBmp.recycle()
+            } finally {
+                rtlScreen.cancel()
+                activity.setContentView(root)
+                flush()
+            }
+        }
         list.scrollToPosition(1200)
         flush()
         val message = row(1200)

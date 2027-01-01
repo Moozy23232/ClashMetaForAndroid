@@ -8,5 +8,6 @@
         android:paddingBottom="6dp"
         android:paddingStart="@dimen/section_inset"
         android:paddingEnd="@dimen/item_tailing_margin"
+        android:textAlignment="viewStart"
         android:textAppearance="@style/SectionLabel" />
 </layout>

@@ -15,6 +15,9 @@ import (
 )
 
 func logDns(cfg *config.RawConfig) {
+	if !log.Enabled(log.INFO) {
+		return
+	}
 	bytes, err := yaml.Marshal(&cfg.DNS)
 	if err != nil {
 		log.Warnln("Marshal dns: %s", err.Error())

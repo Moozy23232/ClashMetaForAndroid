@@ -56,6 +56,7 @@ internal class AccessList(
         private set
 
     init {
+        input.configureSingleLineStartAligned()
         list.itemAnimator = null
         list.layoutManager = manager
         list.adapter = rows

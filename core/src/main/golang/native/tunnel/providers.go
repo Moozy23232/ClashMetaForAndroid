@@ -23,45 +23,47 @@ type UpdatableProvider interface {
 	UpdatedAt() time.Time
 }
 
-func QueryProviders() []*Provider {
-	r := tunnel.RuleProviders()
-	p := tunnel.Providers()
-
-	providers := make([]provider.Provider, 0, len(r)+len(p))
-
-	for _, rule := range r {
-		if rule.VehicleType() == provider.Compatible {
+func appendProviders[P provider.Provider](backing []Provider, result []*Provider, m map[string]P) ([]Provider, []*Provider) {
+	for _, p := range m {
+		if p.VehicleType() == provider.Compatible {
 			continue
 		}
-
-		providers = append(providers, rule)
-	}
-
-	for _, proxy := range p {
-		if proxy.VehicleType() == provider.Compatible {
-			continue
+		var updatedAt int64
+		if s, ok := any(p).(UpdatableProvider); ok {
+			updatedAt = s.UpdatedAt().UnixMilli()
 		}
-
-		providers = append(providers, proxy)
-	}
-
-	result := make([]*Provider, 0, len(providers))
-
-	for _, p := range providers {
-		updatedAt := time.Time{}
-
-		if s, ok := p.(UpdatableProvider); ok {
-			updatedAt = s.UpdatedAt()
-		}
-
-		result = append(result, &Provider{
+		backing = append(backing, Provider{
 			Name:        p.Name(),
 			VehicleType: p.VehicleType().String(),
 			Type:        p.Type().String(),
-			UpdatedAt:   updatedAt.UnixNano() / 1000 / 1000,
+			UpdatedAt:   updatedAt,
 		})
+		result = append(result, &backing[len(backing)-1])
 	}
+	return backing, result
+}
 
+func countActiveProviders[P provider.Provider](m map[string]P) int {
+	n := 0
+	for _, p := range m {
+		if p.VehicleType() != provider.Compatible {
+			n++
+		}
+	}
+	return n
+}
+
+func QueryProviders() []*Provider {
+	r := tunnel.RuleProviders()
+	p := tunnel.Providers()
+	count := countActiveProviders(r) + countActiveProviders(p)
+	if count == 0 {
+		return []*Provider{}
+	}
+	backing := make([]Provider, 0, count)
+	result := make([]*Provider, 0, count)
+	backing, result = appendProviders(backing, result, r)
+	_, result = appendProviders(backing, result, p)
 	return result
 }
 

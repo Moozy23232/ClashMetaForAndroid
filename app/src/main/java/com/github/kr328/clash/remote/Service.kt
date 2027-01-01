@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.SystemClock
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.service.RemoteService
@@ -17,7 +18,7 @@ class Service(private val context: Application, val crashed: () -> Unit) {
     val remote = Resource<IRemoteService>()
 
     private val connection = object : ServiceConnection {
-        private var lastCrashed: Long = -1
+        private var lastCrashed: Long = Long.MIN_VALUE
 
         override fun onServiceConnected(name: ComponentName?, service: IBinder) {
             remote.set(service.unwrap(IRemoteService::class))
@@ -26,13 +27,14 @@ class Service(private val context: Application, val crashed: () -> Unit) {
         override fun onServiceDisconnected(name: ComponentName?) {
             remote.set(null)
 
-            if (System.currentTimeMillis() - lastCrashed < TOGGLE_CRASHED_INTERVAL) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastCrashed != Long.MIN_VALUE && now - lastCrashed < TOGGLE_CRASHED_INTERVAL) {
                 unbind()
 
                 crashed()
             }
 
-            lastCrashed = System.currentTimeMillis()
+            lastCrashed = now
             Log.w("RemoteService killed or crashed")
         }
     }

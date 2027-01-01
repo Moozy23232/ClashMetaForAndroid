@@ -77,7 +77,7 @@ abstract class BaseActivity<D : Design<*>> : AppCompatActivity(),
     suspend fun <I, O> startActivityForResult(
         contracts: ActivityResultContract<I, O>,
         input: I,
-    ): O = withContext(Dispatchers.Main) {
+    ): O = withContext(Dispatchers.Main.immediate) {
         val requestKey = nextRequestKey.getAndIncrement().toString()
 
         ActivityResultLifecycle().use { lifecycle, start ->

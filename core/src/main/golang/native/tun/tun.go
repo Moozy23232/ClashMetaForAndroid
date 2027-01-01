@@ -64,8 +64,10 @@ func Start(fd int, stack, gateway, portal, dns string) (io.Closer, error) {
 		FileDescriptor:      fd,
 	}
 
-	tunOptions, _ := json.Marshal(options)
-	log.Debugln(string(tunOptions))
+	if log.Enabled(log.DEBUG) {
+		tunOptions, _ := json.Marshal(options)
+		log.Debugln(string(tunOptions))
+	}
 
 	listener, err := sing_tun.New(options, tunnel.Tunnel)
 	if err != nil {
