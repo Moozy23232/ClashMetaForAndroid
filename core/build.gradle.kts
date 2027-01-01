@@ -191,19 +191,37 @@ val prepareFakeIpOverlay = tasks.register<Exec>("prepareFakeIpOverlay") {
 
 val receiveTools = file("overlays/udp_receive")
 val receiveOutput = layout.buildDirectory.dir("generated/udp_receive").get().asFile
-val combinedOverlay = receiveOutput.resolve("overlay.json")
+val receiveOverlay = receiveOutput.resolve("overlay.json")
 val prepareReceiveOverlay = tasks.register<Exec>("prepareReceiveOverlay") {
     dependsOn(prepareFakeIpOverlay)
     inputs.files(pairSource.resolve("common/net/packet/packet_posix.go"), pairOverlay)
     inputs.dir(receiveTools)
-    outputs.file(combinedOverlay)
+    outputs.file(receiveOverlay)
     workingDir(receiveTools)
     commandLine("go", "run", "prepare.go", pairSource.absolutePath, pairOverlay.absolutePath,
         receiveOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val packetClockTools = file("overlays/packet_clock")
+val packetClockOutput = layout.buildDirectory.dir("generated/packet_clock").get().asFile
+val packetClockFiles = listOf("packet.go", "packet_sing.go", "packet_enhance.go", "pipe.go")
+val combinedOverlay = packetClockOutput.resolve("overlay.json")
+val preparePacketClockOverlay = tasks.register<Exec>("preparePacketClockOverlay") {
     dependsOn(prepareReceiveOverlay)
+    inputs.files(packetClockFiles.map { pairSource.resolve("common/net/deadline/$it") })
+    inputs.file(receiveOverlay)
+    inputs.dir(packetClockTools)
+    outputs.file(combinedOverlay)
+    outputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
+    workingDir(packetClockTools)
+    commandLine("go", "run", "prepare.go", pairSource.absolutePath, receiveOverlay.absolutePath,
+        packetClockOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(preparePacketClockOverlay)
+    inputs.dir(packetClockTools)
+    inputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
     inputs.dir(receiveTools)
     inputs.dir(pairTools)
     inputs.files(pairOutput.resolve("pool.go"), pairOutput.resolve("middleware.go"))
@@ -229,7 +247,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization and packet deadlines")
     }
 }
 
