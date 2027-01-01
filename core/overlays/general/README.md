@@ -33,3 +33,25 @@ out="$(mktemp -d)"
 (cd "$pin" && go test -mod=readonly -race -tags=foss,with_gvisor,cmfa \
     -overlay="$out/overlay.json" -run '^TestAndroidGeneral' -count=20 ./hub/executor)
 ```
+
+## Retired group checks
+
+A registered group with an explicit `proxies:` list gets a
+`CompatibleProvider`. Previously its automatic checks stopped when its
+finalizer ran. Parent groups can keep a removed child reachable across
+multiple collection cycles. An idle process can therefore keep running
+checks for a profile that is no longer installed.
+
+After the existing proxy map swap, compare the old and installed
+`CompatibleProvider` objects by identity. Close only removed group wrappers.
+At this pin their `Close` cancels the health check and clears its finalizer.
+It does not close member proxies, live transport connections, or arbitrary
+providers. File, HTTP, inline and rule provider lifetimes are unchanged.
+The existing executor still serializes publication. There is no new
+timer or scan during traffic. Recheck the provider close contract if
+the upstream pin changes.
+
+The command above includes tests for a replacement using the same name,
+a retained object under another key, an empty reset, and an unrelated
+provider. These exercise real initial check contexts with a local test
+double supplying the result. No packets are sent by those tests.
