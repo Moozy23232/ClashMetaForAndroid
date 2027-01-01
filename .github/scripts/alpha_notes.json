@@ -118,5 +118,9 @@
   "避免重复格式化不会输出的 DNS 调试日志 (#140)": {
     "zh": "解析 DNS 缓存结果时，按日志显示和订阅状态处理调试文本，减少无用工作。",
     "en": "Skip formatting DNS answers and expiry times when debug output is hidden and no raw log observer is listening."
+  },
+  "离开请求页后及时释放普通浏览会话的清理任务 (#141)": {
+    "zh": "正常离开请求页时立即撤销普通浏览的超时清理任务，手动开启的诊断记录仍可继续。",
+    "en": "Cancel the idle cleanup task on a normal exit from Requests. Explicit diagnostic recording continues."
   }
 }

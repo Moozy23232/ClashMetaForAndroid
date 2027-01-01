@@ -95,7 +95,13 @@ internal class RequestMonitor(
         val now = elapsed()
         if (window.deadline > 0 && now >= window.deadline) finish()
         if (action == "leave") {
-            if (client == window.id && !window.frozen && window.deadline == 0L) resetWindow()
+            if (client == window.id && !window.frozen && window.deadline == 0L) {
+                // The death fallback captures this window. A normal exit no
+                // longer needs it to retain the history until its timeout.
+                forget?.cancel()
+                forget = null
+                resetWindow()
+            }
             return null
         }
         val available = ready()
