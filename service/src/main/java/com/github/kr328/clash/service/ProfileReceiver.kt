@@ -18,6 +18,8 @@ import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,8 +62,6 @@ class ProfileReceiver : BroadcastReceiver() {
             if (initialized)
                 return
 
-            initialized = true
-
             Log.i("Reschedule all profiles update")
 
             ImportedDao().queryAllUUIDs().forEach { uuid ->
@@ -69,6 +69,9 @@ class ProfileReceiver : BroadcastReceiver() {
                     if (it.type != Profile.Type.File) scheduleNext(context, it)
                 }
             }
+            // A cancelled or failed partial scan must be retryable in this process.
+            currentCoroutineContext().ensureActive()
+            initialized = true
         }
 
         internal suspend fun scheduleAfterUpdate(context: Context, uuid: UUID, retry: Boolean): Imported? =

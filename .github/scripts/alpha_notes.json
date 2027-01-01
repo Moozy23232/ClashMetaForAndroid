@@ -112,7 +112,7 @@
     "en": "Keep the previous profile when the subscription server returns an HTTP error or partial response."
   },
   "删除订阅后不再被迟到的更新重新设置闹钟 (#139)": {
-    "zh": "修复删除订阅时，尚未完成的更新可能重新设置定时任务并误报更新结果的问题。",
-    "en": "Prevent a late update from scheduling another alarm or reporting a result for a deleted profile."
+    "zh": "若删除先于更新结果确认完成，将跳过重新排程和结果通知。已确认的结果仍可能送达，旧任务不会重新设置闹钟。",
+    "en": "Skip rescheduling and reporting if deletion finishes before the update result is confirmed. A confirmed result may still arrive, but the old task cannot rearm the alarm."
   }
 }

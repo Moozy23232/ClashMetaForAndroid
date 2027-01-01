@@ -3,6 +3,7 @@ package com.github.kr328.clash.service
 import android.app.AlarmManager
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.common.util.uuid
 import com.github.kr328.clash.service.data.Imported
@@ -10,6 +11,9 @@ import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.processingDir
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -206,6 +210,48 @@ class ProfileReceiverTest {
             }
         } finally {
             dao.remove(p.uuid)
+        }
+        Unit
+    }
+
+    @Test
+    fun cancelledScanRetriesAllSurvivorsWithoutRearmingDeletedProfiles() = runBlocking {
+        val profiles = List(3) { profile(UUID.randomUUID()).copy(createdAt = it + 1L) }
+        val dao = ImportedDao()
+        try {
+            profiles.forEach { dao.insert(it) }
+            lateinit var scan: Job
+            var queued = false
+            val wrapped = object : ContextWrapper(context) {
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.ALARM_SERVICE && !queued) {
+                        queued = true
+                        // Queue behind the first row's lock, ahead of the second.
+                        // No sleeps or scheduler races. Cancel the scan while it
+                        // waits for this same lock to publish the next alarm.
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            ProfileProcessor.scheduleIfImported(profiles.last().uuid) {
+                                scan.cancel()
+                            }
+                        }
+                    }
+                    return super.getSystemService(name)
+                }
+            }
+            scan = launch(start = CoroutineStart.LAZY) { ProfileReceiver.rescheduleAll(wrapped) }
+            scan.join()
+            assertTrue(scan.isCancelled)
+            assertEquals(1, alarms.scheduledAlarms.size)
+
+            val deleted = dao.queryAllUUIDs().first()
+            ProfileProcessor.delete(context, deleted)
+            assertTrue(alarms.scheduledAlarms.isEmpty())
+            ProfileReceiver.rescheduleAll(context)
+            assertEquals(2, alarms.scheduledAlarms.size)
+            profiles.filterNot { it.uuid == deleted }.forEach { ProfileReceiver.cancelNext(context, it) }
+            assertTrue(alarms.scheduledAlarms.isEmpty())
+        } finally {
+            profiles.forEach { ProfileProcessor.delete(context, it.uuid) }
         }
         Unit
     }
