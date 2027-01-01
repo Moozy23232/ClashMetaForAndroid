@@ -103,3 +103,63 @@ go test -overlay="$out/before.json" -run '^TestAndroidPacketPendingRead$/^sing$'
 Measure CPU and delivery separately under load. Timers stopped before expiry
 do not represent device wakeups. Reducing allocations alone provides no
 measurement of battery life.
+
+
+## Terminal close and pending results
+
+Close marks the wrapper terminal under the timer lock, cancels its emulated
+read deadline, signals pending readers, and releases unclaimed data. It does
+not wait for an underlying read that cannot be interrupted. If a worker
+publishes after Close, it discards only the result it still owns; if a
+reader has claimed the result, that reader retains ownership. In particular,
+an enhanced release callback and Sing pooled buffer must be returned exactly
+once. The channel slot has the same single-owner rule as above; no packet
+mutex is added. A mixed-API reader encountering a mismatched pending result
+while open is unchanged, but terminal Close now ends the wait and discards
+unclaimed data. This is not a redesign of mixed-API reading.
+
+Close remains terminal even if the underlying Close returns an error;
+every explicit Close still delegates and returns the underlying result.
+Emulated SetReadDeadline after closing is a no-op (including clearing the
+deadline), whereas existing native delegation preserves the underlying
+setter's result. A direct native read that began before closing still owns
+the result or error from its native call.
+
+Generate the overlay as above; run deterministic, virtual-clock ownership
+and real-clock concurrent Close/read/setter tests in both timer modes:
+
+```sh
+for mode in 0 1; do
+  GODEBUG=asynctimerchan="$mode" GOMAXPROCS=4 go test -race -count=10 \
+    -overlay="$out/overlay.json" -run '^TestAndroid(Packet|Terminal)' ./common/net/deadline
+done
+CMFA_PACKET_LOOPBACK=1 GOMAXPROCS=4 go test -race -count=5 \
+  -overlay="$out/overlay.json" -run '^TestAndroidTerminalLoopback$' ./common/net/deadline
+```
+
+The baseline uses the #126 generator and the additional test file mapped
+to the same package with Go's -overlay. On the pinned source, the virtual
+clock comparison observed 128 outstanding timers and 128 eventual deadline
+signals after terminal close in the baseline, versus zero outstanding
+timers and all 128 signals closed immediately in the candidate. Post-close
+nonzero deadlines no longer rearm a timer. The late enhanced and Sing
+fixtures also check buffer pool releases, and the opt-in loopback test
+holds a real UDP receive result until after Close.
+
+For negative-control single-reader CPU measurements, build one test binary
+per baseline and candidate in separate temporary directories with the same
+pinned Go toolchain and test mapping. Run fixed operation counts, alternating
+baseline and candidate on the same CPU where possible, recording user+system
+CPU time separately from wall time:
+
+```sh
+go test -c -overlay="$out/overlay.json" -o "$out/deadline.test" ./common/net/deadline
+GOMAXPROCS=1 "$out/deadline.test" -test.run '^$' -test.bench '^BenchmarkAndroidTerminalInMemory$' -test.benchtime=500000x -test.benchmem
+CMFA_PACKET_LOOPBACK=1 GOMAXPROCS=1 "$out/deadline.test" -test.run '^$' -test.bench '^BenchmarkAndroidTerminalSingleRead$' -test.benchtime=100000x -test.benchmem
+```
+
+The earlier verified prototype showed unchanged allocations and no stable
+CPU regression in the longer single-core tests; short socket runs were
+noisy. This is a correctness and unnecessary-timer-work fix, not a measured
+Android battery saving or a claim about AnyTLS/TUN/QUIC throughput. No
+external proxy or private subscription is used by these fixtures.
