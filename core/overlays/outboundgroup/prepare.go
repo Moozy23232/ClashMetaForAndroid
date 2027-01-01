@@ -14,6 +14,7 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, LF checkout.
 const (
+	fallbackHash = "3e9861bdcce02cdc1bfa923c4a402dafce3401542c3d76071c3cfb54b725d7ee"
 	groupHash    = "4f073f75e1deaff8468458adecaaf674e720200f5c056967e5ee7f9dee25fc38"
 	providerHash = "69cb24313f68cc457c5f4e45ecab0d1355c1f5d22e3e2ec0559a7d753ee1672f"
 	urltestHash  = "6d58af720ff6bcb368b2d43253a784865fd040d6871598cd2cc7eb8237083565"
@@ -117,7 +118,20 @@ func main() {
 		}
 		return strings.ReplaceAll(code, "u.fastSingle.Reset()", "u.invalidatePick(nil)")
 	})
-	for _, name := range []string{"selection.go", "selection_test.go", "url_choice.go", "url_choice_test.go"} {
+	prepare("fallback.go", fallbackHash, func(code string) string {
+		code = edit(code, "\"time\"", "", "\"sync/atomic\"\n\"time\"")
+		code = edit(code, "selected       string", "", "selected atomic.Pointer[fallbackChoice]")
+		code = edit(code, "return json.Marshal(", "", "now, fixed := f.pickFallback(false)\nreturn json.Marshal(")
+		code = edit(code, "f.Now(),", "", "now.Name(),")
+		code = edit(code, "f.selected,", "", "fixed,")
+		code = edit(code, "func (f *Fallback) findAliveProxy(", "func (f *Fallback) Set(", "")
+		code = edit(code, "func (f *Fallback) ForceSet(", "func (f *Fallback) Providers(", "")
+		return edit(code, "f.selected = name", "", "f.ForceSet(name)")
+	})
+	for _, name := range []string{
+		"selection.go", "selection_test.go", "url_choice.go", "url_choice_test.go",
+		"fallback_choice.go", "fallback_choice_test.go",
+	} {
 		input := filepath.Join(here, "outboundgroup", name)
 		path := reserve(name, input)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

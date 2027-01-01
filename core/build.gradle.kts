@@ -105,10 +105,11 @@ val groupOverlay = groupOutput.resolve("overlay.json")
 val prepareGroupOverlay = tasks.register<Exec>("prepareGroupOverlay") {
     dependsOn(prepareHealthCheckOverlay)
     inputs.files(groupSource.resolve("groupbase.go"), groupSource.resolve("selector.go"),
-        groupSource.resolve("urltest.go"), providerSource.resolve("provider.go"), healthOverlay)
+        groupSource.resolve("urltest.go"), groupSource.resolve("fallback.go"),
+        providerSource.resolve("provider.go"), healthOverlay)
     inputs.dir(groupTools)
     outputs.files(groupOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
-        groupOutput.resolve("urltest.go"))
+        groupOutput.resolve("urltest.go"), groupOutput.resolve("fallback.go"))
     workingDir(groupTools)
     commandLine("go", "run", "prepare.go", groupSource.absolutePath,
         healthOverlay.absolutePath, groupOutput.absolutePath)
@@ -140,14 +141,14 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(groupTools)
     inputs.files(combinedOverlay, timerOutput.resolve("client.go"), rateOutput.resolve("manager.go"),
         healthOutput.resolve("healthcheck.go"), groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
-        groupOutput.resolve("urltest.go"))
+        groupOutput.resolve("urltest.go"), groupOutput.resolve("fallback.go"))
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
         val build = this as GolangBuildTask
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering plus Fallback selection")
     }
 }
 
