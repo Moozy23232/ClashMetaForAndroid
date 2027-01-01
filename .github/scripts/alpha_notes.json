@@ -86,5 +86,9 @@
   "双栈拨号未指定优先协议时省去空转计时器 (#132)": {
     "zh": "仅在双栈拨号需要等待优先地址时使用回退计时器。连接超时和选路规则保持不变。",
     "en": "Skip the fallback timer when IPv4 and IPv6 have equal priority. Connection timeouts and address selection remain unchanged."
+  },
+  "屏幕亮灭时跳过无效的内核调用 (#133)": {
+    "zh": "VPN 和仅代理服务移除了一个多余的开关屏监听器。动态通知仍独立响应屏幕变化，连接转发逻辑不变。",
+    "en": "Remove a redundant screen receiver from the VPN and proxy-only services. Dynamic notifications keep their own screen handling. Forwarding is unchanged."
   }
 }
