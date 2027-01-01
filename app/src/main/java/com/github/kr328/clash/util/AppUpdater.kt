@@ -294,8 +294,11 @@ object AppUpdater {
         }
 
         fun noBrowser() {
-            val old = state.value as? Step.Notice ?: return
-            state.value = old.copy(message = DesignR.string.update_link_failed, releases = false)
+            when (val old = state.value) {
+                is Step.Notice -> state.value = old.copy(message = DesignR.string.update_link_failed, releases = false)
+                is Step.Handoff -> if (old.failed) state.value = old.copy(browserMissing = true)
+                else -> Unit
+            }
         }
 
         fun cancel() {

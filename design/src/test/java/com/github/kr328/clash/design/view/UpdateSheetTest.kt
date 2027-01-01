@@ -125,10 +125,15 @@ class UpdateSheetTest {
             click(R.string.update_retry)
             show(UpdateSheet.Step.Verified(release))
             show(UpdateSheet.Step.Handoff(release, failed = true))
+            click(R.string.update_open_release)
+            show(UpdateSheet.Step.Handoff(release, failed = true, browserMissing = true))
+            val labels = sheet.all().filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(host.getString(R.string.update_link_failed) in labels)
+            assertFalse(host.getString(R.string.update_open_release) in labels)
             click(R.string.update_install)
             show(UpdateSheet.Step.Handoff(release, failed = false))
             click(R.string.close)
-            assertEquals(listOf("Check", "Close", "Settings", "Close", "Check", "Install", "Close"),
+            assertEquals(listOf("Check", "Close", "Settings", "Close", "Check", "Releases", "Install", "Close"),
                 actions.map { it.name })
         } finally {
             dialog.dismiss()

@@ -46,7 +46,7 @@ class UpdateSheet(
         data class Permission(val release: Release, val settingsFailed: Boolean = false) : Step
         data class Downloading(val release: Release, val bytes: Long) : Step
         data class Verified(val release: Release) : Step
-        data class Handoff(val release: Release, val failed: Boolean) : Step
+        data class Handoff(val release: Release, val failed: Boolean, val browserMissing: Boolean = false) : Step
         data class Notice(val message: Int, val retry: Boolean, val releases: Boolean = true) : Step
     }
 
@@ -136,10 +136,14 @@ class UpdateSheet(
             is Step.Handoff -> {
                 summary(if (step.failed) R.string.update_ready else R.string.update_sent,
                     step.release, R.drawable.ic_outline_check_circle)
-                description(if (step.failed) R.string.update_install_failed else R.string.update_sent_help)
+                description(when {
+                    step.browserMissing -> R.string.update_link_failed
+                    step.failed -> R.string.update_install_failed
+                    else -> R.string.update_sent_help
+                })
                 button(R.string.update_install, Action.Install)
-                button(if (step.failed) R.string.update_open_release else R.string.close,
-                    if (step.failed) Action.Releases else Action.Close, false)
+                if (step.failed && !step.browserMissing) button(R.string.update_open_release, Action.Releases, false)
+                else button(R.string.close, Action.Close, false)
             }
             is Step.Notice -> {
                 summary(R.string.check_update, icon = R.drawable.ic_outline_info)
