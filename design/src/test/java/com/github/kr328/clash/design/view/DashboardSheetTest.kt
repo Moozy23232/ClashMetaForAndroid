@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowApplication
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -337,9 +337,11 @@ class DashboardSheetTest {
         sheet.views().first { it.contentDescription?.startsWith(ctx.getString(R.string.sheet_group)) == true }
             .performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        val picker = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
-        val choices = picker.listView
-        choices.performItemClick(choices.getChildAt(1), 1, 1)
+        val picker = ShadowApplication.getInstance().latestPopupWindow
+        val choices = picker.contentView as RecyclerView
+        assertTrue(choices.getChildAt(0).isSelected)
+        choices.getChildAt(1).performClick()
+        assertFalse(picker.isShowing)
         assertEquals(listOf(group.name, "Other"), calls)
         assertEquals("", input.text.toString())
         sheet.complete("Other", group.copy(name = "Other", nodes = group.nodes.take(2)))
@@ -347,6 +349,131 @@ class DashboardSheetTest {
         sheet.place()
         assertEquals(2, sheet.views().filterIsInstance<RecyclerView>().single().adapter!!.itemCount)
         assertEquals(28, group.nodes.size)
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w390dp-h840dp-mdpi")
+    fun shortcutPickerTracksCurrentGroupAndReleasesDismissedRows() {
+        activity.setTheme(R.style.AppThemeLight)
+        val names = MutableList(31) { "Group $it" }
+        val calls = mutableListOf<String>()
+        val dialog = AppBottomSheetDialog(activity, startExpanded = false)
+        val sheet = GroupQuickSheet(activity, names, names[15], false, dialog::dismiss, {}) { name, action ->
+            assertEquals(GroupAction.Load, action)
+            calls += name
+        }
+        dialog.setDashboardContent(sheet)
+        dialog.show()
+        sheet.start()
+        sheet.complete(names[15], group.copy(name = names[15]))
+        fun frames() = shadowOf(Looper.getMainLooper()).idleFor(440, java.util.concurrent.TimeUnit.MILLISECONDS)
+        frames()
+        val heading = sheet.views().filterIsInstance<TextView>().single {
+            it.contentDescription?.startsWith(activity.getString(R.string.sheet_group)) == true
+        }
+        fun openMenu(): RecyclerView {
+            assertTrue(heading.performClick())
+            frames()
+            val menu = ShadowApplication.getInstance().latestPopupWindow
+            assertTrue(menu.isShowing)
+            assertTrue(menu.height in 48..420)
+            assertTrue(menu.width in 240..366)
+            val xy = IntArray(2).also(heading::getLocationOnScreen)
+            val list = menu.contentView as RecyclerView
+            val pop = IntArray(2).also(list.rootView::getLocationOnScreen)
+            assertTrue(kotlin.math.abs(pop[0] + menu.width / 2 - xy[0] - heading.width / 2) <= 1)
+            val below = pop[1] >= xy[1] + heading.height
+            val above = pop[1] + menu.height <= xy[1]
+            assertTrue("menu at ${pop[1]} / ${menu.height} over heading at ${xy[1]}", below || above)
+            assertTrue(pop[1] + menu.height <= 840)
+            assertTrue(list.childCount in 1..9)
+            assertEquals(31, list.adapter!!.itemCount)
+            return list
+        }
+        fun RecyclerView.row(n: Int) = findViewHolderForAdapterPosition(n)!!.itemView as TextView
+        val first = openMenu()
+        assertTrue(first.row(15).isSelected)
+        assertNotNull(first.row(15).compoundDrawablesRelative[2])
+        val stale = first.row(16)
+        first.row(15).performClick()
+        frames()
+        val next = openMenu()
+        stale.performClick()
+        next.scrollToPosition(30)
+        frames()
+        next.row(30).performClick()
+        frames()
+        assertEquals(listOf(names[15], names[30]), calls)
+        assertFalse(heading.isEnabled)
+        sheet.complete(names[30], group.copy(name = names[30]))
+        val last = openMenu()
+        assertTrue(last.row(30).isSelected)
+        val waiting = last.row(29)
+        dialog.dismiss()
+        frames()
+        assertFalse(ShadowApplication.getInstance().latestPopupWindow.isShowing)
+        waiting.performClick()
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun constrainedWindowUsesSameGroupRowsInAResizableSheet() {
+        activity.setTheme(R.style.AppThemeLight)
+        val content = FrameLayout(activity)
+        val anchor = object : TextView(activity) {
+            override fun getWindowVisibleDisplayFrame(outRect: android.graphics.Rect) {
+                val xy = IntArray(2).also(::getLocationOnScreen)
+                outRect.set(0, xy[1] - 24, 320, xy[1] + height + 24)
+            }
+        }
+        content.addView(anchor, FrameLayout.LayoutParams(180, 48))
+        activity.setContentView(content)
+        val calls = mutableListOf<String>()
+        val picker = ProxyGroupPicker(anchor, content, listOf("Initial", "Next"), { "Initial" }) { calls += it }
+        fun frames() = shadowOf(Looper.getMainLooper()).idleFor(440, java.util.concurrent.TimeUnit.MILLISECONDS)
+        frames()
+        assertTrue(anchor.performClick())
+        frames()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as AppBottomSheetDialog
+        assertTrue(dialog.isShowing)
+        val list = dialog.window!!.decorView.views().filterIsInstance<RecyclerView>().single()
+        assertTrue(list.findViewHolderForAdapterPosition(0)!!.itemView.isSelected)
+        list.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
+        frames()
+        assertEquals(listOf("Next"), calls)
+        assertFalse(dialog.isShowing)
+        assertFalse(picker.dismiss())
+    }
+
+    @Test @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h660dp-mdpi")
+    fun offlinePickerKeepsLongNamesCheckedAndDoesNotSelectANode() {
+        val ctx = theme(dark = true, scale = 2f)
+        activity.window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val names = MutableList(31) { "Group $it" }.apply { set(17, "🗂 " + "共享工作区 ".repeat(10)) }
+        val calls = mutableListOf<String>()
+        val sheet = GroupQuickSheet(ctx, names, names[17], true, {}, {}) { name, action ->
+            assertEquals(GroupAction.Load, action)
+            calls += name
+        }
+        activity.setContentView(sheet)
+        sheet.start()
+        sheet.complete(names[17], group.copy(name = names[17]))
+        sheet.place(320, 650)
+        val heading = sheet.views().first { it.contentDescription?.startsWith(ctx.getString(R.string.sheet_group)) == true }
+        heading.performClick()
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val popup = ShadowApplication.getInstance().latestPopupWindow
+        val list = popup.contentView as RecyclerView
+        assertTrue(popup.width <= 296 && popup.height <= 330)
+        assertEquals(View.LAYOUT_DIRECTION_RTL, list.layoutDirection)
+        val current = list.findViewHolderForAdapterPosition(17)!!.itemView as TextView
+        assertTrue(current.isSelected && current.layout.getEllipsisCount(0) > 0)
+        assertTrue(current.height >= maxOf(48, current.lineHeight))
+        assertEquals(names[17], current.text)
+        val changed = list.findViewHolderForAdapterPosition(18)!!.itemView
+        names[18] = "Different"
+        changed.performClick()
+        assertEquals(listOf(names[17]), calls)
+        assertFalse(popup.isShowing)
     }
 
     @Test fun materialPeekFitsContentExpandsAndReturnsWithFooterInView() {
