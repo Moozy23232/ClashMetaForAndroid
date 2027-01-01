@@ -322,9 +322,13 @@
     <string name="check_update">检查更新</string>
     <string name="update_current_build">当前构建 %s</string>
     <string name="update_available_title">发现新版本</string>
-    <string name="update_available_message">发现新版本，构建时间为 %1$s（%2$s）。现在下载并安装吗？</string>
+    <string name="update_heading">版本更新</string>
+    <string name="update_changes">更新内容</string>
+    <string name="update_no_notes">这些版本暂时没有可用的更新日志。</string>
+    <string name="update_partial_notes">部分历史记录缺失，仅显示可核实的更新。</string>
+    <string name="update_later">稍后</string>
+    <string name="update_skip">跳过此版</string>
     <string name="update_download_install">下载并安装</string>
-    <string name="update_skip_version">不再提醒此版本</string>
     <string name="update_alpha_only">应用内更新仅适用于 Alpha 渠道。</string>
     <string name="update_up_to_date">已是最新版本</string>
     <string name="update_check_failed">检查更新失败，请稍后再试</string>

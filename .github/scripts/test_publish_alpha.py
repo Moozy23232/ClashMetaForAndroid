@@ -8,6 +8,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import publish_alpha as alpha
+import alpha_history as notes
 
 
 class Interrupted(BaseException):
@@ -39,7 +40,13 @@ class Publisher(unittest.TestCase):
         self.index.write_text(json.dumps(dict(commit=self.main, sequence=13, assets=entries)))
         (self.directory / "output-metadata.json").write_text("{}")
         self.files.update({6: "output-metadata.json", 7: alpha.INDEX, 8: "unrelated.txt"})
+        prior = dict(sequence=12, commit=self.tag)
+        self.content = {7: json.dumps(prior).encode(), 9: notes.build(prior, [], "First")}
+        self.files[9] = notes.NAME
         self.original = self.files.copy()
+        subject = patch.object(notes, "title", return_value="Next")
+        subject.start()
+        self.addCleanup(subject.stop)
         self.next_id = 10
         self.action = lambda event: None
         mock = patch.object(alpha, "api", self.api)
@@ -48,8 +55,9 @@ class Publisher(unittest.TestCase):
         env = patch.dict(alpha.os.environ, GITHUB_REPOSITORY="example/synthetic")
         env.start()
         self.addCleanup(env.stop)
-        reader = patch.object(alpha.subprocess, "check_output", return_value=b'{"sequence":12}')
-        self.read_index = reader.start()
+        reader = patch.object(alpha.subprocess, "check_output",
+                              side_effect=lambda cmd, **_: self.content[int(cmd[-1].split("/")[-1])])
+        reader.start()
         self.addCleanup(reader.stop)
 
     def api(self, path, data=None, *, method="GET", file=None):
@@ -63,12 +71,15 @@ class Publisher(unittest.TestCase):
             return self.release
         if path == "releases/1/assets?per_page=100":
             self.trace.append("read")
-            return [dict(id=i, name=name) for i, name in self.files.items()]
+            return [dict(id=i, name=name, size=len(self.content.get(i, b"")), state="uploaded",
+                         digest="sha256:" + hashlib.sha256(self.content.get(i, b"")).hexdigest())
+                    for i, name in self.files.items()]
         if file:
             name = parse_qs(urlsplit(path).query)["name"][0]
             self.assertNotIn(name, self.files.values())
             self.next_id += 1
             self.files[self.next_id] = name
+            self.content[self.next_id] = file.read_bytes()
             self.events.append("upload")
             self.action("upload")
             return dict(id=self.next_id, name=name, size=file.stat().st_size, state="uploaded",
@@ -114,12 +125,55 @@ class Publisher(unittest.TestCase):
 
     def test_existing_release_preserves_unrelated_files_and_retries_same_run(self):
         self.run_publish()
-        self.assertEqual(self.events[:7], ["upload"] * 7)
+        self.assertEqual(self.events[:8], ["upload"] * 8)
         self.assertEqual(self.events[-1], alpha.INDEX)
         self.assertEqual(self.tag, self.main)
         self.assertEqual(self.files[8], "unrelated.txt")
         self.run_publish()
         self.assertCountEqual(self.files.values(), self.original.values())
+
+    def test_both_indexes_agree_and_repeated_runs_do_not_duplicate_notes(self):
+        original = self.index.read_bytes()
+        for _ in range(2):
+            self.run_publish()
+            published = {n: self.content[i] for i, n in self.files.items() if n in (alpha.INDEX, notes.NAME)}
+            self.assertEqual(published[alpha.INDEX], original)
+            rows = notes.verify(json.loads(published[notes.NAME]), json.loads(original))
+            self.assertEqual([(r["sequence"], r["title"]) for r in rows], [(12, "First"), (13, "Next")])
+            self.assertLess(self.events.index(notes.NAME), self.events.index(alpha.INDEX))
+
+    def test_legacy_rollout_and_missing_or_invalid_history(self):
+        for previous in (None, b'{', notes.build(dict(sequence=11, commit=self.tag), [], "Not the tip")):
+            with self.subTest(previous=previous):
+                self.files = self.original.copy()
+                if previous:
+                    self.content[9] = previous
+                else:
+                    del self.files[9]
+                self.run_publish()
+                rows = json.loads(self.index.with_name(notes.NAME).read_bytes())["history"]
+                self.assertEqual([r["title"] for r in rows], ["", "Next"])
+
+    def test_first_v2_rollout_killed_before_v1_can_resume(self):
+        del self.files[9]
+        self.fail_once(notes.NAME, Interrupted)
+        with self.assertRaises(Interrupted):
+            self.run_publish()
+        alpha.recover(1)
+        self.assertEqual(self.files[7], alpha.INDEX)
+        self.run_publish()
+        self.assertCountEqual(self.files.values(), self.original.values())
+        published = {n: self.content[i] for i, n in self.files.items() if n in (alpha.INDEX, notes.NAME)}
+        rows = notes.verify(json.loads(published[notes.NAME]), json.loads(published[alpha.INDEX]))
+        self.assertEqual([r["sequence"] for r in rows], [12, 13])
+        self.assertEqual([r["title"] for r in rows], ["", "Next"])
+
+    def test_interrupted_v2_swap_restores_both_old_indexes(self):
+        self.fail_once(notes.NAME, Interrupted)
+        with self.assertRaises(Interrupted):
+            self.run_publish()
+        alpha.recover(1)
+        self.assertEqual(self.files, self.original)
 
     def test_draft_bootstrap_without_release_or_tag(self):
         self.release = self.tag = None
@@ -128,11 +182,11 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.tag, self.main)
         self.assertFalse(self.release["draft"])
         self.assertTrue(self.release["prerelease"])
-        self.assertEqual(len(self.files), 7)
+        self.assertEqual(len(self.files), 8)
 
     def test_older_run_on_same_main_and_sequence_collision_are_refused(self):
         for old in (b'{"sequence":14}', b'{"sequence":13,"commit":"conflict"}'):
-            self.read_index.return_value = old
+            self.content[7] = old
             with self.assertRaisesRegex(RuntimeError, "sequence"):
                 self.run_publish()
             self.assertEqual(self.events, [])
@@ -164,7 +218,7 @@ class Publisher(unittest.TestCase):
         self.action = action
 
     def test_failed_writes_restore_old_asset_ids(self):
-        for step in ("upload", self.original[3], alpha.INDEX, "tag"):
+        for step in ("upload", self.original[3], notes.NAME, alpha.INDEX, "tag"):
             with self.subTest(step=step):
                 self.fail_once(step)
                 with self.assertRaises(RuntimeError):
@@ -226,7 +280,7 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.sleep.call_count, 3)
         self.assertEqual(self.trace.count("rename:" + alpha.INDEX), 1)
         self.assertEqual(self.trace.count("rename:" + self.original[2]), 1)
-        self.assertEqual(sum(s.startswith("delete:") for s in self.trace), 7)
+        self.assertEqual(sum(s.startswith("delete:") for s in self.trace), 8)
         self.assertEqual(self.tag, self.main)
         self.assertCountEqual(self.files.values(), self.original.values())
 
@@ -280,6 +334,48 @@ class Publisher(unittest.TestCase):
                 alpha.change_asset(1, 1, alpha.INDEX)
             write.assert_called_once()
             self.sleep.assert_not_called()
+
+
+class History(unittest.TestCase):
+    def test_rolling_budget_and_non_contiguous_run_numbers(self):
+        rows = []
+        for n in range(1, 79):
+            m = dict(commit=f"{n:040x}", sequence=n * 2)
+            data = notes.build(m, rows, "界" * 80)
+            self.assertLessEqual(len(data), notes.MAX_BYTES)
+            rows = notes.verify(json.loads(data), m)
+        self.assertEqual([r["sequence"] for r in rows], list(range(94, 157, 2)))
+        repeat = dict(m, sequence=161)
+        self.assertEqual(json.loads(notes.build(repeat, rows, "Same code"))["history"][-1]["title"], "")
+        for field, value in (("sequence", 0), ("commit", "b" * 40), ("title", "altered")):
+            doc = json.loads(data)
+            doc["history"][0][field] = value
+            with self.assertRaises(ValueError):
+                notes.verify(doc, m)
+
+    def test_corrupt_prior_download_aborts_before_staging(self):
+        with self.assertRaises(RuntimeError):
+            notes.previous(dict(size=2, state="uploaded", digest="sha256:" + "f" * 64),
+                           lambda _: b"{}", dict(sequence=1))
+
+    def test_client_nesting_budget_also_counts_literal_brackets(self):
+        with patch.object(notes.subprocess, "check_output", return_value=b"[" * 200):
+            self.assertEqual(notes.title("a" * 40), "")
+        rows = []
+        for n in range(1, 12):
+            m = dict(commit=f"{n:040x}", sequence=n)
+            data = notes.build(m, rows, "[" * 48)
+            self.assertLessEqual(data.count(b"{") + data.count(b"["), 96)
+            rows = notes.verify(json.loads(data), m)
+        self.assertEqual(rows[-1]["sequence"], 11)
+
+    def test_release_subject_is_bounded_plain_text(self):
+        for value in ("https://example.invalid", "invalid@example.invalid", "告" * 240, "test\u202eread"):
+            with patch.object(notes.subprocess, "check_output", return_value=value.encode()):
+                result = notes.title("a" * 40)
+                self.assertLessEqual(len(result.encode()), 240)
+                self.assertNotIn("example", result)
+                self.assertNotIn("\u202e", result)
 
 
 class HttpStatus(unittest.TestCase):

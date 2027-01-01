@@ -14,11 +14,12 @@ import subprocess
 import time
 from urllib.parse import urlencode
 
+import alpha_history
 from alpha_manifest import ABIS
 
 TAG = "Prerelease-alpha"
 INDEX = "alpha-update.json"
-TEMP = re.compile(r"cmfa-(saved|staged)-(\d+)-(alpha-update\.json|output-metadata\.json|cmfa-[\w.\-]+\.apk)\.part")
+TEMP = re.compile(r"cmfa-(saved|staged)-(\d+)-(alpha-update(?:-v2)?\.json|output-metadata\.json|cmfa-[\w.\-]+\.apk)\.part")
 
 
 class ServerError(RuntimeError):
@@ -142,8 +143,6 @@ def publish(directory, index, sha, sequence):
             {a["name"] for a in entries} != {p.name for p in directory.glob("*.apk")}):
         raise ValueError("Alpha outputs do not match this run")
     files = [(directory / a["name"], a["bytes"], "sha256:" + a["sha256"]) for a in entries]
-    for path in (directory / "output-metadata.json", index):
-        files.append((path, path.stat().st_size, "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()))
 
     def check_main():
         if api("git/ref/heads/main")["object"]["sha"] != sha:
@@ -165,13 +164,21 @@ def publish(directory, index, sha, sequence):
     previous = assets(rid)
     # A manual re-run can still target HEAD but carry an older run_number.
     # Read by asset ID through gh (which handles the private download redirect).
-    if INDEX in previous:
-        path = f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/assets/{previous[INDEX]['id']}"
-        prior = json.loads(subprocess.check_output(
-            ["gh", "api", "-H", "Accept: application/octet-stream", path], timeout=60
-        ))
+    def read(item):
+        path = f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/assets/{item['id']}"
+        return subprocess.check_output(["gh", "api", "-H", "Accept: application/octet-stream", path], timeout=60)
+
+    prior = json.loads(read(previous[INDEX])) if INDEX in previous else None
+    if prior is not None:
         if prior["sequence"] > sequence or (prior["sequence"] == sequence and prior["commit"] != sha):
             raise RuntimeError("Refusing a stale or conflicting Alpha sequence")
+    rows = alpha_history.previous(previous.get(alpha_history.NAME), read, prior)
+    history = index.with_name(alpha_history.NAME)
+    history.write_bytes(alpha_history.build(manifest, rows, alpha_history.title(sha)))
+    # Only v1 is the transaction marker. Both clients still verify their APKs.
+    for path in (directory / "output-metadata.json", history, index):
+        files.append((path, path.stat().st_size, "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()))
+
     staged = {}
     switched = []
     try:
@@ -186,7 +193,7 @@ def publish(directory, index, sha, sequence):
         check_main()
         marker = staged[INDEX]["id"]
         # Preserve each original asset until its replacement is ready. Upload
-        # order is five APKs, Gradle metadata, and finally the fixed v1 index.
+        # order is five APKs, Gradle metadata, notes, then the fixed v1 index.
         for name, item in staged.items():
             if name in previous:
                 change_asset(rid, previous[name]["id"], name, f"cmfa-saved-{marker}-{name}.part")

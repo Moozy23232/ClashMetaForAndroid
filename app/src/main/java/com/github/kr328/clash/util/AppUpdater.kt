@@ -11,6 +11,8 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.github.kr328.clash.BuildConfig
+import com.github.kr328.clash.design.dialog.AppBottomSheetDialog
+import com.github.kr328.clash.design.view.UpdateSheet
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,8 @@ object AppUpdater {
         val skipKey: String,
         val asset: AlphaUpdates.Asset,
         val builtAt: Long,
+        val sequence: Long,
+        val changes: AlphaHistory.Changes,
     )
 
     private sealed class CheckResult {
@@ -158,7 +162,10 @@ object AppUpdater {
         val manifest = client.manifest()
         if (manifest.newerThan(installed)) {
             val abi = AlphaUpdates.installedAbi(source, Build.SUPPORTED_ABIS.toList())
-            CheckResult.Available(UpdateInfo(manifest.commit, manifest.assets.getValue(abi), manifest.builtAt))
+            CheckResult.Available(UpdateInfo(
+                manifest.commit, manifest.assets.getValue(abi), manifest.builtAt,
+                manifest.sequence, AlphaHistory.since(manifest.history, installed)
+            ))
         } else CheckResult.UpToDate
     } catch (e: Exception) {
         failure(e)
@@ -179,26 +186,26 @@ object AppUpdater {
         if (activity.isFinishing || activity.isDestroyed) return
         val published = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             .format(Date(info.builtAt))
-        val sizeMb = String.format(Locale.getDefault(), "%.1f MB", info.asset.size / 1048576.0)
+        val sizeMb = String.format(Locale.getDefault(), "%.1f MiB", info.asset.size / 1048576.0)
 
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(DesignR.string.update_available_title)
-            .setMessage(
-                activity.getString(
-                    DesignR.string.update_available_message, published, sizeMb
-                )
-            )
-            .setPositiveButton(DesignR.string.update_download_install) { _, _ ->
+        val dialog = AppBottomSheetDialog(activity)
+        dialog.setDashboardContent(UpdateSheet(
+            activity, installed.sequence, info.sequence, published, sizeMb,
+            info.changes.entries.map { UpdateSheet.Change(it.sequence, it.title) }, info.changes.partial,
+            close = dialog::dismiss,
+            download = {
+                dialog.dismiss()
                 downloadAndInstall(activity, info)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(DesignR.string.update_skip_version) { _, _ ->
+            },
+            skip = {
+                dialog.dismiss()
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putString(KEY_SKIPPED_ASSET, info.skipKey)
                     .putBoolean(KEY_AVAILABLE, false).apply()
                 badgeUntil.value = 0L
-            }
-            .show()
+            },
+        ))
+        dialog.show()
     }
 
     private fun downloadAndInstall(activity: Activity, info: UpdateInfo) {

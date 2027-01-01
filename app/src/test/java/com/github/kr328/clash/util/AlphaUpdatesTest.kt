@@ -121,7 +121,7 @@ class AlphaUpdatesTest {
 
     @Test fun oneStaticRequestAndOnlyOfficialAssetRedirects() {
         assertTrue(client().manifest().newerThan(local))
-        assertEquals(listOf(AlphaUpdates.DOWNLOAD + "alpha-update.json"), requests.map { it.toString() })
+        assertEquals(listOf(AlphaUpdates.DOWNLOAD + "alpha-update-v2.json"), requests.map { it.toString() })
         requests.clear()
         assertEquals(published, client(redirect = cdn).manifest().commit)
         assertEquals(listOf("github.com", "release-assets.githubusercontent.com"), requests.map { it.host })
@@ -207,5 +207,55 @@ class AlphaUpdatesTest {
         assertEquals(0L, cache.badgeUntil(installed, 10_001L))
         assertTrue(cache.fresh(installed, 10_000L + 15 * 60_000 - 1))
         assertFalse(cache.fresh(installed, 10_000L + 15 * 60_000))
+    }
+
+    private fun history(vararg entries: Triple<Long, String, String>): JSONObject {
+        val rows = JSONArray(entries.map { (seq, sha, title) ->
+            JSONObject().put("sequence", seq).put("commit", sha).put("title", title)
+        })
+        val digest = hash(entries.joinToString("") { (n, sha, title) -> "$n $sha $title\n" }.toByteArray())
+        return JSONObject().put("schema", 2).put("manifest", index())
+            .put("history", rows).put("historySha256", digest)
+    }
+
+    @Test fun indexedChangesUseTheSameDownloadAndOnlyReportNewReleases() {
+        val old = "c".repeat(40)
+        val doc = history(Triple(98L, old, "Earlier"), Triple(99L, installed, "规则 · Fresh"),
+            Triple(100L, installed, ""), Triple(101L, published, "Now"))
+        val checked = client(doc.toString().toByteArray()).manifest()
+        assertEquals(1, requests.size)
+        assertEquals(index().parse(), checked.copy(history = emptyList()))
+        assertEquals(listOf("Now"), AlphaHistory.since(checked.history, local).entries.map { it.title })
+        val earlier = AlphaHistory.since(checked.history, local.copy(commit = old, sequence = 98L))
+        assertFalse(earlier.partial)
+        assertEquals(listOf(99L, 101L), earlier.entries.map { it.sequence })
+        assertTrue(AlphaHistory.since(checked.history, local.copy(sequence = 7L)).partial)
+        assertTrue(AlphaHistory.since(checked.history, local.copy(commit = old)).entries.isEmpty())
+        val gaps = history(Triple(98L, old, "Old"), Triple(101L, published, "Now"))
+        val changes = AlphaHistory.since(AlphaHistory.parse(gaps.toString()).history,
+            local.copy(commit = old, sequence = 98L))
+        assertTrue(changes.partial)
+        assertEquals(listOf("Now"), changes.entries.map { it.title })
+    }
+
+    @Test fun invalidNotesCannotAuthorizeOrRedirectAnUpdateOrShowInventedEntries() {
+        val current = Triple(101L, published, "Last")
+        val earlier = Triple(100L, installed, "Before")
+        val other = "c".repeat(40)
+        for (doc in listOf(
+            history(current, current), history(current, earlier), history(earlier),
+            history(current.copy(second = installed)), history(current.copy(third = "a\nb")),
+            history(current.copy(third = "a\u202eb")), history(current.copy(third = "界".repeat(81))),
+            history(current).put("historySha256", "0".repeat(64)),
+            history(current).apply { getJSONArray("history").getJSONObject(0).put("title", "Tampered") },
+            history(current).apply { remove("history") },
+            history(*Array(33) { Triple(69L + it, if (it == 32) published else other, "Row") }),
+        )) {
+            assertEquals(index().parse(), AlphaHistory.parse(doc.toString()))
+        }
+        invalid { AlphaHistory.parse(history(current).put("schema", 3).toString()) }
+        invalid { AlphaHistory.parse(history(current).put("manifest", index().put("channel", "other")).toString()) }
+        invalid { AlphaHistory.parse(history(current).toString() + "{}") }
+        invalid { AlphaHistory.parse("[".repeat(6000)) }
     }
 }
