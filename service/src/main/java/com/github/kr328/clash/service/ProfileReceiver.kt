@@ -47,6 +47,7 @@ class ProfileReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val MAX_RETRY_SHIFT = 10
         private val RETRY_DELAY = TimeUnit.MINUTES.toMillis(15)
         private val failures = ConcurrentHashMap<UUID, Int>()
 
@@ -61,13 +62,15 @@ class ProfileReceiver : BroadcastReceiver() {
 
             Log.i("Reschedule all profiles update")
 
-            ImportedDao().queryAllUUIDs()
-                .mapNotNull { ImportedDao().queryByUUID(it) }
+            val dao = ImportedDao()
+            dao.queryAllUUIDs()
+                .mapNotNull { dao.queryByUUID(it) }
                 .filter { it.type != Profile.Type.File }
                 .forEach { scheduleNext(context, it) }
         }
 
         fun cancelNext(context: Context, imported: Imported) {
+            failures.remove(imported.uuid)
             val intent = pendingIntentOf(context, imported)
 
             context.getSystemService<AlarmManager>()?.cancel(intent)
@@ -82,45 +85,50 @@ class ProfileReceiver : BroadcastReceiver() {
         }
 
         fun scheduleNext(context: Context, imported: Imported) {
-            failures.remove(imported.uuid)
+            scheduleAutomatic(context, imported) { now ->
+                val last = context.importedDir.resolve(imported.uuid.toString())
+                    .resolve("config.yaml").lastModified()
 
-            val intent = pendingIntentOf(context, imported)
-
-            context.getSystemService<AlarmManager>()?.cancel(intent)
-
-            if (imported.interval < TimeUnit.MINUTES.toMillis(15))
-                return
-
-            val current = System.currentTimeMillis()
-            val last = context.importedDir
-                .resolve(imported.uuid.toString())
-                .resolve("config.yaml")
-                .lastModified()
-
-            // file not existed
-            if (last < 0)
-                return
-
-            val interval = (imported.interval - (current - last)).coerceAtLeast(0)
-
-            context.getSystemService<AlarmManager>()
-                ?.set(AlarmManager.RTC, current + interval, intent)
+                if (last <= 0L) {
+                    // A missing file returns zero. Allow a forced fetch later without
+                    // treating every boot or clock change as another failed attempt.
+                    now + retryDelay(imported, failures[imported.uuid] ?: 1)
+                } else {
+                    failures.remove(imported.uuid)
+                    now + (imported.interval - (now - last)).coerceAtLeast(0)
+                }
+            }
         }
 
         fun scheduleRetry(context: Context, imported: Imported) {
-            val intent = pendingIntentOf(context, imported)
+            scheduleAutomatic(context, imported) { now ->
+                val attempt = failures.merge(imported.uuid, 1) { count, _ ->
+                    (count + 1).coerceAtMost(MAX_RETRY_SHIFT + 1)
+                } ?: 1
+                now + retryDelay(imported, attempt)
+            }
+        }
 
-            context.getSystemService<AlarmManager>()?.cancel(intent)
+        private fun retryDelay(imported: Imported, attempt: Int): Long =
+            minOf(imported.interval, RETRY_DELAY shl (attempt - 1))
 
-            if (imported.interval < TimeUnit.MINUTES.toMillis(15))
+        private inline fun scheduleAutomatic(
+            context: Context,
+            imported: Imported,
+            triggerAt: (Long) -> Long,
+        ) {
+            if (imported.interval < RETRY_DELAY ||
+                imported.type == Profile.Type.File ||
+                imported.source.isBlank()
+            ) {
+                cancelNext(context, imported)
                 return
+            }
 
-            // retry after a failed update: 15, 30, 60 ... minutes, never later than the profile's own interval
-            val attempt = failures.merge(imported.uuid, 1) { a, b -> a + b } ?: 1
-            val delay = minOf(imported.interval, RETRY_DELAY shl (attempt - 1).coerceAtMost(10))
-
-            context.getSystemService<AlarmManager>()
-                ?.set(AlarmManager.RTC, System.currentTimeMillis() + delay, intent)
+            val alarms = context.getSystemService<AlarmManager>() ?: return
+            val intent = pendingIntentOf(context, imported)
+            alarms.cancel(intent)
+            alarms.set(AlarmManager.RTC, triggerAt(System.currentTimeMillis()), intent)
         }
 
         private suspend fun reset() = lock.withLock {
