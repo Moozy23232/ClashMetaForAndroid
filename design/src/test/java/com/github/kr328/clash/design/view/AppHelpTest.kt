@@ -203,17 +203,21 @@ class AppHelpTest {
             java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
         }
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         val groups = show(false)
         assertTrue(groups.isNotEmpty())
         save(page.root, "app_settings_dark_ltr.png")
         page.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
         save(page.root, "app_settings_dark_rtl.png")
 
+        activity.setTitle(R.string.help)
         val help = HelpDesign(activity) {}
         try {
             activity.setContentView(help.root)
             shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.MILLISECONDS)
             save(help.root, "help_dark_ltr.png")
+            help.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            save(help.root, "help_dark_rtl.png")
         } finally {
             help.cancel()
         }

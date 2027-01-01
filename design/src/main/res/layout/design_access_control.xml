@@ -55,6 +55,7 @@
                         android:maxLines="2"
                         android:breakStrategy="balanced"
                         android:ellipsize="end"
+                        android:textAlignment="viewStart"
                         android:text="@string/access_apps"
                         android:textSize="20sp"
                         android:fontFamily="sans-serif-medium"

@@ -32,7 +32,9 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [29, 35], qualifiers = "w390dp-h844dp-mdpi")
 class MetaSettingsTest {
-    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
+    private val controller = Robolectric.buildActivity(Activity::class.java).apply {
+        get().setTheme(R.style.AppThemeDark)
+    }.setup()
     private val activity = controller.get()
     private lateinit var screen: MetaFeatureSettingsDesign
     private val root get() = screen.root

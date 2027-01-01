@@ -55,6 +55,7 @@ class ProviderUpdatesTest {
     private fun flush() = shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
 
     private fun open(items: List<Provider> = providers) {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         activity.setTheme(R.style.AppThemeDark)
         activity.setTitle(R.string.providers)
         screen = ProvidersDesign(activity, items)
@@ -88,6 +89,25 @@ class ProviderUpdatesTest {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             }
             bmp.recycle()
+            val rtlScreen = ProvidersDesign(activity, providers.take(15))
+            try {
+                rtlScreen.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                activity.setContentView(rtlScreen.root)
+                flush()
+                rtlScreen.root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+                rtlScreen.root.layout(0, 0, 390, 844)
+                val rtlBmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                rtlScreen.root.draw(android.graphics.Canvas(rtlBmp))
+                java.io.FileOutputStream(java.io.File(dir, "providers_dark_rtl.png")).use { out ->
+                    rtlBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                rtlBmp.recycle()
+            } finally {
+                rtlScreen.cancel()
+                activity.setContentView(root)
+                flush()
+            }
         }
         first.performClick()
         assertEquals(View.GONE, row(1).child<View>(R.id.end_view).visibility)

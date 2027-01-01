@@ -57,6 +57,7 @@ class ProxyGroupPickerTest {
     private var clicks = 0
 
     @After fun tearDown() {
+        ShadowChoreographer.setPaused(false)
         if (::picker.isInitialized) picker.dismiss()
         controller.pause().stop().destroy()
     }

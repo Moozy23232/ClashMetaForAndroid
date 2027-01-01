@@ -61,6 +61,7 @@ class ProxySearchTest {
     private var originalLocated = false
 
     @After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
         scope.cancel()
         controller.pause().stop().destroy()
     }

@@ -45,6 +45,7 @@ class LogcatDesignTest {
     private fun flush() = shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
 
     private fun open(live: Boolean) {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         activity.setTheme(R.style.AppThemeDark)
         activity.setTitle(R.string.logcat)
         screen = LogcatDesign(activity, live)
@@ -127,6 +128,26 @@ class LogcatDesignTest {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             }
             bmp.recycle()
+            val rtlScreen = LogcatDesign(activity, false)
+            try {
+                rtlScreen.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                activity.setContentView(rtlScreen.root)
+                rtlScreen.patchMessages(List(25, ::sample), 0)
+                flush()
+                rtlScreen.root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+                rtlScreen.root.layout(0, 0, 390, 844)
+                val rtlBmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                rtlScreen.root.draw(android.graphics.Canvas(rtlBmp))
+                java.io.FileOutputStream(java.io.File(dir, "logcat_dark_rtl.png")).use { out ->
+                    rtlBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                rtlBmp.recycle()
+            } finally {
+                rtlScreen.cancel()
+                activity.setContentView(root)
+                flush()
+            }
         }
         list.scrollToPosition(1200)
         flush()

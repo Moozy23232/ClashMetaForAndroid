@@ -13,6 +13,13 @@ import java.io.FileNotFoundException
 import java.util.*
 
 class Picker(private val context: Context) {
+    private companion object {
+        val ROOT_SCOPES = listOf(Path.Scope.Configuration, Path.Scope.Providers)
+        val FLAGS_VIRTUAL = setOf(Flag.Virtual)
+        val FLAGS_WRITABLE = setOf(Flag.Writable)
+        val FLAGS_WRITABLE_DELETABLE = setOf(Flag.Writable, Flag.Deletable)
+    }
+
     suspend fun list(path: Path): List<Document> {
         if (path.uuid == null) {
             return ImportedDao().queryAllUUIDs().map {
@@ -21,7 +28,7 @@ class Picker(private val context: Context) {
         }
 
         if (path.scope == null) {
-            return listOf(Path.Scope.Configuration, Path.Scope.Providers).map {
+            return ROOT_SCOPES.map {
                 pick(path.copy(scope = it), false)
             }
         }
@@ -44,16 +51,19 @@ class Picker(private val context: Context) {
                 DocumentsContract.Document.MIME_TYPE_DIR,
                 0,
                 0,
-                setOf(Flag.Virtual),
+                FLAGS_VIRTUAL,
             )
         }
 
+        val importedDao = ImportedDao()
+        val pendingDao = PendingDao()
+
         if (writable) {
-            cloneToPending(path.uuid)
+            cloneToPending(path.uuid, importedDao, pendingDao)
         }
 
-        val imported = ImportedDao().queryByUUID(path.uuid)
-        val pending = PendingDao().queryByUUID(path.uuid)
+        val imported = importedDao.queryByUUID(path.uuid)
+        val pending = pendingDao.queryByUUID(path.uuid)
 
         if (path.scope == null) {
             if (writable)
@@ -66,7 +76,7 @@ class Picker(private val context: Context) {
                 mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                 size = 0,
                 updatedAt = 0,
-                flags = setOf(Flag.Virtual),
+                flags = FLAGS_VIRTUAL,
             )
         }
 
@@ -81,7 +91,7 @@ class Picker(private val context: Context) {
                 val flags: Set<Flag> = if (type == Profile.Type.Url)
                     emptySet()
                 else
-                    setOf(Flag.Writable)
+                    FLAGS_WRITABLE
 
                 return FileDocument(
                     file = when {
@@ -102,7 +112,7 @@ class Picker(private val context: Context) {
                     }.resolve("providers"),
                     idOverride = Paths.PROVIDERS_ID,
                     nameOverride = context.getString(R.string.provider_files),
-                    flags = setOf(Flag.Virtual)
+                    flags = FLAGS_VIRTUAL
                 )
             }
         }
@@ -116,18 +126,22 @@ class Picker(private val context: Context) {
                 imported != null -> context.importedDir.resolve(imported.uuid.toString())
                 else -> throw FileNotFoundException("profile not found")
             }.resolve("providers").resolve(path.relative.joinToString(separator = "/")),
-            flags = setOf(Flag.Writable, Flag.Deletable)
+            flags = FLAGS_WRITABLE_DELETABLE
         )
     }
 
-    private suspend fun cloneToPending(uuid: UUID) {
-        if (PendingDao().queryByUUID(uuid) != null)
+    private suspend fun cloneToPending(
+        uuid: UUID,
+        importedDao: ImportedDao,
+        pendingDao: PendingDao,
+    ) {
+        if (pendingDao.queryByUUID(uuid) != null)
             return
 
         val imported =
-            ImportedDao().queryByUUID(uuid) ?: throw FileNotFoundException("profile not found")
+            importedDao.queryByUUID(uuid) ?: throw FileNotFoundException("profile not found")
 
-        PendingDao().insert(
+        pendingDao.insert(
             Pending(
                 imported.uuid,
                 imported.name,

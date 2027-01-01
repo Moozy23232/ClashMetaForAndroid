@@ -40,7 +40,10 @@ class DashboardBoardTest {
     private val controller = Robolectric.buildActivity(Activity::class.java).setup()
     private val activity = controller.get()
 
-    @org.junit.After fun tearDown() { controller.pause().stop().destroy() }
+    @org.junit.After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        controller.pause().stop().destroy()
+    }
     private lateinit var screen: View
     private lateinit var status: DashboardStatus
     private lateinit var widgets: DashboardWidgets

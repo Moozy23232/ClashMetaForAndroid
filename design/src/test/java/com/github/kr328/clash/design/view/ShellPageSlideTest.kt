@@ -39,6 +39,7 @@ class ShellPageSlideTest {
     private val activity = controller.get()
 
     @After fun tearDown() {
+        ShadowChoreographer.setPaused(false)
         controller.pause().stop().destroy()
     }
 

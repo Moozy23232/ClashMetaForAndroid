@@ -215,7 +215,19 @@ class AccessListTest {
                 root.child<View>(R.id.search_view).performClick()
                 flush()
                 assertTrue(root.child<EditText>(R.id.access_query).width >= 130)
+                if (dir != null && dark && rtl && width == 720) {
+                    root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+                    root.layout(0, 0, width, 720)
+                    val searchBmp = Bitmap.createBitmap(width, 720, Bitmap.Config.ARGB_8888)
+                    root.draw(Canvas(searchBmp))
+                    java.io.FileOutputStream(java.io.File(dir, "access_search_dark_rtl.png")).use { out ->
+                        searchBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    searchBmp.recycle()
+                }
                 assertTrue(content.dismiss())
+                flush()
             }
         }
     }

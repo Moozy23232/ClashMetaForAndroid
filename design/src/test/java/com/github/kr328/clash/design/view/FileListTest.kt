@@ -50,6 +50,7 @@ class FileListTest {
     private fun flush() = shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
 
     private fun open() {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         activity.setTheme(R.style.AppThemeDark)
         activity.setTitle(R.string.files)
         screen = FilesDesign(activity)
@@ -104,6 +105,37 @@ class FileListTest {
             root.draw(canvas)
             java.io.File(dir, "files_dark_ltr.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
+            val rtlScreen = FilesDesign(activity)
+            try {
+                rtlScreen.configurationEditable = true
+                rtlScreen.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                activity.setContentView(rtlScreen.root)
+                val swap = rtlScreen.launch { rtlScreen.swapFiles(listOf(directory, config, empty), false) }
+                for (attempt in 0 until 200) {
+                    flush()
+                    if (swap.isCompleted) break
+                    Thread.sleep(5)
+                }
+                assertTrue(swap.isCompleted && !swap.isCancelled)
+                flush()
+                rtlScreen.root.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+                rtlScreen.root.layout(0, 0, 390, 844)
+                val rtlBmp = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                val rtlCanvas = android.graphics.Canvas(rtlBmp)
+                if (activity.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)) {
+                    rtlCanvas.drawColor(typed.data)
+                } else {
+                    rtlCanvas.drawColor(0xFF141218.toInt())
+                }
+                rtlScreen.root.draw(rtlCanvas)
+                java.io.File(dir, "files_dark_rtl.png").outputStream().use { rtlBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                rtlBmp.recycle()
+            } finally {
+                rtlScreen.cancel()
+                activity.setContentView(root)
+                flush()
+            }
         }
         create.performClick()
         assertEquals(FilesDesign.Request.ImportFile(null), next())

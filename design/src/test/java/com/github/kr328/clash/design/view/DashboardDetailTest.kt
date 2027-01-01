@@ -32,6 +32,7 @@ class DashboardDetailTest {
     private val activity = controller.get()
 
     @org.junit.After fun tearDown() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
         controller.pause().stop().destroy()
     }
 
