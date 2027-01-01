@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/common/utils"
 	C "github.com/metacubex/mihomo/constant"
@@ -81,8 +82,15 @@ func groupChecks(group outboundgroup.ProxyGroup, manual bool) (checkTargets, uti
 // With no primary URL (e.g. a provider with only registered extra checks),
 // use the most recent real sample. Give timestamp ties a stable ordering.
 func (urls checkTargets) sample(p C.Proxy) (string, int) {
-	history := p.ExtraDelayHistories()
 	target := urls[p]
+	// Limit the projection to Mihomo's own proxy. Wrappers can provide their
+	// own history. Unmodified Go builds continue to use the public interface.
+	if proxy, ok := p.(*adapter.Proxy); ok {
+		if sample, ok := any(proxy).(interface{ SampleDelayForURL(string) (string, int) }); ok {
+			return sample.SampleDelayForURL(target)
+		}
+	}
+	history := p.ExtraDelayHistories()
 	if target == "" {
 		var newest time.Time
 		for key, entry := range history {
