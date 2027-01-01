@@ -252,6 +252,7 @@ func patchResolver(s string) string {
 	// but must not repopulate this cache or schedule a retry after observing the flush.
 	cacheEpoch  atomic.Uint64
 	cacheWrites sync.RWMutex`)
+	change(1, `msgToLogString(msg), expireTime.Format("2006-01-02 15:04:05")`, `(*logAnswer)(msg), logExpiry(expireTime)`)
 	change(1, `continueFetch := false`, `epoch := r.cacheEpoch.Load()
 	continueFetch := false`)
 	change(1, `go func() {
@@ -273,6 +274,25 @@ func patchResolver(s string) string {
 		defer r.cacheWrites.Unlock()
 		r.cache.Clear()
 		r.cacheEpoch.Add(1)`)
+	return s
+}
+
+func patchDNSLog(s string) string {
+	change := func(old, next string) {
+		if strings.Count(s, old) != 1 {
+			log.Fatal("unexpected DNS answer logging source segment")
+		}
+		s = strings.Replace(s, old, next, 1)
+	}
+	change(`domain, msgToLogString(m), client.Address()`, `domain, (*logAnswer)(m), client.Address()`)
+	const format = "func msgToLogString(msg *D.Msg) string {"
+	change(format, `// Keep DNS answer formatting inside log's existing delivery decision.
+type logAnswer D.Msg
+func (m *logAnswer) String() string { return msgToLogString((*D.Msg)(m)) }
+type logExpiry time.Time
+func (expiry logExpiry) String() string { return time.Time(expiry).Format("2006-01-02 15:04:05") }
+
+`+format)
 	return s
 }
 
@@ -326,6 +346,7 @@ func main() {
 	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
 	apply("patch_android.go", "415e4721fa87e6066e302777ce95def3df04aad3e45fb072291b0327b614a6ba", "android_system_test.go", patchSystem)
 	apply("resolver.go", "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912", "android_cache_test.go", patchResolver)
+	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSLog)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))

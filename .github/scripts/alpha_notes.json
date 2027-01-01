@@ -114,5 +114,9 @@
   "删除订阅后不再被迟到的更新重新设置闹钟 (#139)": {
     "zh": "若删除先于更新结果确认完成，将跳过重新排程和结果通知。已确认的结果仍可能送达，旧任务不会重新设置闹钟。",
     "en": "Skip rescheduling and reporting if deletion finishes before the update result is confirmed. A confirmed result may still arrive, but the old task cannot rearm the alarm."
+  },
+  "避免重复格式化不会输出的 DNS 调试日志 (#140)": {
+    "zh": "解析 DNS 缓存结果时，按日志显示和订阅状态处理调试文本，减少无用工作。",
+    "en": "Skip formatting DNS answers and expiry times when debug output is hidden and no raw log observer is listening."
   }
 }
