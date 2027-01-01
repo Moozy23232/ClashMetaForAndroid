@@ -64,6 +64,40 @@ class RequestWindowTest {
         m.dispose()
     }
 
+    @Test fun onlyAMatchingPassiveLeaveCancelsTheDeathFallback() {
+        val parent = SupervisorJob()
+        val m = RequestMonitor(
+            CoroutineScope(parent + Dispatchers.Main),
+            { uptime }, { 1700000000000L + uptime }, { ready }, { frames++; frame }, { -1 }
+        )
+        try {
+            val first = m.request("read", null, 0)!!
+            advance(0)
+            val expiry = parent.children.single()
+            m.request("leave", "stale", 0)
+            assertTrue(expiry.isActive)
+
+            m.request("leave", first.token, 0)
+            advance(0)
+            assertTrue(expiry.isCancelled)
+            assertFalse(parent.children.any())
+            assertEquals(1, frames)
+
+            val second = m.request("read", null, 0)!!
+            assertNotEquals(first.token, second.token)
+            advance(0)
+            m.request("leave", first.token, 0)
+            advance(14_999)
+            assertTrue(parent.children.single().isActive)
+            advance(1)
+            assertFalse(parent.children.any())
+            assertEquals(2, frames)
+            assertNotEquals(second.token, m.request("read", null, 0)!!.token)
+        } finally {
+            m.dispose()
+        }
+    }
+
     @Test fun optInSurvivesLeaveButStopsAndRejectsStaleCommands() {
         val m = monitor()
         val start = m.request("read", null, 0)!!
