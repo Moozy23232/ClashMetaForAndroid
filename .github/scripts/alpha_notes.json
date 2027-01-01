@@ -1,0 +1,50 @@
+{
+  "Show ordered Alpha release notes in a themed update sheet (#112)": {
+    "zh": "更新卡片按发布顺序列出当前版本之后的改动，配色跟随应用主题。",
+    "en": "See changes since your installed version in release order, in a sheet that matches the app theme."
+  },
+  "Anchor the dashboard group menu to its title (#113)": {
+    "zh": "仪表盘的策略组菜单改为在组名旁展开，并标出当前组。",
+    "en": "The dashboard group picker opens beside the group name and marks the current group."
+  },
+  "Park the idle traffic notification until a rate bucket is published (#114)": {
+    "zh": "实时流量通知在空闲时暂停刷新，有新的速率数据后恢复。",
+    "en": "Live traffic notifications pause idle refreshes until new speed data arrives."
+  },
+  "统一手动更新卡片，精简工具页检查更新入口 (#115)": {
+    "zh": "检查、下载和安装提示集中在同一张卡片，当前构建信息从工具页移到卡片内。",
+    "en": "Checking, downloading and installation prompts share one sheet. Build details moved there from Tools."
+  },
+  "Avoid a second HTTP pull after a successful overdue provider refresh (#116)": {
+    "zh": "修复资源到期并成功刷新后又立即下载一次的问题。",
+    "en": "Prevent a second download immediately after an overdue resource refresh succeeds."
+  },
+  "Reduce local idle probes on the Android MIPS tunnel (#117)": {
+    "zh": "减少 Android MIPS 隧道对本机空闲连接的探测，保留失联检测。",
+    "en": "Send fewer local probes for idle connections on the Android MIPS tunnel while keeping failure detection."
+  },
+  "Commit persistent FakeIP mappings together on Android (#118)": {
+    "zh": "启用 FakeIP 持久化时，域名和地址的双向映射会一起写入，避免只保存一侧。",
+    "en": "When FakeIP persistence is on, save both directions of each domain and address mapping together."
+  },
+  "Reuse UDP receive callbacks and isolate concurrent readers on Android (#119)": {
+    "zh": "复用 UDP 接收回调，修复多个读取任务同时初始化套接字时的竞争。",
+    "en": "Reuse UDP receive callbacks and fix a race when multiple readers initialize a socket."
+  },
+  "Restore upstream datagram callbacks and retain synchronized socket initialization (#121)": {
+    "zh": "恢复原有 UDP 收包方式，保留并发初始化修复。",
+    "en": "Restore the previous UDP receive path while keeping the fix for concurrent socket initialization."
+  },
+  "复用代理 UDP 活跃读计时器，修正 Sing 迟到结果丢失缓冲区 (#120)": {
+    "zh": "复用代理 UDP 读取计时器，修复 Sing 读取超时后迟到的数据包可能导致崩溃的问题。",
+    "en": "Reuse active UDP read timers and fix a possible crash when a Sing packet arrives after a timeout."
+  },
+  "移除内存回收前冗余的强制 GC (#122)": {
+    "zh": "内核重置或主动回收内存时，省去一次重复的垃圾回收。",
+    "en": "Avoid a redundant garbage collection when resetting the core or explicitly freeing memory."
+  },
+  "更新日志跟随应用语言，补充可校验的中英文说明 (#123)": {
+    "zh": "累计更新日志跟随应用语言显示中文或英文。没有对应译文时标注并显示原文。",
+    "en": "Release notes now follow the app language in Chinese or English. Untranslated entries are marked as originals."
+  }
+}
