@@ -132,3 +132,25 @@ HTTP/3 counts are UDP datagrams and payload bytes on a local test socket.
 They can vary with packetization and path MTU discovery. They measure neither
 radio wakeups nor phone battery use. This fix concerns obsolete resolvers.
 A device that keeps one profile active will not get this benefit.
+
+## DoT uses the existing DNS request deadline
+
+The pinned DoT transport used `ExchangeWithConn`, which starts an independent
+five-second read/write budget even if dialing and TLS setup have already spent
+part of the original query deadline. Use the existing miekg/dns
+`ExchangeWithConnContext` so the read/write deadlines are capped by the
+caller's remaining budget. No new timers, cancellation callbacks, protocol
+settings or background jobs. Ordinary successful-race cancellation still
+allows the borrowed connection to finish a valid response and be reused.
+
+Run the local TLS regression tests from the Mihomo directory:
+
+```sh
+go test -race -count=10 -overlay="$out/overlay.json" -run '^TestAndroidDoT' ./dns
+```
+
+The loopback tests cover reuse after an expired previous caller deadline,
+partial-response timeout on a borrowed connection, redial and reset,
+late successful race losers, and deadline after TLS handshake. This change
+is about the failure tail, not about stopping every canceled race loser.
+No Android phone battery measurement is implied.

@@ -155,6 +155,15 @@ func patchDoH(s string) string {
 	return s
 }
 
+// Honor the existing query deadline without closing healthy, late race losers.
+func patchDoT(s string) string {
+	const old = "msg, _, err = dClient.ExchangeWithConn(m, dConn)"
+	if strings.Count(s, old) != 1 {
+		log.Fatal("unexpected DoT exchange source")
+	}
+	return strings.Replace(s, old, "msg, _, err = dClient.ExchangeWithConnContext(ctx, m, dConn)", 1)
+}
+
 func must(err error) {
 	if err != nil {
 		log.Fatal(err)
@@ -208,8 +217,9 @@ func main() {
 	}
 	apply("doq.go", "e41e2799fc479df8f7506e0f45fc20d64d9f54a957ee5117588c64f86f4735df", "android_doq_test.go", patch)
 	apply("doh.go", "50d6a2f979433768e0a8edddd6e37fd3e37b921c71326924501a27fe6cea6897", "android_doh_test.go", patchDoH)
+	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
-	fmt.Println("Prepared Android DoQ reconnect and DoH lifetime overlay")
+	fmt.Println("Prepared Android DNS reconnect, lifetime and DoT deadline overlay")
 }
