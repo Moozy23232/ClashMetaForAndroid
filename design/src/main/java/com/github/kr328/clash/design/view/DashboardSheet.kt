@@ -24,7 +24,6 @@ import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.util.resolveThemedColor
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 private fun Context.sheetAction(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(this).apply {
     stateListAnimator = android.animation.AnimatorInflater.loadStateListAnimator(context, R.animator.dash_press_button)
@@ -186,13 +185,13 @@ class GroupQuickSheet(
     private var name = initial
     private var group: QuickGroup? = null
     private var busy = false
-    private var picker: android.app.Dialog? = null
     private val config = ProxyViewConfig(context, 2)
     private val manager = GridLayoutManager(context, 2)
     private val nodes = Nodes()
     private val list = RecyclerView(context)
     private val message = context.widgetText(13)
     private val input = EditText(context)
+    private val picker = ProxyGroupPicker(heading, input, names, { name }, ::chooseGroup)
     private val locate = context.sheetAction(R.drawable.ic_dash_locate, R.string.sheet_locate) {
         input.setText("")
         val index = nodes.rows.indexOfFirst { it.name == group?.current }
@@ -208,7 +207,6 @@ class GroupQuickSheet(
             minimumHeight = context.dp(48)
             isFocusable = true
             setBackgroundResource(R.drawable.bg_dash_toolbar_button)
-            setOnClickListener { chooseGroup() }
         }
         updateName()
         actions.addView(context.sheetAction(R.drawable.ic_dash_nav_proxy, R.string.sheet_open_proxy, all))
@@ -263,30 +261,19 @@ class GroupQuickSheet(
         super.onMeasure(widthSpec, heightSpec)
     }
 
-    override fun onDetachedFromWindow() {
-        picker?.dismiss()
-        picker = null
-        super.onDetachedFromWindow()
-    }
-
     private fun updateName() {
         heading.text = if (names.size > 1) "▾  $name" else name
         heading.contentDescription = context.getString(R.string.sheet_group) + ", " + name
         heading.isEnabled = names.size > 1
     }
 
-    private fun chooseGroup() {
-        if (names.size < 2 || busy) return
-        picker = MaterialAlertDialogBuilder(context).setTitle(R.string.sheet_group)
-            .setItems(names.toTypedArray()) { _, index ->
-                if (!isAttachedToWindow || name == names[index]) return@setItems
-                name = names[index]
-                updateName()
-                group = null
-                input.setText("")
-                start()
-            }
-            .show()
+    private fun chooseGroup(next: String) {
+        if (busy || !isAttachedToWindow || name == next) return
+        name = next
+        updateName()
+        group = null
+        input.setText("")
+        start()
     }
 
     fun start() = act(GroupAction.Load)
@@ -295,6 +282,7 @@ class GroupQuickSheet(
         if (busy || (offline && action != GroupAction.Load)) return
         if (action is GroupAction.Select &&
             (group?.selectable != true || action.node == group?.current)) return
+        picker.dismiss()
         busy = true
         if (action is GroupAction.Test) nodes.update(nodes.rows, action)
         heading.isEnabled = false
