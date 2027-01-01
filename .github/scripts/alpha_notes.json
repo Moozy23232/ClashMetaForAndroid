@@ -122,5 +122,9 @@
   "离开请求页后及时释放普通浏览会话的清理任务 (#141)": {
     "zh": "正常离开请求页时立即撤销普通浏览的超时清理任务，手动开启的诊断记录仍可继续。",
     "en": "Cancel the idle cleanup task on a normal exit from Requests. Explicit diagnostic recording continues."
+  },
+  "避免迟到的订阅校验回滚新配置的运行设置 (#142)": {
+    "zh": "旧订阅校验结束时不再覆盖刚启用的模式、进程匹配和统一延迟设置。",
+    "en": "Prevent a late subscription validation from reverting the newly applied routing mode, process matching and unified delay settings."
   }
 }
