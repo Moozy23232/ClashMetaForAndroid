@@ -1,7 +1,9 @@
 package tunnel
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
@@ -185,7 +187,7 @@ func TestRequestsProfilesAndProvidersCannotRelabelOldTrackers(t *testing.T) {
 }
 
 func TestRequestsDiscardSamplesDuringReload(t *testing.T) {
-	if err := ObserveConfigLoad(func() error {
+	if err := CurrentConfigSession().ObserveConfigLoad(func() error {
 		if QueryConnections() != nil {
 			t.Fatal("in-flight load returned a complete snapshot")
 		}
@@ -195,5 +197,44 @@ func TestRequestsDiscardSamplesDuringReload(t *testing.T) {
 	}
 	if QueryConnections() == nil {
 		t.Fatal("successful load did not publish a new epoch")
+	}
+}
+
+func TestRequestCatalogRejectsRetiredLoads(t *testing.T) {
+	old := CurrentConfigSession()
+	entered, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- old.ObserveConfigLoad(func() error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	<-entered
+
+	var during *ConfigSession
+	ResetConfigSession(func() {
+		during = CurrentConfigSession()
+		if QueryConnections() != nil {
+			t.Error("default apply exposed a live profile")
+		}
+	})
+	for _, stale := range []*ConfigSession{old, during} {
+		if err := stale.ObserveConfigLoad(func() error {
+			t.Error("started a retired load")
+			return nil
+		}); !errors.Is(err, context.Canceled) {
+			t.Errorf("stale submission: %v", err)
+		}
+	}
+	current := CurrentConfigSession()
+	if err := current.ObserveConfigLoad(func() error { return nil }); err != nil || QueryConnections() == nil {
+		t.Error("retired work blocked the new profile")
+	}
+	active := catalog.epoch
+	close(release)
+	if !errors.Is(<-done, context.Canceled) || catalog.epoch != active || current.loading != 0 {
+		t.Fatal("late completion invalidated the new profile")
 	}
 }

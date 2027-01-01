@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"container/heap"
+	"context"
 	"net/netip"
 	"sort"
 	"strings"
@@ -103,24 +104,57 @@ type connectionEpoch struct {
 	providers map[string]providerEpoch
 }
 
-var catalog struct {
-	sync.Mutex
+// ConfigSession owns only loads submitted in one run of the Android core.
+// Its count and the published epoch are protected by catalog.
+type ConfigSession struct {
 	loading int
-	epoch   *connectionEpoch
 }
 
-// Observe only the existing Android load boundary. The lock is never held
-// during loading, tracker traversal, or provider network activity.
-func ObserveConfigLoad(load func() error) error {
+var catalog = struct {
+	sync.Mutex
+	session *ConfigSession
+	epoch   *connectionEpoch
+}{session: new(ConfigSession)}
+
+func CurrentConfigSession() *ConfigSession {
 	catalog.Lock()
-	catalog.loading++
+	defer catalog.Unlock()
+	return catalog.session
+}
+
+// The caller serializes default and profile publication. Retire old readers
+// before the core changes providers. Submissions during reset get no session.
+func ResetConfigSession(applyDefault func()) {
+	catalog.Lock()
+	catalog.session = nil
+	catalog.epoch = nil
+	catalog.Unlock()
+
+	applyDefault()
+
+	catalog.Lock()
+	catalog.session = new(ConfigSession)
+	catalog.Unlock()
+}
+
+// Never hold the catalog lock over a load, provider I/O or tracker scans.
+func (s *ConfigSession) ObserveConfigLoad(load func() error) error {
+	catalog.Lock()
+	if s == nil || s != catalog.session {
+		catalog.Unlock()
+		return context.Canceled
+	}
+	s.loading++
 	catalog.epoch = nil
 	catalog.Unlock()
 	err := load()
 	catalog.Lock()
 	defer catalog.Unlock()
-	catalog.loading--
-	if err == nil && catalog.loading == 0 {
+	s.loading--
+	if s != catalog.session {
+		return context.Canceled
+	}
+	if err == nil && s.loading == 0 {
 		e := &connectionEpoch{providers: make(map[string]providerEpoch)}
 		e.versions(M.Providers(), time.Now)
 		e.since = time.Now()

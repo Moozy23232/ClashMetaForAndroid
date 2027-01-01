@@ -8,7 +8,6 @@ import (
 	"unsafe"
 
 	"cfa/native/config"
-	"cfa/native/tunnel"
 )
 
 type remoteValidCallback struct {
@@ -41,14 +40,15 @@ func fetchAndValid(callback unsafe.Pointer, path, url C.c_string, force C.int) {
 
 //export load
 func load(completable unsafe.Pointer, path C.c_string) {
-	go func(path string) {
-		err := tunnel.ObserveConfigLoad(func() error { return config.Load(path) })
+	run := config.PrepareLoad(C.GoString(path))
+	go func() {
+		err := run()
 		C.complete(completable, marshalString(err))
 
 		C.release_object(completable)
 
 		runtime.GC()
-	}(C.GoString(path))
+	}()
 }
 
 //export readOverride
