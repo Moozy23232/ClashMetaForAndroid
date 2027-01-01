@@ -34,7 +34,11 @@ func fetchAndValid(callback unsafe.Pointer, path, url C.c_string, force C.int) {
 
 		C.release_object(callback)
 
-		runtime.GC()
+		// FetchAndValid closes the validation providers and collects the
+		// heap on success. An early fetch failure can bypass that GC.
+		if err != nil {
+			runtime.GC()
+		}
 	}(C.GoString(path), C.GoString(url), callback)
 }
 

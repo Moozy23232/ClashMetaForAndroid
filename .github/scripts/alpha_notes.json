@@ -146,5 +146,9 @@
   "订阅资源刷新时安全读取测速列表，关闭后停止未开始的探测 (#147)": {
     "zh": "修复资源刷新与测速并发时的节点列表读写冲突。策略组关闭后跳过仍在排队的测速，保留正在使用的组和正常测速。",
     "en": "Read the probe list safely during provider refreshes. Skip queued tests when their health checker closes, preserving active groups and normal checks."
+  },
+  "订阅校验成功后不再重复强制回收 Go 堆 (#148)": {
+    "zh": "订阅校验成功后少做一次重复的强制回收，保留校验清理、报错和配置加载流程。",
+    "en": "Skip a duplicate forced garbage collection after successful profile validation. Preserve validation cleanup, error handling and profile activation."
   }
 }
