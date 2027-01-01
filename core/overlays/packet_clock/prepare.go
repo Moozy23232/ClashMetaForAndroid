@@ -145,6 +145,106 @@ func (d *PipeDeadline) setLocked(t time.Time, packet bool) {
 	return s
 }
 
+// Apply terminal cleanup to the formatted output of patch. The exact anchors
+// make either stage fail closed when a dependency change needs review.
+func patchTerminal(name, s string) string {
+	change := func(n int, old, next string) {
+		if strings.Count(s, old) != n {
+			log.Fatal("unexpected terminal source in ", name, ": ", old)
+		}
+		s = strings.ReplaceAll(s, old, next)
+	}
+	reader := func(conn, read, worker, closedResult string) {
+		a := strings.Index(s, read)
+		b := strings.Index(s, worker)
+		if a < 0 || b <= a {
+			log.Fatal("missing packet reader: ", read)
+		}
+		x := s[a:b]
+		subst := func(old, next string) {
+			if strings.Count(x, old) != 1 {
+				log.Fatal("unexpected terminal reader: ", read, ": ", old)
+			}
+			x = strings.Replace(x, old, next, 1)
+		}
+		closed := "if " + conn + ".closed.Load() { return " + closedResult + " }"
+		timeout := strings.Replace(closedResult, "net.ErrClosed", "os.ErrDeadlineExceeded", 1)
+		subst("\nFOR:\n", "\n\t"+closed+"\nFOR:\n")
+		subst("case <-"+conn+".pipeDeadline.Wait():\n\t\t\treturn "+timeout,
+			"case <-"+conn+".pipeDeadline.Wait():\n\t\t\t"+closed+"\n\t\t\treturn "+timeout)
+		subst("\t\tif "+conn+".disablePipe.Load() {", "\t\t"+closed+"\n\t\tif "+conn+".disablePipe.Load() {")
+		s = s[:a] + x + s[b:]
+		change(1, worker, worker+"\n\tif "+conn+".closed.Load() { return }")
+	}
+	switch name {
+	case "packet.go":
+		reader("c", "func (c *NetPacketConn) ReadFrom(p []byte)", "func (c *NetPacketConn) pipeReadFrom(size int) {", "0, nil, net.ErrClosed")
+		change(3, "c.resultCh <- result", "c.publish(result)")
+		change(1, "\tresultCh      chan any", "\tclosed atomic.Bool\n\tresultCh chan any")
+		change(1, "func (c *NetPacketConn) beginDirectRead() bool {\n\tif c.hasDeadline.Load() {",
+			"func (c *NetPacketConn) beginDirectRead() bool {\n\tif c.closed.Load() || c.hasDeadline.Load() {")
+		change(1, "\tdefer c.pipeDeadline.mu.Unlock()\n\tif c.hasDeadline.Load() {",
+			"\tdefer c.pipeDeadline.mu.Unlock()\n\tif c.closed.Load() || c.hasDeadline.Load() {")
+		change(1, "func (c *NetPacketConn) SetReadDeadline(t time.Time) error {\n\tc.pipeDeadline.mu.Lock()",
+			"func (c *NetPacketConn) SetReadDeadline(t time.Time) error {\n\tc.pipeDeadline.mu.Lock()\n\tif c.closed.Load() && c.directReaders == 0 && !c.disablePipe.Load() { c.pipeDeadline.mu.Unlock(); return nil }")
+		change(1, "func (c *NetPacketConn) ReaderReplaceable() bool {",
+			"func (c *NetPacketConn) ReaderReplaceable() bool {\n\tif c.closed.Load() { return false }")
+		change(1, "return c.disablePipe.Load() || !c.hasDeadline.Load()",
+			"return !c.closed.Load() && (c.disablePipe.Load() || !c.hasDeadline.Load())")
+		s += `
+// Only a result received from the channel (or never published) may be
+// discarded. A result already claimed by a reader belongs to that reader.
+func (c *NetPacketConn) discard(r any) {
+	switch r:=r.(type) {
+	case *enhanceReadResult: if r.put!=nil {r.put()}
+	case *singReadResult: if r.buffer!=nil {r.buffer.Release()}
+	case *singWaitReadResult: if r.buffer!=nil {r.buffer.Release()}
+	}
+}
+
+func(c *NetPacketConn) drainClosed(){
+	select{case r:=<-c.resultCh:c.discard(r);default:}
+}
+
+// The sole slot owner publishes into an empty channel. Close only consumes.
+// If Close wins the race after the first check, drain the result after send.
+func(c *NetPacketConn) publish(r any){
+	if c.closed.Load(){c.discard(r);return}
+	c.resultCh<-r
+	if c.closed.Load(){c.drainClosed()}
+}
+
+// Mark terminal and cancel the emulated timer without waiting for socket I/O.
+// The original Close result (including subsequent calls) is passed through.
+func(c *NetPacketConn) Close() error {
+	d:=&c.pipeDeadline
+	d.mu.Lock()
+	if !c.closed.Swap(true){
+		if d.timer!=nil && !d.timer.Stop(){<-d.cancel}
+		d.timer=nil
+		if !isClosedChan(d.cancel){close(d.cancel)}
+	}
+	d.mu.Unlock()
+	c.drainClosed()
+	return c.PacketConn.Close()
+}
+`
+	case "packet_enhance.go":
+		reader("c.netPacketConn", "func (c *enhancePacketConn) WaitReadFrom()", "func (c *enhancePacketConn) pipeWaitReadFrom() {", "nil, nil, nil, net.ErrClosed")
+		change(2, "c.netPacketConn.resultCh <- result", "c.netPacketConn.publish(result)")
+	case "packet_sing.go":
+		reader("c.netPacketConn", "func (c *singPacketConn) ReadPacket(buffer *buf.Buffer)", "func (c *singPacketConn) pipeReadPacket(pLen int) {", "M.Socksaddr{}, net.ErrClosed")
+		reader("c.netPacketConn", "func (c *singPacketReadWaiter) WaitReadPacket()", "func (c *singPacketReadWaiter) pipeWaitReadPacket() {", "nil, M.Socksaddr{}, net.ErrClosed")
+		change(4, "c.netPacketConn.resultCh <- result", "c.netPacketConn.publish(result)")
+		change(1, "import (\n", "import (\n\t\"net\"\n")
+	case "pipe.go":
+		// No change to ordinary stream deadlines.
+	default:
+		log.Fatal("unknown deadline terminal source: ", name)
+	}
+	return s
+}
+
 func main() {
 	if len(os.Args) != 4 {
 		log.Fatal("usage: prepare.go <core root> <base overlay.json> <output directory>")
@@ -178,19 +278,22 @@ func main() {
 		}
 		changed, err := format.Source([]byte(patch(name, s)))
 		must(err)
+		changed, err = format.Source([]byte(patchTerminal(name, string(changed))))
+		must(err)
 		target := filepath.Join(out, name)
 		add(name, target)
 		must(os.WriteFile(target, changed, 0644))
 	}
-	const test = "android_packet_clock_test.go"
-	if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
-		log.Fatal("unexpected upstream test file")
+	for _, test := range []string{"android_packet_clock_test.go", "android_packet_terminal_test.go"} {
+		if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
+			log.Fatal("unexpected upstream test file")
+		}
+		file, err := filepath.Abs(filepath.Join("deadline", test))
+		must(err)
+		_, err = os.Stat(file)
+		must(err)
+		add(test, file)
 	}
-	file, err := filepath.Abs(filepath.Join("deadline", test))
-	must(err)
-	_, err = os.Stat(file)
-	must(err)
-	add(test, file)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
