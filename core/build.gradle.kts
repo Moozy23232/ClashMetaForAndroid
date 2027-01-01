@@ -161,19 +161,38 @@ val prepareDelayOverlay = tasks.register<Exec>("prepareDelayOverlay") {
 val cacheSource = file("src/foss/golang/clash/common/lru")
 val cacheTools = file("overlays/lru")
 val cacheOutput = layout.buildDirectory.dir("generated/lru").get().asFile
-val combinedOverlay = cacheOutput.resolve("overlay.json")
+val cacheOverlay = cacheOutput.resolve("overlay.json")
 val prepareCacheOverlay = tasks.register<Exec>("prepareCacheOverlay") {
     dependsOn(prepareDelayOverlay)
     inputs.files(cacheSource.resolve("lrucache.go"), delayOverlay)
     inputs.dir(cacheTools)
-    outputs.files(combinedOverlay, cacheOutput.resolve("lrucache.go"))
+    outputs.files(cacheOverlay, cacheOutput.resolve("lrucache.go"))
     workingDir(cacheTools)
     commandLine("go", "run", "prepare.go", cacheSource.absolutePath, delayOverlay.absolutePath,
         cacheOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val pairSource = file("src/foss/golang/clash")
+val pairTools = file("overlays/fakeip")
+val pairOutput = layout.buildDirectory.dir("generated/fakeip").get().asFile
+val combinedOverlay = pairOutput.resolve("overlay.json")
+val prepareFakeIpOverlay = tasks.register<Exec>("prepareFakeIpOverlay") {
     dependsOn(prepareCacheOverlay)
+    inputs.files(pairSource.resolve("component/fakeip/pool.go"),
+        pairSource.resolve("component/fakeip/cachefile.go"),
+        pairSource.resolve("component/profile/cachefile/fakeip.go"),
+        pairSource.resolve("dns/middleware.go"), cacheOverlay)
+    inputs.dir(pairTools)
+    outputs.files(combinedOverlay, pairOutput.resolve("pool.go"), pairOutput.resolve("middleware.go"))
+    workingDir(pairTools)
+    commandLine("go", "run", "prepare.go", pairSource.absolutePath, cacheOverlay.absolutePath,
+        pairOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareFakeIpOverlay)
+    inputs.dir(pairTools)
+    inputs.files(pairOutput.resolve("pool.go"), pairOutput.resolve("middleware.go"))
     inputs.dir(cacheTools)
     inputs.file(cacheOutput.resolve("lrucache.go"))
     inputs.dir(delayTools)
@@ -196,7 +215,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes")
     }
 }
 
