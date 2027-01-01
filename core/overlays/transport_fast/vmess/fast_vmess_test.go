@@ -5,7 +5,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
+	"hash/fnv"
 	"testing"
+	"time"
 
 	"github.com/metacubex/mihomo/common/pool"
 )
@@ -71,3 +73,44 @@ func TestVMessChunkAndAEADReaderFixes(t *testing.T) {
 		t.Fatalf("tampered AEAD frame leaked pooled buffers: %d/64 misses", misses)
 	}
 }
+
+func TestVMessAppendFNV1a32AndAEADHeader(t *testing.T) {
+	payload := []byte("vmess-request-header-test-payload")
+	h := fnv.New32a()
+	_, _ = h.Write(payload)
+	want := h.Sum(nil)
+	got := appendFNV1a32(nil, payload)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("appendFNV1a32 = %x, want %x", got, want)
+	}
+
+	var key [16]byte
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	ts := time.Unix(1700000000, 0)
+	sealed := sealVMessAEADHeader(key, payload, ts)
+	wantLen := 16 + (2 + 16) + 8 + (len(payload) + 16)
+	if len(sealed) != wantLen {
+		t.Fatalf("sealVMessAEADHeader len = %d, want %d", len(sealed), wantLen)
+	}
+}
+
+func BenchmarkVMessSealAEADHeader(b *testing.B) {
+	var key [16]byte
+	payload := make([]byte, 48)
+	ts := time.Unix(1700000000, 0)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = sealVMessAEADHeader(key, payload, ts)
+	}
+}
+
+func BenchmarkVMessHashTimestamp(b *testing.B) {
+	ts := time.Unix(1700000000, 0)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = hashTimestamp(ts)
+	}
+}
+

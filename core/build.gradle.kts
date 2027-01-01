@@ -446,6 +446,12 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         clashRoot.resolve("transport/hysteria/core/protocol.go"),
         clashRoot.resolve("transport/shadowsocks/shadowaead/packet.go"),
         clashRoot.resolve("transport/shadowsocks/shadowstream/packet.go"),
+        clashRoot.resolve("transport/vless/vision/filter.go"),
+        clashRoot.resolve("transport/vless/vision/conn.go"),
+        clashRoot.resolve("transport/vless/vision/padding.go"),
+        clashRoot.resolve("transport/vmess/conn.go"),
+        clashRoot.resolve("transport/vmess/header.go"),
+        clashRoot.resolve("common/net/websocket.go"),
         mmdbOverlay,
     )
     inputs.dir(transportFastTools)
@@ -460,6 +466,12 @@ val prepareTransportFastOverlay = tasks.register<Exec>("prepareTransportFastOver
         transportFastOutput.resolve("hysteria_protocol.go"),
         transportFastOutput.resolve("shadowaead_packet.go"),
         transportFastOutput.resolve("shadowstream_packet.go"),
+        transportFastOutput.resolve("vision_filter.go"),
+        transportFastOutput.resolve("vision_conn.go"),
+        transportFastOutput.resolve("vision_padding.go"),
+        transportFastOutput.resolve("vmess_conn.go"),
+        transportFastOutput.resolve("vmess_header.go"),
+        transportFastOutput.resolve("common_net_websocket.go"),
     )
     workingDir(transportFastTools)
     commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
@@ -646,6 +658,12 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         transportFastOutput.resolve("hysteria_protocol.go"),
         transportFastOutput.resolve("shadowaead_packet.go"),
         transportFastOutput.resolve("shadowstream_packet.go"),
+        transportFastOutput.resolve("vision_filter.go"),
+        transportFastOutput.resolve("vision_conn.go"),
+        transportFastOutput.resolve("vision_padding.go"),
+        transportFastOutput.resolve("vmess_conn.go"),
+        transportFastOutput.resolve("vmess_header.go"),
+        transportFastOutput.resolve("common_net_websocket.go"),
         metadataOutput.resolve("metadata.go"),
         tuicOutput.resolve("pool_client.go"),
         tuicOutput.resolve("v4_client.go"),
