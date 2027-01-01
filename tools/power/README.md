@@ -1,0 +1,82 @@
+# 在同一台 Android 手机上比较后台运行
+
+这个工具用两次只读采样比较一个时间窗口，不安装应用、不改设置、不清空电池记录。它分别报告整机放电和应用 UID 的 CPU 与流量。系统电池页的 18% 是该统计周期内的用电占比，不能直接换算成减少了 18 个电量百分点，也不能单靠它判断差异来自内核。
+
+## 先约定对照条件
+
+用同一台手机、同一系统、同一网络与信号强度，电量和温度接近。关闭无线调试，保持省电模式、通知频道、屏幕刷新率和其他应用活动一致。记录构建提交、配置类型和测试时长，不记录订阅地址、密码或实际目标。每个条件至少重复三轮，轮换版本先后。一次只改一个因素。先确认 VPN 在测试期间持续可用，锁屏后仍能建立新连接。
+
+| 场景参数 | 准备 |
+| --- | --- |
+| `stopped` | Sigma 停止，退出前台。记录设备自身和其他应用的基线。 |
+| `minimal` | 预先准备安静的本地测试配置。保持 VPN 运行，没有自定义探测任务和人为负载。 |
+| `normal` | 使用正常配置，保持相同节点、出站模式、探测周期和规则。保留实际健康检查。 |
+| `active` | 使用同一配置和同一批可重复的受控请求，单独记录成功数、超时数与传输量。 |
+
+场景由操作者设置。工具不切换节点、启停服务或验证流量路径。测试空闲时让启动、首次测速和订阅更新先完成。不要让手机和电脑持续交互。每轮至少 30–60 分钟，有长周期更新时需要覆盖多个周期。
+
+## 采集
+
+使用 Python 3.9+ 和 Android Platform Tools。只连接一台已授权的测试机。脚本默认使用 Alpha 包 `com.github.metacubex.clash.alpha`，Meta 包请在两条采集命令末尾都加 `--flavor meta`。仅支持这两个原有包名。输出文件保存在自己的临时目录中，路径不可复用。
+
+1. 设好场景，连接 USB。在仓库目录运行第一次采样。手机可提前熄屏。
+2. **实际拔掉 USB，移离无线充电板。** 让屏幕保持关闭。在外部计时，期间不运行 ADB。不要用 `dumpsys battery unplug` 模拟断电。USB 供电和 ADB 本身会影响深度休眠。
+3. 到时再接线，立即采第二次，尽量减少亮屏和插电时间。期间不要重装、切换用户、重启或重置系统电池统计。若 Android 自行重置，重新采一轮。
+4. 使用 compare 离线对比。每一对文件来自同一版本、同一窗口。更换版本前完成本轮两次采样。
+
+```sh
+python3 tools/power/measure.py sample normal /tmp/sigma-a1-start.json
+# 拔线，计时，测试结束后再接线
+python3 tools/power/measure.py sample normal /tmp/sigma-a1-end.json
+python3 tools/power/measure.py compare /tmp/sigma-a1-start.json /tmp/sigma-a1-end.json
+```
+
+脚本只读取当前用户、目标包 UID、安装更新时间和 `dumpsys batterystats -c --charged` 中匹配的数值行。使用 Android 9 和 15 的 `BatteryStats.dumpCheckinLocked` 格式 9（`l`）。不用会清除上次报告的 `--checkin`。不保存原始系统输出、应用列表、网络内容或序列号。仅在本地存储采样文件。请勿把采样、跟踪文件、配置或设备标识提交进仓库。
+
+## 解读结果
+
+- `battery_minutes` 为整机处于电池供电的分钟数。`off_minutes` 是其中屏幕关闭的分钟数。`device_off_awake_s` 是这段息屏时间内设备未挂起的秒数。以上来自 `bt` 两次累计值的差。
+- `device_mah` 和 `device_off_mah` 是 `dc` 提供的整机和息屏放电量，系统已取整为 mAh，二者有包含关系。零变化、缺失或低于分辨率时显示 null。不要把两者相加或当成应用独占电量。比较等长窗口的中位数和波动范围，短时间测试很容易被量化误差淹没。
+- `uid_cpu_ms` 为 `cpu` 的用户态加系统态 CPU 毫秒数，`uid_cpu_ms_per_battery_hour` 按电池供电时间折算。UID 包含界面与后台进程。后台进程又同时包含 JVM、原生核心和其他服务。CPU 时间不等于能耗。
+- `uid_mobile_bytes` 和 `uid_wifi_bytes` 为 `nt` 的对应收发总量。Android 会对 VPN 流量重新归因。这些数值用于发现负载不一致，不能作为实际转发量或请求次数。没有对应记录时显示 null。
+- 若 warnings 提示明显插电、过短或频繁亮屏，应先重测。检查节点可用性、后台是否被系统杀死、业务成功率与流量是否相同。停止代理、跳过探测或业务请求失败带来的低数字不能算作优化。某些系统会推迟计数刷新或改变输出，无法验证时应标记缺失。
+
+建议保留每轮的结果和本地条件说明。按场景分别汇总，不能把息屏静置与活跃传输混在一起。
+
+| 版本 | 场景 | 次序 | 放电时长 min | 息屏 min | 整机 mAh | 息屏 mAh | UID CPU ms/h | Wi-Fi / 移动字节 | 成功 / 超时 | 警告 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| | | | | | | | | | | |
+
+## 单独定位 CPU 时间
+
+只在支持的测试机上做独立的短时诊断，**不要和放电对照同时运行**。先看 `adb shell perfetto --help` 是否提供 `--background-wait`。不支持时跳过。系统跟踪包含其他进程及线程名，仅可在本机检查，不要上传。采样只请求调度、挂起事件与初始进程信息，缓冲区 16 MiB，环形覆盖，持续时间设为两分钟。
+
+```sh
+name="sigma-$(date -u +%Y%m%dT%H%M%SZ).perfetto-trace"
+remote="/data/misc/perfetto-traces/$name"
+adb shell perfetto --background-wait --txt -c - -o "$remote" < tools/power/cpu.pbtxt
+# 会话开始后拔线，等待采集结束，再接线取回
+adb pull "$remote" "/tmp/$name"
+```
+
+不同系统计时是否包含挂起时间可能不同，若仍在采集请等到正常结束再读取。用本地 Perfetto Trace Processor 或已离线的查看器打开。检查数据丢失和真实覆盖时段，再按相同时间区间对照进程 CPU。以下查询只汇总目标 Alpha 的两个进程，Meta 包请修改后缀。
+
+```sql
+SELECT p.name, round(sum(s.dur) / 1e6, 2) AS scheduled_ms, count(*) AS slices
+FROM sched AS s
+JOIN thread AS t USING (utid)
+JOIN process AS p USING (upid)
+WHERE s.dur > 0 AND p.name IN
+ ('com.github.metacubex.clash.alpha', 'com.github.metacubex.clash.alpha:background')
+GROUP BY p.name
+```
+
+调度片段数不是硬件唤醒数。要定位单个 Go 函数，另在隔离环境用合成数据执行对应包的 benchmark、race 或 pprof。结束后清理自己创建的测试文件。脚本不在设备上留守，也不启动任何定时任务。
+
+## 离线测试工具
+
+```sh
+python3 -B -m unittest discover -s tools/power -p 'test_*.py'
+```
+
+测试使用合成数值，在 POSIX 系统同时覆盖模拟 ADB 命令入口。仍需实际手机验证 ROM 支持的字段和休眠行为。
