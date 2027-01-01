@@ -72,6 +72,11 @@ func TestAndroidSystemSnapshots(t *testing.T) {
 }
 
 func TestAndroidSystemHandoff(t *testing.T) {
+	t.Run("client", func(t *testing.T) { checkSystemHandoff(t, false) })
+	t.Run("resolver", func(t *testing.T) { checkSystemHandoff(t, true) })
+}
+
+func checkSystemHandoff(t *testing.T, withCache bool) {
 	defer UpdateSystemDNS(nil)
 	entered, release := make(chan struct{}, 1), make(chan struct{})
 	// Only the two loopback responders below are used, including for fallback.
@@ -88,7 +93,7 @@ func TestAndroidSystemHandoff(t *testing.T) {
 				<-release
 			}
 			r := new(D.Msg).SetReply(m)
-			r.Answer = []D.RR{&D.A{Hdr: D.RR_Header{Name: m.Question[0].Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 1}, A: net.IPv4(192, 0, 2, octet)}}
+			r.Answer = []D.RR{&D.A{Hdr: D.RR_Header{Name: m.Question[0].Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 3600}, A: net.IPv4(192, 0, 2, octet)}}
 			_ = w.WriteMsg(r)
 		})}
 		done := make(chan error, 1)
@@ -117,10 +122,20 @@ func TestAndroidSystemHandoff(t *testing.T) {
 	unblock := func() { resume.Do(func() { close(release) }) }
 	defer unblock()
 	c := newSystemClient()
+	exchange := c.ExchangeContext
+	reset := c.ResetConnection
+	if withCache {
+		resolver := NewResolverFromClient(c)
+		exchange = resolver.ExchangeContext
+		reset = func() {
+			resolver.ClearCache()
+			resolver.ResetConnection()
+		}
+	}
 	query := func() string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		m, err := c.ExchangeContext(ctx, new(D.Msg).SetQuestion("handoff.invalid.", D.TypeA))
+		m, err := exchange(ctx, new(D.Msg).SetQuestion("handoff.invalid.", D.TypeA))
 		if err != nil {
 			return err.Error()
 		}
@@ -144,13 +159,19 @@ func TestAndroidSystemHandoff(t *testing.T) {
 		t.Fatal("first request did not arrive")
 	}
 	UpdateSystemDNS([]string{b})
-	c.ResetConnection()
+	reset()
 	if got := query(); got != "192.0.2.8" {
 		t.Fatal("post-change:", got)
 	}
 	unblock()
 	if got := <-old; got != "192.0.2.7" {
 		t.Fatal("in flight:", got)
+	}
+	if withCache {
+		if got := query(); got != "192.0.2.8" || second.Load() != 1 {
+			t.Fatal("late answer replaced current cache or caused another query", got, second.Load())
+		}
+		reset()
 	}
 	// Install fallback only after the handoff succeeded, so it cannot mask a lost update.
 	c.defaultNS = transform([]NameServer{{Addr: b}}, nil)
