@@ -93,7 +93,7 @@ internal class AlphaReleaseClient(
             }
         }
         require(length == null || length == data.size().toLong())
-        AlphaUpdates.parse(data.toString("UTF-8"))
+        AlphaHistory.parse(data.toString("UTF-8"))
     }
 
     /** The fixed tag may have moved between the check and the user's confirmation. */

@@ -13,7 +13,7 @@ internal object AlphaUpdates {
     private const val WEB = "https://github.com/Moozy23232/ClashMetaForAndroid/releases"
     const val RELEASE = "$WEB/tag/Prerelease-alpha"
     const val DOWNLOAD = "$WEB/download/Prerelease-alpha/"
-    const val INDEX = "alpha-update.json"
+    const val INDEX = "alpha-update-v2.json"
     const val MAX_JSON = 16 * 1024
     private const val MAX_SEQUENCE = 9007199254740991L
     private val abis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "universal")
@@ -22,7 +22,7 @@ internal object AlphaUpdates {
     private val versionPattern = Regex("""[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.Alpha""")
     private val timePattern = Regex("""20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z""")
 
-    private fun validCommit(value: String) = commitPattern.matches(value) && value.any { it != '0' }
+    fun validCommit(value: String) = commitPattern.matches(value) && value.any { it != '0' }
 
     data class Installed(val commit: String, val sequence: Long, val code: Int) {
         val supported get() = validCommit(commit) && sequence in 1..MAX_SEQUENCE && code > 0
@@ -34,6 +34,7 @@ internal object AlphaUpdates {
     data class Manifest(
         val commit: String, val sequence: Long, val code: Int, val builtAt: Long,
         val assets: Map<String, Asset>,
+        val history: List<AlphaHistory.Entry> = emptyList(),
     ) {
         fun newerThan(local: Installed): Boolean {
             require(local.supported)
