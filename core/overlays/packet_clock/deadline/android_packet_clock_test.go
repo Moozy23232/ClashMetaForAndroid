@@ -369,3 +369,119 @@ func TestAndroidPacketStreamIsolation(t *testing.T) {
 		t.Fatal("ordinary streams should keep their original timer behavior")
 	}
 }
+
+// Observe real buf.Buffer releases at the allocator boundary. Caller buffers
+// below are unmanaged, so each Get/Put belongs to a single queued datagram.
+type packetAllocator struct {
+	gets, puts int
+	owned      []byte
+}
+
+func (a *packetAllocator) Get(n int) []byte {
+	if a.owned != nil {
+		panic("second read before releasing the previous packet")
+	}
+	a.gets++
+	a.owned = make([]byte, n)
+	return a.owned
+}
+
+func (a *packetAllocator) Put(b []byte) error {
+	if len(b) == 0 || len(a.owned) != len(b) || &a.owned[0] != &b[0] {
+		return errors.New("unexpected packet release")
+	}
+	for i := range b {
+		b[i] = 0xee
+	}
+	a.puts++
+	a.owned = nil
+	return nil
+}
+
+type delayedResult struct {
+	data string
+	port uint16
+	err  error
+}
+type delayedSing struct {
+	*singGate
+	frames chan delayedResult
+}
+
+func (c *delayedSing) ReadPacket(b *buf.Buffer) (M.Socksaddr, error) {
+	f := <-c.frames
+	if n, err := b.Write([]byte(f.data)); err != nil || n != len(f.data) {
+		panic("fixture was truncated before delivery")
+	}
+	return M.Socksaddr{Port: f.port}, f.err
+}
+
+func TestAndroidPacketSmallerRetry(t *testing.T) {
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",asynctimerchan=0")
+	fault := errors.New("read after timeout")
+	for _, tc := range []struct {
+		name, data, want string
+		err              error
+	}{
+		{"truncated", "abcdefgh", "abc", nil},
+		{"data_with_error", "abcdef", "abc", fault},
+		{"error_only", "", "", fault},
+		{"empty", "", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tracker := new(packetAllocator)
+				old := buf.DefaultAllocator
+				buf.DefaultAllocator = tracker
+				defer func() { buf.DefaultAllocator = old }()
+				g := &delayedSing{&singGate{newGate()}, make(chan delayedResult, 1)}
+				pc := NewEnhancePacketConn(packet.NewThreadSafePacketConn(g)).(packet.EnhanceSingPacketConn)
+				defer pc.Close()
+				set := func(d time.Time) {
+					t.Helper()
+					if e := pc.SetReadDeadline(d); e != nil {
+						t.Fatal(e)
+					}
+				}
+				defer set(time.Time{})
+				set(time.Now().Add(time.Second))
+				original := buf.With(make([]byte, 32))
+				if _, err := pc.ReadPacket(original); !errors.Is(err, os.ErrDeadlineExceeded) {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if original.Len() != 0 || len(tracker.owned) != 32 || tracker.puts != 0 {
+					t.Fatal("incorrect pending read")
+				}
+				set(time.Time{})
+				g.frames <- delayedResult{tc.data, 53, tc.err}
+				synctest.Wait()
+				if tracker.puts != 0 {
+					t.Fatal("released before delivery")
+				}
+				// Three writable bytes remain. Preserve the caller's leading byte.
+				retry := buf.With(make([]byte, 4))
+				if err := retry.WriteByte('>'); err != nil {
+					t.Fatal(err)
+				}
+				addr, err := pc.ReadPacket(retry)
+				if addr.Port != 53 || err != tc.err || string(retry.Bytes()) != ">"+tc.want {
+					t.Fatal(addr, err, retry.Bytes())
+				}
+				if tracker.gets != 1 || tracker.puts != 1 || tracker.owned != nil {
+					t.Fatal("late result not released exactly once")
+				}
+				set(time.Now().Add(time.Second))
+				g.frames <- delayedResult{"next", 443, nil}
+				next := buf.With(make([]byte, 8))
+				addr, err = pc.ReadPacket(next)
+				if addr.Port != 443 || err != nil || string(next.Bytes()) != "next" {
+					t.Fatal("old data replayed", addr, err, next.Bytes())
+				}
+				if tracker.gets != 2 || tracker.puts != 2 || tracker.owned != nil {
+					t.Fatal("next result ownership mismatch")
+				}
+			})
+		})
+	}
+}
