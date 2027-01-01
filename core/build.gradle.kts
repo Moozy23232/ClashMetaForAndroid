@@ -98,21 +98,35 @@ val prepareHealthCheckOverlay = tasks.register<Exec>("prepareHealthCheckOverlay"
         rateOverlay.absolutePath, healthOutput.absolutePath)
 }
 
+val resourceSource = file("src/foss/golang/clash/component/resource")
+val refreshTools = file("overlays/refresh")
+val refreshOutput = layout.buildDirectory.dir("generated/refresh").get().asFile
+val refreshOverlay = refreshOutput.resolve("overlay.json")
+val prepareRefreshOverlay = tasks.register<Exec>("prepareRefreshOverlay") {
+    dependsOn(prepareHealthCheckOverlay)
+    inputs.files(resourceSource.resolve("fetcher.go"), healthOverlay)
+    inputs.dir(refreshTools)
+    outputs.files(refreshOverlay, refreshOutput.resolve("fetcher.go"))
+    workingDir(refreshTools)
+    commandLine("go", "run", "prepare.go", resourceSource.absolutePath,
+        healthOverlay.absolutePath, refreshOutput.absolutePath)
+}
+
 val groupSource = file("src/foss/golang/clash/adapter/outboundgroup")
 val groupTools = file("overlays/outboundgroup")
 val groupOutput = layout.buildDirectory.dir("generated/outboundgroup").get().asFile
 val groupOverlay = groupOutput.resolve("overlay.json")
 val prepareGroupOverlay = tasks.register<Exec>("prepareGroupOverlay") {
-    dependsOn(prepareHealthCheckOverlay)
+    dependsOn(prepareRefreshOverlay)
     inputs.files(groupSource.resolve("groupbase.go"), groupSource.resolve("selector.go"),
         groupSource.resolve("urltest.go"), groupSource.resolve("fallback.go"),
-        providerSource.resolve("provider.go"), healthOverlay)
+        providerSource.resolve("provider.go"), refreshOverlay)
     inputs.dir(groupTools)
     outputs.files(groupOverlay, groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
         groupOutput.resolve("urltest.go"), groupOutput.resolve("fallback.go"))
     workingDir(groupTools)
     commandLine("go", "run", "prepare.go", groupSource.absolutePath,
-        healthOverlay.absolutePath, groupOutput.absolutePath)
+        refreshOverlay.absolutePath, groupOutput.absolutePath)
 }
 
 val logSource = file("src/foss/golang/clash/log")
@@ -170,6 +184,8 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(timerTools)
     inputs.dir(rateTools)
     inputs.dir(healthTools)
+    inputs.dir(refreshTools)
+    inputs.file(refreshOutput.resolve("fetcher.go"))
     inputs.dir(groupTools)
     inputs.files(combinedOverlay, timerOutput.resolve("client.go"), rateOutput.resolve("manager.go"),
         healthOutput.resolve("healthcheck.go"), groupOutput.resolve("groupbase.go"), groupOutput.resolve("selector.go"),
@@ -180,7 +196,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots")
     }
 }
 
