@@ -16,6 +16,13 @@ import androidx.core.app.NotificationCompat
 import com.github.kr328.clash.service.clash.module.StaticNotificationModule
 import com.github.kr328.clash.service.clash.module.TrafficNotification
 import com.github.kr328.clash.service.clash.module.canShowTraffic
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +42,124 @@ class NotificationTest {
     private val context: Context = app
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val channel = StaticNotificationModule.CHANNEL_ID
+
+    @Test fun idleWaitHoldsOffTheTickerAndIsReleasedOnEveryExit() = runBlocking {
+        var screen = true
+        var enabled = true
+        var idle = true
+        var speed = 0L
+        var bytes = 0L
+        var reads = 0
+        var gates = 0
+        var name = "First"
+        val titles = mutableListOf<String>()
+        val status = TrafficNotification(context, { screen }, { gates++; enabled },
+            { reads++; speed }, { reads++; bytes }) { title, _, _ -> titles += title }
+        val events = Channel<Unit>()
+        val loaded = Channel<Unit>()
+        val ticks = Channel<Long>()
+        val waits = mutableListOf<CompletableDeferred<Unit>>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            status.collect(events, loaded, ticks, { name }) {
+                if (idle) CompletableDeferred<Unit>().also(waits::add) else null
+            }
+        }
+        suspend fun signal(channel: Channel<Unit>) {
+            assertTrue(channel.trySend(Unit).isSuccess)
+            yield()
+        }
+        fun tick() = ticks.trySend(1L).isSuccess
+        try {
+            assertFalse(tick())
+            signal(loaded)
+            val before = gates
+            repeat(3600) { assertFalse(tick()) }
+            assertEquals(before, gates)
+            assertEquals(2, reads)
+            assertEquals(listOf(name), titles)
+            assertTrue(waits.single().isActive)
+
+            idle = false
+            speed = 101
+            bytes = 101
+            waits.last().complete(Unit)
+            yield()
+            assertTrue(tick())
+            yield()
+            assertEquals(4, reads)
+            assertEquals(2, titles.size)
+            speed = 0
+            idle = true
+            assertTrue(tick())
+            yield()
+            assertFalse(tick())
+            assertEquals(3, titles.size)
+            val paused = waits.last()
+            screen = false
+            signal(events)
+            assertTrue(paused.isCancelled)
+            assertFalse(paused.complete(Unit))
+            val stopped = reads
+            name = "Second"
+            signal(loaded)
+            repeat(3600) { assertFalse(tick()) }
+            assertEquals(stopped, reads)
+            screen = true
+            signal(events)
+            assertEquals(name, titles.last())
+            val current = waits.last()
+            enabled = false
+            signal(events)
+            assertTrue(current.isCancelled)
+            assertFalse(tick())
+            enabled = true
+            signal(events)
+            assertTrue(waits.last().isActive)
+        } finally {
+            job.cancelAndJoin()
+        }
+        assertTrue(waits.none { it.isActive })
+    }
+
+    @Test fun idleArmRereadsTotalsAndBusyFallbackStaysOnTheExistingTicker() = runBlocking {
+        val events = Channel<Unit>()
+        val profiles = Channel<Unit>()
+        val ticks = Channel<Long>()
+        var bytes = 0L
+        var canWatch = false
+        val totals = mutableListOf<String>()
+        val status = TrafficNotification(context, { true }, { true }, { 0L }, { bytes }) { _, _, sum ->
+            totals += sum
+        }
+        var waiter: CompletableDeferred<Unit>? = null
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            status.collect(events, profiles, ticks, { "Active" }) {
+                if (!canWatch) null else {
+                    // A burst can finish between the last read and acquiring the idle clock.
+                    bytes = 123
+                    CompletableDeferred<Unit>().also { waiter = it }
+                }
+            }
+        }
+        try {
+            assertTrue(profiles.trySend(Unit).isSuccess)
+            yield()
+            repeat(3) {
+                assertTrue(ticks.trySend(0L).isSuccess)
+                yield()
+            }
+            assertEquals(1, totals.size)
+            canWatch = true
+            assertTrue(ticks.trySend(0L).isSuccess)
+            yield()
+            assertTrue(totals.last().contains("123 Bytes"))
+            assertFalse(ticks.trySend(0L).isSuccess)
+            assertTrue(waiter!!.isActive)
+        } finally {
+            job.cancelAndJoin()
+        }
+        assertTrue(waiter!!.isCancelled)
+    }
 
     @Test fun trafficIsOnlyReadWhenReadyVisibleAndInteractive() {
         var screen = false

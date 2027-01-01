@@ -11,6 +11,9 @@ import androidx.core.content.ContextCompat
 import com.github.kr328.clash.core.util.trafficDownload
 import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.service.R
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.selects.select
 import java.util.Locale
 
 /** This gate controls optional traffic samples only. Foreground service startup is unconditional. */
@@ -47,6 +50,36 @@ internal class TrafficNotification(
 
     var active = false
         private set
+
+    suspend fun collect(
+        visibility: ReceiveChannel<*>,
+        profiles: ReceiveChannel<*>,
+        ticks: ReceiveChannel<Long>,
+        currentTitle: () -> String,
+        watchIdle: () -> Deferred<Unit>?,
+    ) {
+        while (true) {
+            val wake = if (active && lastSpeed == 0L) watchIdle() else null
+            try {
+                // Arm before reading. Even if traffic starts and settles while
+                // this coroutine is paused, the displayed totals cannot go stale.
+                if (wake != null) {
+                    tick()
+                    if (!active) wake.cancel()
+                }
+                select<Unit> {
+                    visibility.onReceive { sync() }
+                    profiles.onReceive { loaded(currentTitle()) }
+                    if (active) {
+                        if (wake != null) wake.onAwait { /* Recheck the clock and visibility. */ }
+                        else ticks.onReceive { tick() }
+                    }
+                }
+            } finally {
+                wake?.cancel()
+            }
+        }
+    }
 
     fun loaded(title: String) {
         profile = title
