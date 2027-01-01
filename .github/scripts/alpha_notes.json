@@ -134,5 +134,9 @@
   "替换或重置配置后及时停止旧策略组的自动测速 (#144)": {
     "zh": "切换配置或停止服务后，已移除的内置策略组不再等待垃圾回收才结束测速。当前组的检查周期和现有连接处理不变。",
     "en": "Stop health checks for retired built-in groups when switching or resetting profiles. Preserve checks for the active groups and existing connection handling."
+  },
+  "避免订阅更新服务在下一次更新开始时提前停止 (#145)": {
+    "zh": "按最新启动编号结束订阅更新服务，避免上一批结束时误停刚启动的更新。",
+    "en": "Stop the subscription worker using the latest completed batch’s start ID so an earlier stop cannot interrupt a newly delivered update."
   }
 }
