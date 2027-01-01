@@ -220,7 +220,7 @@ val preparePacketClockOverlay = tasks.register<Exec>("preparePacketClockOverlay"
 
 val doqTools = file("overlays/doq_reconnect")
 val doqOutput = layout.buildDirectory.dir("generated/doq_reconnect").get().asFile
-val combinedOverlay = doqOutput.resolve("overlay.json")
+val doqOverlay = doqOutput.resolve("overlay.json")
 val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     dependsOn(preparePacketClockOverlay)
     inputs.file(pairSource.resolve("dns/doq.go"))
@@ -229,7 +229,7 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     inputs.file(pairSource.resolve("dns/patch_android.go"))
     inputs.file(packetClockOverlay)
     inputs.dir(doqTools)
-    outputs.file(combinedOverlay)
+    outputs.file(doqOverlay)
     outputs.file(doqOutput.resolve("doq.go"))
     outputs.file(doqOutput.resolve("doh.go"))
     outputs.file(doqOutput.resolve("dot.go"))
@@ -239,8 +239,26 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
         doqOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val dialerTools = file("overlays/dialer")
+val dialerOutput = layout.buildDirectory.dir("generated/dialer").get().asFile
+val dialerSource = pairSource.resolve("component/dialer")
+val combinedOverlay = dialerOutput.resolve("overlay.json")
+val prepareDialerOverlay = tasks.register<Exec>("prepareDialerOverlay") {
     dependsOn(prepareDoqOverlay)
+    inputs.file(dialerSource.resolve("dialer.go"))
+    inputs.file(doqOverlay)
+    inputs.dir(dialerTools)
+    outputs.file(combinedOverlay)
+    outputs.file(dialerOutput.resolve("dialer.go"))
+    workingDir(dialerTools)
+    commandLine("go", "run", "prepare.go", dialerSource.absolutePath, doqOverlay.absolutePath,
+        dialerOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareDialerOverlay)
+    inputs.dir(dialerTools)
+    inputs.file(dialerOutput.resolve("dialer.go"))
     inputs.dir(doqTools)
     inputs.file(doqOutput.resolve("doq.go"))
     inputs.file(doqOutput.resolve("doh.go"))
@@ -273,7 +291,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots")
+        logger.lifecycle("$name uses the Android AnyTLS idle timer overlay and traffic clock plus lazy HealthCheck scheduling, overdue provider refresh and the selector cache including URLTest and Android log filtering plus Fallback selection and bounded delay history with isolated LRU snapshots and paired FakeIP writes plus synchronized UDP socket initialization, packet deadlines with concurrent read ownership and DoQ reconnect ownership plus DoH resolver cleanup and atomic Android system DNS snapshots and preference-only dual-stack fallback ticks")
     }
 }
 

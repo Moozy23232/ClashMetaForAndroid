@@ -82,5 +82,9 @@
   "网络切换时完整更新 Android 系统 DNS 列表 (#131)": {
     "zh": "修复网络切换时查询和连接重置可能读到不完整系统 DNS 列表的问题。服务器顺序和备用解析规则保持不变。",
     "en": "Keep the Android system DNS list consistent during lookups and connection resets on network changes. Preserve server order and fallback behavior."
+  },
+  "双栈拨号未指定优先协议时省去空转计时器 (#132)": {
+    "zh": "仅在双栈拨号需要等待优先地址时使用回退计时器。连接超时和选路规则保持不变。",
+    "en": "Skip the fallback timer when IPv4 and IPv6 have equal priority. Connection timeouts and address selection remain unchanged."
   }
 }
