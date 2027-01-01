@@ -143,14 +143,25 @@ caller's remaining budget. No new timers, cancellation callbacks, protocol
 settings or background jobs. Ordinary successful-race cancellation still
 allows the borrowed connection to finish a valid response and be reused.
 
+The socket timer may fire before the context timer publishes its error.
+On the failed read/write path only, `expiredDoTBudget` recognizes a wrapped
+`os.ErrDeadlineExceeded`. It returns the context's already-published
+cancellation, or `context.DeadlineExceeded` when its absolute deadline
+has passed. There is then no remaining query budget for a pooled-connection
+retry. A socket timeout before the context deadline and unrelated I/O errors
+retain the existing retry/error behavior. Successful replies never pass
+through this helper.
+
 Run the local TLS regression tests from the Mihomo directory:
 
 ```sh
-go test -race -count=10 -overlay="$out/overlay.json" -run '^TestAndroidDoT' ./dns
+go test -race -count=50 -overlay="$out/overlay.json" -run '^TestAndroidDoT' ./dns
 ```
 
 The loopback tests cover reuse after an expired previous caller deadline,
 partial-response timeout on a borrowed connection, redial and reset,
-late successful race losers, and deadline after TLS handshake. This change
+late successful race losers, deadline after TLS handshake, and wrapped
+socket timeout mapping when the context timer has not yet fired, with
+negative checks for unrelated/early errors. This change
 is about the failure tail, not about stopping every canceled race loser.
 No Android phone battery measurement is implied.
