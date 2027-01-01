@@ -514,7 +514,7 @@ val prepareTuicOverlay = tasks.register<Exec>("prepareTuicOverlay") {
 
 val inboundTools = file("overlays/inbound")
 val inboundOutput = layout.buildDirectory.dir("generated/inbound").get().asFile
-val combinedOverlay = inboundOutput.resolve("overlay.json")
+val inboundOverlay = inboundOutput.resolve("overlay.json")
 val prepareInboundOverlay = tasks.register<Exec>("prepareInboundOverlay") {
     dependsOn(prepareTuicOverlay)
     inputs.files(
@@ -526,7 +526,7 @@ val prepareInboundOverlay = tasks.register<Exec>("prepareInboundOverlay") {
     )
     inputs.dir(inboundTools)
     outputs.files(
-        combinedOverlay,
+        inboundOverlay,
         inboundOutput.resolve("util.go"),
         inboundOutput.resolve("socket.go"),
         inboundOutput.resolve("packet.go"),
@@ -537,8 +537,31 @@ val prepareInboundOverlay = tasks.register<Exec>("prepareInboundOverlay") {
         tuicOverlay.absolutePath, inboundOutput.absolutePath)
 }
 
-tasks.withType(GolangBuildTask::class.java).configureEach {
+val listenerTools = file("overlays/listener")
+val listenerOutput = layout.buildDirectory.dir("generated/listener").get().asFile
+val combinedOverlay = listenerOutput.resolve("overlay.json")
+val prepareListenerOverlay = tasks.register<Exec>("prepareListenerOverlay") {
     dependsOn(prepareInboundOverlay)
+    inputs.files(
+        clashRoot.resolve("listener/sing_tun/dns.go"),
+        clashRoot.resolve("listener/http/proxy.go"),
+        clashRoot.resolve("listener/sing/sing.go"),
+        inboundOverlay,
+    )
+    inputs.dir(listenerTools)
+    outputs.files(
+        combinedOverlay,
+        listenerOutput.resolve("sing_tun_dns.go"),
+        listenerOutput.resolve("http_proxy.go"),
+        listenerOutput.resolve("sing.go"),
+    )
+    workingDir(listenerTools)
+    commandLine("go", "run", "prepare.go", clashRoot.absolutePath,
+        inboundOverlay.absolutePath, listenerOutput.absolutePath)
+}
+
+tasks.withType(GolangBuildTask::class.java).configureEach {
+    dependsOn(prepareListenerOverlay)
     inputs.dir(golangSource)
     inputs.dir(timerTools)
     inputs.dir(rateTools)
@@ -568,6 +591,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.dir(metadataTools)
     inputs.dir(tuicTools)
     inputs.dir(inboundTools)
+    inputs.dir(listenerTools)
     inputs.files(
         combinedOverlay,
         timerOutput.resolve("client.go"),
@@ -632,6 +656,9 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         inboundOutput.resolve("socket.go"),
         inboundOutput.resolve("packet.go"),
         inboundOutput.resolve("addition.go"),
+        listenerOutput.resolve("sing_tun_dns.go"),
+        listenerOutput.resolve("http_proxy.go"),
+        listenerOutput.resolve("sing.go"),
     )
     val option = "-overlay=${combinedOverlay.absolutePath}"
     doFirst {
@@ -639,7 +666,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
         val command = build.commandLine
         check(command.take(2) == listOf("go", "build"))
         build.commandLine(command.take(2) + option + command.drop(2))
-        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, transport_fast, metadata, tuic, and inbound overlays")
+        logger.lifecycle("$name uses the Android AnyTLS, traffic, HealthCheck, FakeIP, resource, log, DNS, LRU, UDP, tracker, rules, trie, sniffer, tunnel_fast, singledo, queue, adapter, outboundgroup, xsync, resolver, dialer, kcptun, hysteria_udp, mmdb, transport_fast, metadata, tuic, inbound, and listener overlays")
     }
 }
 
