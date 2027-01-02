@@ -190,5 +190,9 @@
   "保留订阅自动刷新期间的同网段 FakeIP 映射 (#158)": {
     "zh": "当前订阅刷新时，如果 FakeIP 网段保持不变，已解析的地址仍可使用。新旧 DNS 请求也不会因各自分配地址而覆盖彼此的映射。",
     "en": "When a subscription refresh keeps the same FakeIP range, apps can keep using cached addresses. Overlapping DNS requests share one allocator so they do not issue conflicting addresses."
+  },
+  "减少长域名后缀规则匹配时的临时分配 (#160)": {
+    "zh": "新建连接检查较长的域名后缀规则时，减少临时字符串分配。规则顺序、匹配结果和统计方式保持不变。",
+    "en": "Reduce temporary string allocations when new connections check long domain suffix rules. Rule order, matching and statistics stay the same."
   }
 }

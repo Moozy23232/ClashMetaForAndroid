@@ -159,3 +159,20 @@ and a local DNS server that releases its AAAA answer after IPv4 succeeds.
 ```sh
 GODEBUG=asynctimerchan=0 go test -tags=foss,with_gvisor,cmfa -race -overlay="$out/overlay.json" ./tunnel
 ```
+
+## Domain suffix comparisons
+
+The same pinned overlay also covers `rules/common/domain_suffix.go`. A rule
+can run on every new connection until another rule wins. `strings.CutSuffix`
+removes a matching suffix by slicing the original string. Its remaining
+prefix must be empty or end in a literal dot. This preserves the exact and
+subdomain cases without building a dotted copy of every suffix. Go can
+heap-allocate that copy when the result is longer than 32 bytes.
+
+Case conversion, sniffed host priority, rule order and per-rule statistics
+are unchanged. There is no rule index or cached hostname. To compare, run
+`go test -overlay="$overlay" -run '^TestAndroidSuffix' -bench '^BenchmarkAndroidSuffix' -benchmem ./rules/common`
+in the pinned core with the generated overlay. For the baseline, remove
+only the `domain_suffix.go` mapping from a temporary copy, retaining the
+test mapping. Compare natural collections separately under sustained traffic.
+Short suffixes and early matches need not show an allocation reduction.

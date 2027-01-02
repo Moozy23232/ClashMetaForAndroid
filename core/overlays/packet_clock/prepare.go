@@ -1,4 +1,4 @@
-// Layer Android packet deadlines and TCP dial timers over the pinned core.
+// Apply Android packet deadlines, TCP dial timers and domain matching to the pinned core.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 var sources = map[string]string{
+	"domain_suffix.go":  "8accbdb97833b0e7654026bc6d1f2f87efa0ddd2cdff92622a45b16f261abe54",
 	"tunnel.go":         "9248f1e12b2db0abd17babcaf82a0b8333d76f44021ecabc62a41bd3c0b87771",
 	"quic_sniffer.go":   "1b7cb7990ae0667885d2977d002c72422c5f36f61b5dca9616b71ece97e586a5",
 	"packet.go":         "fbc7e92659741162810364c19b05f9941e8b1bdc2ec478768f28082cdcdea677",
@@ -67,6 +68,11 @@ func patch(name, s string) string {
 		}
 	}
 	switch name {
+	case "domain_suffix.go":
+		// Match the entire hostname or a literal dot immediately before
+		// the suffix. Do not allocate "." + suffix for every long miss.
+		change(1, `return strings.HasSuffix(domain, "."+ds.suffix) || domain == ds.suffix, ds.adapter`, `prefix, ok := strings.CutSuffix(domain, ds.suffix)
+    return ok && (len(prefix) == 0 || prefix[len(prefix)-1] == '.'), ds.adapter`)
 	case "tunnel.go":
 		// Insert after retry returned a usable connection and any required first write.
 		// The deferred cancellation still covers errors and all other transports.
@@ -182,6 +188,8 @@ func main() {
 	must(err)
 	source := func(name string) string {
 		switch name {
+		case "domain_suffix.go", "android_domain_suffix_test.go":
+			return filepath.Join(root, "rules", "common", name)
 		case "tunnel.go", "android_direct_timer_test.go":
 			return filepath.Join(root, "tunnel", name)
 		case "quic_sniffer.go", "android_quic_clock_test.go":
@@ -234,9 +242,10 @@ func main() {
 		must(os.WriteFile(target, changed, 0644))
 	}
 	for test, folder := range map[string]string{
-		"android_packet_clock_test.go": "deadline",
-		"android_quic_clock_test.go":   "sniffer",
-		"android_direct_timer_test.go": "tunnel",
+		"android_domain_suffix_test.go": "rules",
+		"android_packet_clock_test.go":  "deadline",
+		"android_quic_clock_test.go":    "sniffer",
+		"android_direct_timer_test.go":  "tunnel",
 	} {
 		if _, err := os.Lstat(source(test)); !os.IsNotExist(err) {
 			log.Fatal("unexpected upstream test file")

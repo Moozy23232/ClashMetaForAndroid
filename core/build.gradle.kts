@@ -211,6 +211,7 @@ val preparePacketClockOverlay = tasks.register<Exec>("preparePacketClockOverlay"
     inputs.files(packetClockFiles.map { pairSource.resolve("common/net/deadline/$it") })
     inputs.file(pairSource.resolve("component/sniffer/quic_sniffer.go"))
     inputs.file(pairSource.resolve("tunnel/tunnel.go"))
+    inputs.file(pairSource.resolve("rules/common/domain_suffix.go"))
     inputs.file(pairSource.resolve("config/config.go"))
     inputs.file(pairSource.resolve("adapter/outbound/direct.go"))
     inputs.file(pairSource.resolve("constant/metadata.go"))
@@ -221,6 +222,7 @@ val preparePacketClockOverlay = tasks.register<Exec>("preparePacketClockOverlay"
     outputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
     outputs.file(packetClockOutput.resolve("quic_sniffer.go"))
     outputs.file(packetClockOutput.resolve("tunnel.go"))
+    outputs.file(packetClockOutput.resolve("domain_suffix.go"))
     workingDir(packetClockTools)
     commandLine("go", "run", "prepare.go", pairSource.absolutePath, receiveOverlay.absolutePath,
         packetClockOutput.absolutePath)
@@ -305,6 +307,7 @@ tasks.withType(GolangBuildTask::class.java).configureEach {
     inputs.files(packetClockFiles.map { packetClockOutput.resolve(it) })
     inputs.file(packetClockOutput.resolve("quic_sniffer.go"))
     inputs.file(packetClockOutput.resolve("tunnel.go"))
+    inputs.file(packetClockOutput.resolve("domain_suffix.go"))
     inputs.dir(receiveTools)
     inputs.dir(pairTools)
     inputs.files(pairOutput.resolve("pool.go"), pairOutput.resolve("middleware.go"))
