@@ -182,9 +182,19 @@ func patchDoT(s string) string {
 		}
 		s = strings.Replace(s, old, next, 1)
 	}
-	change("go func() {", queryWorker)
+	change("var msg *D.Msg", "var msg, query *D.Msg")
+	change("var conn net.Conn", `// Check cancellation before reading the shared question. Reuse
+			// the same private query if an old connection fails.
+			if query == nil {
+				query = m
+				if len(m.Extra) != 0 && m.IsEdns0() != nil {
+					query = m.Copy()
+				}
+			}
+
+			var conn net.Conn`)
 	change("\t\"context\"\n", "\t\"context\"\n\t\"errors\"\n\t\"os\"\n")
-	change("msg, _, err = dClient.ExchangeWithConn(m, dConn)", "msg, _, err = dClient.ExchangeWithConnContext(ctx, m, dConn)")
+	change("msg, _, err = dClient.ExchangeWithConn(m, dConn)", "msg, _, err = dClient.ExchangeWithConnContext(ctx, query, dConn)")
 	change("conn = nil\n\t\t\t\tif isOldConn", `conn = nil
 				if budgetErr := expiredDoTBudget(ctx, err); budgetErr != nil {
 					err = budgetErr

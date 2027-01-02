@@ -325,7 +325,9 @@ behavior of a fixed RCODE client sharing a query across batches.
 
 Run from the pinned core directory with the test overlay above. The
 tests check the actual UDP and TCP wire bytes, the caller's OPT and
-concurrent queries over reused loopback TLS connections.
+concurrent queries over reused loopback TLS connections. A synthetic
+worker delayed past cancellation must not inspect the caller’s question.
+A query that retries stale TLS connections inspects it once.
 
 ```sh
 go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \

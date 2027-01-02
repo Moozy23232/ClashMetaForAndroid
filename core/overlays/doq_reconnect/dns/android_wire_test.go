@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	D "github.com/miekg/dns"
@@ -155,5 +157,86 @@ func TestAndroidWireQueryDoT(t *testing.T) {
 	}
 	if n := p.opened.Load(); n != 4 {
 		t.Fatalf("connections %d", n)
+	}
+}
+
+// The additional record follows OPT, so even testing IsEdns0 touches it.
+// Count those inspections without relying on a race or allocation timing.
+type wireInspection struct {
+	D.RR
+	reads atomic.Int32
+}
+
+func (p *wireInspection) Header() *D.RR_Header {
+	p.reads.Add(1)
+	return p.RR.Header()
+}
+
+func inspectedQuery() (*D.Msg, *wireInspection) {
+	q := new(D.Msg).SetQuestion("inspect.invalid.", D.TypeA)
+	q.SetEdns0(1232, true)
+	p := &wireInspection{RR: &D.TXT{Hdr: D.RR_Header{Name: "inspect.invalid.", Rrtype: D.TypeTXT, Class: D.ClassINET}, Txt: []string{"test"}}}
+	q.Extra = append(q.Extra, p)
+	return q, p
+}
+
+type wireStartGate struct {
+	context.Context
+	entered, release chan struct{}
+	first            atomic.Bool
+}
+
+func (g *wireStartGate) Err() error {
+	if g.first.CompareAndSwap(false, true) {
+		close(g.entered)
+		<-g.release
+	}
+	return g.Context.Err()
+}
+
+func TestAndroidWireQueryCanceledDoT(t *testing.T) {
+	t.Setenv("GODEBUG", "asynctimerchan=0") // virtual time only
+	synctest.Test(t, func(t *testing.T) {
+		q, p := inspectedQuery()
+		c := new(dnsOverTLS)
+		ctx, stop := context.WithCancel(context.Background())
+		stop()
+		_, early := c.ExchangeContext(ctx, q)
+		synctest.Wait()
+		if !errors.Is(early, context.Canceled) || p.reads.Load() != 0 {
+			t.Errorf("already canceled: err=%v inspections=%d", early, p.reads.Load())
+		}
+		// Delay the worker's first context check until after the caller returned.
+		p.reads.Store(0)
+		live, cancel := context.WithCancel(context.Background())
+		g := &wireStartGate{Context: live, entered: make(chan struct{}), release: make(chan struct{})}
+		result := make(chan error, 1)
+		go func() { _, err := c.ExchangeContext(g, q); result <- err }()
+		<-g.entered
+		cancel()
+		err := <-result
+		close(g.release)
+		synctest.Wait()
+		if !errors.Is(err, context.Canceled) || p.reads.Load() != 0 {
+			t.Fatalf("late worker: err=%v inspections=%d", err, p.reads.Load())
+		}
+	})
+}
+
+func TestAndroidWireQueryRetryDoT(t *testing.T) {
+	p := newAndroidDoTPeer(t, 0)
+	c := newDoTClient(p.ln.Addr().String(), nil, nil, nil, "")
+	defer c.Close()
+	for i := 0; i < 2; i++ {
+		old, remote := net.Pipe()
+		remote.Close()
+		c.connections.PushBack(old)
+	}
+	q, probe := inspectedQuery()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	a, err := c.ExchangeContext(ctx, q)
+	if err != nil || a == nil || a.Id != q.Id || len(a.Answer) != 1 || probe.reads.Load() != 1 || p.queries.Load() != 1 {
+		t.Fatalf("response=%v err=%v inspections=%d queries=%d", a, err, probe.reads.Load(), p.queries.Load())
 	}
 }
