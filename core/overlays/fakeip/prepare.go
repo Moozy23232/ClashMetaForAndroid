@@ -14,10 +14,11 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 const (
-	adapterSHA = "8111a383c6ee2e8bc354953a53c61216bd0d1d1bdc740c6101d32b64bf304400"
-	poolSHA    = "b602b2809f1c8d372572e632c0393f3d7b600933de27ab3e536b61e256375c9e"
-	storeSHA   = "1f98752ff24228483d6a52bc9902d5607762a6a0990d203a9e7bf35acf70ebbc"
-	dnsSHA     = "1a5441041b42f7298fe75267839d3979e85ebd9c418adfc75b4e83d29565afff"
+	adapterSHA  = "8111a383c6ee2e8bc354953a53c61216bd0d1d1bdc740c6101d32b64bf304400"
+	poolSHA     = "b602b2809f1c8d372572e632c0393f3d7b600933de27ab3e536b61e256375c9e"
+	storeSHA    = "1f98752ff24228483d6a52bc9902d5607762a6a0990d203a9e7bf35acf70ebbc"
+	enhancerSHA = "98c694b037a8d62605f79a417e406b55d372aa7cf331a68892298df1a8fdfb79"
+	dnsSHA      = "1a5441041b42f7298fe75267839d3979e85ebd9c418adfc75b4e83d29565afff"
 )
 
 func must(err error) {
@@ -34,6 +35,18 @@ func once(code, from, to string) string {
 }
 
 func patchPool(code string) string {
+	// A same-prefix Android reload can give PatchFrom the same live allocator.
+	const clone = "func (p *Pool) CloneFrom(o *Pool) {"
+	code = once(code, clone, clone+"\n    if p == o { return }")
+	code += `
+
+// A pool backed by a different store must never replace the requested one.
+func (p *Pool) PersistentFor(prefix netip.Prefix) bool {
+    if p == nil || p.ipnet.Masked() != prefix.Masked() { return false }
+    s, ok := p.store.(*cachefileStore)
+    return ok && s.cache.CacheFile == cachefile.Cache() && s.cache.DB != nil
+}
+`
 	// Flush and shutdown save the same cursor that Lookup increments.
 	for _, fn := range []string{"func (p *Pool) FlushFakeIP() error {", "func (p *Pool) StoreState() {"} {
 		code = once(code, fn, fn+"\n\tp.mux.Lock()\n\tdefer p.mux.Unlock()")
@@ -61,7 +74,19 @@ func patchDNS(code string) string {
                 return nil, errors.New("fake-IP mapping unavailable")
             }`)
 	}
-	return code
+	return code + `
+
+// Called under the Android publisher lock. Share just the allocator. The
+// resolver, TTL, filters, mapping and DNS configuration still come from the new profile.
+func (h *ResolverEnhancer) PersistentFakeIPPool(prefix netip.Prefix) *fakeip.Pool {
+    p := h.fakeIPPool
+    if prefix.Addr().Is6() {
+        p = h.fakeIPPool6
+    }
+    if p.PersistentFor(prefix) { return p }
+    return nil
+}
+`
 }
 
 func main() {
@@ -93,6 +118,7 @@ func main() {
 		{"component/fakeip/cachefile.go", adapterSHA, nil},
 		{"component/profile/cachefile/fakeip.go", storeSHA, nil},
 		{"dns/middleware.go", dnsSHA, patchDNS},
+		{"dns/enhancer.go", enhancerSHA, nil},
 	} {
 		name := filepath.Join(root, file.path)
 		if _, exists := overlay.Replace[name]; exists {
@@ -134,5 +160,5 @@ func main() {
 	data, err = json.Marshal(overlay)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
-	fmt.Println("Prepared Android paired fake-IP transactions for", poolSHA, adapterSHA, storeSHA, dnsSHA)
+	fmt.Println("Prepared Android paired fake-IP transactions for", poolSHA, adapterSHA, storeSHA, dnsSHA, enhancerSHA)
 }

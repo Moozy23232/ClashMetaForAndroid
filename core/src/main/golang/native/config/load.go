@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	P "path"
 	"runtime"
@@ -12,6 +13,8 @@ import (
 	"cfa/native/tunnel"
 
 	"github.com/metacubex/mihomo/common/yaml"
+	"github.com/metacubex/mihomo/component/fakeip"
+	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/log"
@@ -91,6 +94,10 @@ func load(path string, session *tunnel.ConfigSession) error {
 	}
 	logDns(rawCfg)
 
+	// Parsing may fail or be superseded and must not flush a bucket still
+	// serving the VPN. Bind validated ranges only at publication.
+	persist := rawCfg.Profile.StoreFakeIP
+	rawCfg.Profile.StoreFakeIP = false
 	cfg, err := Parse(rawCfg)
 	if err != nil {
 		log.Errorln("Load %s: %s", path, err.Error())
@@ -98,6 +105,7 @@ func load(path string, session *tunnel.ConfigSession) error {
 		return err
 	}
 
+	cfg.Profile.StoreFakeIP = persist
 	if err := publish(session, cfg, rawCfg.ClashForAndroid.UiSubtitlePattern); err != nil {
 		destroyProviders(cfg)
 		return err
@@ -119,6 +127,15 @@ func publish(session *tunnel.ConfigSession, cfg *config.Config, pattern string) 
 	if session == nil || session != tunnel.CurrentConfigSession() {
 		return context.Canceled
 	}
+	if cfg.Profile.StoreFakeIP {
+		var err error
+		if cfg.DNS.FakeIPPool, err = persistentPool(cfg.DNS.FakeIPPool); err != nil {
+			return err
+		}
+		if cfg.DNS.FakeIPPool6, err = persistentPool(cfg.DNS.FakeIPPool6); err != nil {
+			return err
+		}
+	}
 	applyConfig(cfg)
 	app.ApplySubtitlePattern(pattern)
 	return nil
@@ -133,4 +150,21 @@ func LoadDefault() {
 	publishing.Lock()
 	defer publishing.Unlock()
 	tunnel.ResetConfigSession(func() { applyConfig(cfg) })
+}
+
+// Use the live, persistent allocator only when the Android overlay recognizes
+// this exact family and network. A reload may still have DNS replies in flight
+// against the previous resolver. Two cursors for one bucket can issue duplicates.
+func persistentPool(pool *fakeip.Pool) (*fakeip.Pool, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	if live, ok := resolver.DefaultHostMapper.(interface {
+		PersistentFakeIPPool(netip.Prefix) *fakeip.Pool
+	}); ok {
+		if p := live.PersistentFakeIPPool(pool.IPNet()); p != nil {
+			return p, nil
+		}
+	}
+	return fakeip.New(fakeip.Options{IPNet: pool.IPNet(), Persistence: true})
 }

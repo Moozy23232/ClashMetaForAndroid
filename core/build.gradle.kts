@@ -181,7 +181,7 @@ val prepareFakeIpOverlay = tasks.register<Exec>("prepareFakeIpOverlay") {
     inputs.files(pairSource.resolve("component/fakeip/pool.go"),
         pairSource.resolve("component/fakeip/cachefile.go"),
         pairSource.resolve("component/profile/cachefile/fakeip.go"),
-        pairSource.resolve("dns/middleware.go"), cacheOverlay)
+        pairSource.resolve("dns/middleware.go"), pairSource.resolve("dns/enhancer.go"), cacheOverlay)
     inputs.dir(pairTools)
     outputs.files(pairOverlay, pairOutput.resolve("pool.go"), pairOutput.resolve("middleware.go"))
     workingDir(pairTools)

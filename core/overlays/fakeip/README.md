@@ -17,13 +17,35 @@ Returning the address despite a failed replacement could route a connection
 to the former hostname. No query is sent to another resolver on this path.
 
 The pool lock now covers flush and saving the allocation cursor too. The
-cursor still uses the original shutdown/reload policy. The process-exit test
+cursor still uses the original on-disk format. The process-exit test
 checks **committed database pairs**. It does not guarantee that the pool will
 reuse every record after an unclean shutdown with missing cursor metadata.
-The build verifies four source hashes for Mihomo
+The build verifies five source hashes for Mihomo
 `d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. Existing in-memory cache
 semantics, the bucket format, batch delay, sync flags, DNS filters, TTL and
 address ranges are unchanged.
+
+## Keeping live addresses during subscription refresh
+
+Android parses the pending configuration with a temporary memory pool.
+Only a validated load in the current session can bind persistent pools. Binding
+runs inside the existing publication lock. Each address family can reuse its
+live allocator when the masked prefix matches and the pool belongs to the
+process cachefile. Sharing the allocator keeps one lock and one cursor for
+DNS requests that finish on either side of publication. Cloning a pool onto
+itself must return before taking either lock.
+
+The new resolver still takes its TTL and filters from the incoming profile.
+A cold start or a different network prefix uses the usual persistent pool
+constructor. This does not migrate mappings across ranges, extend their lifetime
+after an explicit flush or coordinate late answers across a change of range.
+
+The bridge regression `TestLiveFakeIPReload` needs the `cmfa` build tag
+and the Android Go overlay. It issues DNS requests through both the captured
+service and its replacement. It checks both address families, a rejected parse,
+a changed TTL and a different IPv4 range. The test uses an isolated cachefile
+and synthetic names. Reusing one allocator can serialize overlapping misses
+that were previously issued the same address. The purpose is correctness.
 
 ## Reproduce the commit count
 
