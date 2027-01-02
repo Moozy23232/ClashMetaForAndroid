@@ -190,5 +190,9 @@
   "保留订阅自动刷新期间的同网段 FakeIP 映射 (#158)": {
     "zh": "当前订阅刷新时，如果 FakeIP 网段保持不变，已解析的地址仍可使用。新旧 DNS 请求也不会因各自分配地址而覆盖彼此的映射。",
     "en": "When a subscription refresh keeps the same FakeIP range, apps can keep using cached addresses. Overlapping DNS requests share one allocator so they do not issue conflicting addresses."
+  },
+  "减少过期 DNS 记录的重复后台查询 (#159)": {
+    "zh": "并发查询同一条已过期的普通 DNS 地址记录时，可复用正在进行或刚完成的刷新，减少重复查询和等待。",
+    "en": "Concurrent lookups of the same expired DNS address can share an ongoing or recently completed refresh, reducing duplicate requests and background waiters."
   }
 }
