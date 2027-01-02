@@ -182,5 +182,9 @@
   "隔离并发 DNS 上游的 EDNS 编码 (#156)": {
     "zh": "并行查询多个 DNS 服务器时，UDP、TCP 和加密的 DoT 查询分别处理 EDNS 扩展信息，避免同时修改同一请求。",
     "en": "Keep EDNS encoding local to each UDP, TCP or DNS-over-TLS worker so parallel DNS queries no longer write to the same OPT record."
+  },
+  "避免校验订阅时清空运行中的 FakeIP 映射 (#157)": {
+    "zh": "校验订阅时保留当前代理正在使用的 FakeIP 映射，避免应用随后连接已解析的地址时找不到对应域名。",
+    "en": "Keep the active proxy’s FakeIP mappings during profile validation so apps can still connect to addresses they already resolved."
   }
 }
