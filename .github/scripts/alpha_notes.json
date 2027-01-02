@@ -174,5 +174,9 @@
   "内置直连建立后停止拨号计时器 (#154)": {
     "zh": "VPN 内置直连成功拨通 IP 地址后，停止已完成的 TCP 拨号计时器。域名查询、未完成拨号的超时和重试保留原行为。",
     "en": "Stop the TCP dial timer after a successful numeric IP connection through the VPN’s built-in DIRECT route. Domain lookups, pending dial timeouts and retries keep their previous behavior."
+  },
+  "同批 DNS 已有固定响应时跳过无效查询 (#155)": {
+    "zh": "同一批 DNS 服务器中有直接指定的 rcode 固定响应时，不再启动结果会被忽略的查询。普通上游竞速和备用解析顺序保持不变。",
+    "en": "When a plain rcode entry fixes the result of a DNS batch, skip the other queries whose answers would be discarded. Normal resolver races and fallback ordering are unchanged."
   }
 }

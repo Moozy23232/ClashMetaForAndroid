@@ -277,10 +277,10 @@ func patchResolver(s string) string {
 	return s
 }
 
-func patchDNSLog(s string) string {
+func patchDNSUtil(s string) string {
 	change := func(old, next string) {
 		if strings.Count(s, old) != 1 {
-			log.Fatal("unexpected DNS answer logging source segment")
+			log.Fatal("unexpected DNS utility source segment")
 		}
 		s = strings.Replace(s, old, next, 1)
 	}
@@ -293,6 +293,21 @@ type logExpiry time.Time
 func (expiry logExpiry) String() string { return time.Time(expiry).Format("2006-01-02 15:04:05") }
 
 `+format)
+	// Only the bare, synchronous RCODE client has unconditional priority.
+	const fixed = `		if _, isRCodeClient := client.(rcodeClient); isRCodeClient {
+			msg, err = client.ExchangeContext(ctx, m)
+			return msg, false, err
+		}
+`
+	const picker = `	cache = true
+	fast, ctx := picker.WithTimeout[*D.Msg](ctx, resolver.DefaultDNSTimeout)`
+	change(fixed, "")
+	change(picker, `	// A plain RCODE wins unconditionally, including over any earlier
+	// clients. Do not start work the picker would never join. Wrapped
+	// clients still go through the normal selection and cache path.
+	for _, client := range clients {
+`+fixed+`	}
+`+picker)
 	return s
 }
 
@@ -361,18 +376,7 @@ func main() {
 		}
 		o.Replace[dest] = to
 	}
-	apply := func(name, pin, test string, patch func(string) string) {
-		src, err := os.ReadFile(filepath.Join(root, name))
-		must(err)
-		s := strings.ReplaceAll(string(src), "\r\n", "\n")
-		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != pin {
-			log.Fatal("review pinned DNS source ", name)
-		}
-		changed, err := format.Source([]byte(patch(s)))
-		must(err)
-		target := filepath.Join(out, name)
-		add(name, target)
-		must(os.WriteFile(target, changed, 0644))
+	addTest := func(test string) {
 		if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
 			log.Fatal("unexpected upstream test file")
 		}
@@ -382,13 +386,37 @@ func main() {
 		must(err)
 		add(test, file)
 	}
+	pinned := func(name, pin string) string {
+		if _, ok := o.Replace[filepath.Join(root, name)]; ok {
+			log.Fatal("conflicting overlay for ", name)
+		}
+		src, err := os.ReadFile(filepath.Join(root, name))
+		must(err)
+		s := strings.ReplaceAll(string(src), "\r\n", "\n")
+		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != pin {
+			log.Fatal("review pinned DNS source ", name)
+		}
+		return s
+	}
+	apply := func(name, pin, test string, patch func(string) string) {
+		s := pinned(name, pin)
+		changed, err := format.Source([]byte(patch(s)))
+		must(err)
+		target := filepath.Join(out, name)
+		add(name, target)
+		must(os.WriteFile(target, changed, 0644))
+		addTest(test)
+	}
+	// Moving the fixed answer before picker creation relies on it ignoring the picker context.
+	pinned("rcode.go", "332a26c9dbbd67b725e67d6b8e06b00680cf5e5e6e97e49d6b241a7e66cf8578")
 	apply("doq.go", "e41e2799fc479df8f7506e0f45fc20d64d9f54a957ee5117588c64f86f4735df", "android_doq_test.go", patch)
 	apply("doh.go", "50d6a2f979433768e0a8edddd6e37fd3e37b921c71326924501a27fe6cea6897", "android_doh_test.go", patchDoH)
 	apply("dot.go", "0c018bc055d511c0e87dfdc36c64cc4a1dcd88b6f07251a37864820749a62049", "android_dot_test.go", patchDoT)
 	apply("patch_android.go", "415e4721fa87e6066e302777ce95def3df04aad3e45fb072291b0327b614a6ba", "android_system_test.go", patchSystem)
 	apply("resolver.go", "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912", "android_cache_test.go", patchResolver)
 	apply("client.go", "b11cea570b82d782aa222a1fa994a91534aa845e340ffac0cc55b3fce7fad9c6", "android_client_test.go", patchTruncatedTCP)
-	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSLog)
+	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSUtil)
+	addTest("android_batch_test.go")
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
