@@ -14,6 +14,7 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 var sources = map[string]string{
+	"quic_sniffer.go":   "1b7cb7990ae0667885d2977d002c72422c5f36f61b5dca9616b71ece97e586a5",
 	"packet.go":         "fbc7e92659741162810364c19b05f9941e8b1bdc2ec478768f28082cdcdea677",
 	"packet_enhance.go": "d761d9a93cfc144a1ad75ce5d47e621720f2f292c10f44e06c3801f50727cdbf",
 	"packet_sing.go":    "4d22b133f8e401021d1e745b19e9dbdf6efc7c5d12b099e5b1b6a8ef4b0ee211",
@@ -65,6 +66,22 @@ func patch(name, s string) string {
 		}
 	}
 	switch name {
+	case "quic_sniffer.go":
+		// Send often completes before DoSniff starts. If it is still pending,
+		// the one-shot timer has one reader and is never reset or reused.
+		change(1, "case <-q.done:\n\t\tq.lock.RLock()", `case <-q.done:
+        default:
+            timer := time.NewTimer(quicWaitConn)
+            select {
+            case <-q.done:
+                timer.Stop()
+            case <-timer.C:
+                q.close()
+                return q.PacketSender.DoSniff(metadata)
+            }
+        }
+        q.lock.RLock()`)
+		change(1, "\n\tcase <-time.After(quicWaitConn):\n\t\tq.close()\n\t}\n", "")
 	case "packet.go":
 		ownRead("c", [2]string{"pipeReadFrom(len(p))", "ReadFrom(p)"})
 		change(1, "inRead       atomic.Bool", "directReaders int // guarded by pipeDeadline.mu")
@@ -151,7 +168,14 @@ func main() {
 	}
 	root, err := filepath.Abs(os.Args[1])
 	must(err)
-	root = filepath.Join(root, "common", "net", "deadline")
+	source := func(name string) string {
+		switch name {
+		case "quic_sniffer.go", "android_quic_clock_test.go":
+			return filepath.Join(root, "component", "sniffer", name)
+		default:
+			return filepath.Join(root, "common", "net", "deadline", name)
+		}
+	}
 	out, err := filepath.Abs(os.Args[3])
 	must(err)
 	must(os.MkdirAll(out, 0755))
@@ -163,14 +187,14 @@ func main() {
 		log.Fatal("missing base overlay")
 	}
 	add := func(name, to string) {
-		dest := filepath.Join(root, name)
+		dest := source(name)
 		if _, ok := o.Replace[dest]; ok {
 			log.Fatal("conflicting overlay for ", name)
 		}
 		o.Replace[dest] = to
 	}
 	for name, want := range sources {
-		src, err := os.ReadFile(filepath.Join(root, name))
+		src, err := os.ReadFile(source(name))
 		must(err)
 		s := strings.ReplaceAll(string(src), "\r\n", "\n")
 		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != want {
@@ -182,15 +206,20 @@ func main() {
 		add(name, target)
 		must(os.WriteFile(target, changed, 0644))
 	}
-	const test = "android_packet_clock_test.go"
-	if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
-		log.Fatal("unexpected upstream test file")
+	for _, test := range []string{"android_packet_clock_test.go", "android_quic_clock_test.go"} {
+		folder := "deadline"
+		if test == "android_quic_clock_test.go" {
+			folder = "sniffer"
+		}
+		if _, err := os.Lstat(source(test)); !os.IsNotExist(err) {
+			log.Fatal("unexpected upstream test file")
+		}
+		file, err := filepath.Abs(filepath.Join(folder, test))
+		must(err)
+		_, err = os.Stat(file)
+		must(err)
+		add(test, file)
 	}
-	file, err := filepath.Abs(filepath.Join("deadline", test))
-	must(err)
-	_, err = os.Stat(file)
-	must(err)
-	add(test, file)
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))
