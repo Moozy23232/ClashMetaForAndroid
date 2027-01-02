@@ -276,12 +276,19 @@ func patchResolver(s string) string {
 	change(1, `continueFetch := false`, `epoch := r.cacheEpoch.Load()
 	continueFetch := false`)
 	change(1, `go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)`, `go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)`, `go func(staleAddress bool) {
 				// This warm-up only exists to populate the cache.
 				if r.cacheEpoch.Load() != epoch { return }
+				q := m.Question[0]
+				key := q.String()
+				if staleAddress && (r.refreshCovered(key, q.Qtype) || r.cacheEpoch.Load() != epoch) { return }
 				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)`)
-	change(2, `r.exchangeWithoutCache(ctx, m)`, `r.exchangeWithoutCache(ctx, m, epoch)`)
-	change(1, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg)`, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg, epoch uint64)`)
+	change(1, `_, _ = r.exchangeWithoutCache(ctx, m) // ignore result, just for putMsgToCache
+			}()`, `_, _ = r.exchangeWithoutCache(ctx, m, epoch, key)
+			}(continueFetch && plainAddressQuestion(m))`)
+	change(1, `return r.exchangeWithoutCache(ctx, m)`, `return r.exchangeWithoutCache(ctx, m, epoch, q.String())`)
+	change(1, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg)`, `func (r *Resolver) exchangeWithoutCache(ctx context.Context, m *D.Msg, epoch uint64, key string)`)
+	change(1, `ch := r.group.DoChan(q.String(), fn)`, `ch := r.group.DoChan(key, fn)`)
 	change(1, `putMsgToCache(r.cache, q, result)`, `// Check and store as one operation with respect to ClearCache.
 				// No resolver lock is held during network I/O or cache reads.
 				r.cacheWrites.RLock()
@@ -397,27 +404,30 @@ func main() {
 		}
 		o.Replace[dest] = to
 	}
-	addTest := func(test string) {
-		if _, err := os.Lstat(filepath.Join(root, test)); !os.IsNotExist(err) {
-			log.Fatal("unexpected upstream test file")
+	addFile := func(name string) {
+		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			log.Fatal("unexpected upstream file ", name)
 		}
-		file, err := filepath.Abs(filepath.Join("dns", test))
+		file, err := filepath.Abs(filepath.Join("dns", name))
 		must(err)
 		_, err = os.Stat(file)
 		must(err)
-		add(test, file)
+		add(name, file)
 	}
-	pinned := func(name, pin string) string {
-		if _, ok := o.Replace[filepath.Join(root, name)]; ok {
-			log.Fatal("conflicting overlay for ", name)
-		}
-		src, err := os.ReadFile(filepath.Join(root, name))
+	checked := func(name, pin string) string {
+		src, err := os.ReadFile(name)
 		must(err)
 		s := strings.ReplaceAll(string(src), "\r\n", "\n")
 		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != pin {
 			log.Fatal("review pinned DNS source ", name)
 		}
 		return s
+	}
+	pinned := func(name, pin string) string {
+		if _, ok := o.Replace[filepath.Join(root, name)]; ok {
+			log.Fatal("conflicting overlay for ", name)
+		}
+		return checked(filepath.Join(root, name), pin)
 	}
 	apply := func(name, pin, test string, patch func(string) string) {
 		s := pinned(name, pin)
@@ -426,7 +436,7 @@ func main() {
 		target := filepath.Join(out, name)
 		add(name, target)
 		must(os.WriteFile(target, changed, 0644))
-		addTest(test)
+		addFile(test)
 	}
 	// Moving the fixed answer before picker creation relies on it ignoring the picker context.
 	pinned("rcode.go", "332a26c9dbbd67b725e67d6b8e06b00680cf5e5e6e97e49d6b241a7e66cf8578")
@@ -437,8 +447,26 @@ func main() {
 	apply("resolver.go", "0c220bd20dd760abe2586ec79e9cc6d0af1949e263b0c5d205fafbd50ae24912", "android_cache_test.go", patchResolver)
 	apply("client.go", "b11cea570b82d782aa222a1fa994a91534aa845e340ffac0cc55b3fce7fad9c6", "android_client_test.go", patchTruncatedTCP)
 	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSUtil)
-	addTest("android_batch_test.go")
-	addTest("android_wire_test.go")
+	addFile("android_batch_test.go")
+
+	// The read-only accessors depend on the effective cache and flight layouts.
+	// A standalone DNS test uses the pinned upstream LRU. The Android build
+	// uses the earlier snapshot overlay instead.
+	lru := filepath.Join(root, "../common/lru/lrucache.go")
+	if mapped, ok := o.Replace[lru]; ok {
+		checked(mapped, "be05c1f10b3159a5d2f00a0dfd779e800dba00cca88ee4ea0d34ca49fa2999ab")
+	} else {
+		checked(lru, "77a92762bf8f3076cfd49a5fb71188905342d9c07ae5dccaf4a5c6daaf211b46")
+	}
+	pinned("../common/arc/arc.go", "d8c94dba27199b9bc043308a324d96d57cb964864458fd368b1be2c0d56d9b60")
+	pinned("../common/arc/entry.go", "773309500f42c6126224ee3028a816ae8d434f6e267bf7cd64a7d4aa3973d091")
+	pinned("../common/singleflight/singleflight.go", "cf643b378a75d3cf9c104682f735e8d9cb4104c57979964ca20b0716aad81069")
+	addFile("../common/lru/android_refresh.go")
+	addFile("../common/arc/android_refresh.go")
+	addFile("../common/singleflight/android_refresh.go")
+	addFile("android_refresh.go")
+	addFile("android_refresh_test.go")
+	addFile("android_wire_test.go")
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))

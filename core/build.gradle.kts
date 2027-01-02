@@ -231,6 +231,10 @@ val doqOutput = layout.buildDirectory.dir("generated/doq_reconnect").get().asFil
 val doqOverlay = doqOutput.resolve("overlay.json")
 val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     dependsOn(preparePacketClockOverlay)
+    inputs.file(cacheOutput.resolve("lrucache.go"))
+    inputs.file(pairSource.resolve("common/arc/arc.go"))
+    inputs.file(pairSource.resolve("common/arc/entry.go"))
+    inputs.file(pairSource.resolve("common/singleflight/singleflight.go"))
     inputs.file(pairSource.resolve("dns/doq.go"))
     inputs.file(pairSource.resolve("dns/doh.go"))
     inputs.file(pairSource.resolve("dns/dot.go"))

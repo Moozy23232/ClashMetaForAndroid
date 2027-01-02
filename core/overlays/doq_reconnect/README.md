@@ -333,3 +333,28 @@ A query that retries stale TLS connections inspects it once.
 go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
   -run '^TestAndroidWireQuery' ./dns
 ```
+
+### Concurrent refresh after serving an expired address
+
+The resolver returns the stale answer with TTL 1 immediately. A late worker
+can miss singleflight entirely if another one has already refreshed the key.
+For an ordinary recursive IN A or AAAA query, skip the redundant background
+lookup only when a DoChan call is active or the same key now has a fresh,
+successful, non-truncated address answer. An active duplicate still counts
+towards Shared so an upstream failure keeps its existing retry behavior.
+Inspect LRU and ARC without changing recency, age or ghost membership.
+
+Misses, canceled misses, EDNS, nonstandard flags and other question types
+keep the original lookup path. There is no new timer or cache. This check
+is best-effort. If concurrent work starts after it, normal singleflight still
+applies. It does not promise one query per name, suppress necessary fallback
+queries, or refresh FakeIP addresses that never reach this resolver.
+
+Use the standalone overlay above and the pinned Go toolchain to run
+
+`GOFLAGS=-mod=readonly go test -race -overlay="$out/overlay.json" -count=40 -run '^TestAndroidDNS(Refresh|CacheHandoff)' ./dns`
+
+The delayed-reader test takes a stale snapshot before a second caller
+completes a refresh. Both callers must still see the old TTL-1 answer,
+and a later lookup must see the single refreshed address. It also checks
+failure sharing, expiry, invalidation and the EDNS control.
