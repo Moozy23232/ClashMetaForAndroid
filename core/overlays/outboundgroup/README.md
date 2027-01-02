@@ -24,6 +24,29 @@ the currently matching adapter's delay and health, including when every
 name and position stayed the same. A concurrent explicit choice or health
 reset supersedes an in-flight calculation.
 
+## Concurrent dial failures
+
+A slow provider check used to hold the failure counter lock until all its
+probes returned. Later failures each left a goroutine waiting for that
+lock. First-write successes and the end of a check could also reset the
+counter concurrently with an increment.
+
+The failure classifier still runs asynchronously. Ordinary failures within
+one group now leave one count each. The first reporter processes them in
+turn and releases the lock before logging or invoking that group's check.
+All call sites on a group use the same callback. A check in one group
+cannot block the failure counter of another group sharing its provider.
+The timeout is still evaluated when processing each failure. The first
+failure starts the window, equality is inside it and the first late
+failure clears the count.
+
+A refusal still requests an immediate check. The gate excludes overlapping
+group checks. If a refusal finishes between a threshold decision and the
+call to the gate, the decided callback still runs. Provider result sharing
+and scheduled checks are unchanged. This bounds the number of reporters
+waiting for I/O. It does not bound the number of attempts or promise fewer
+probes.
+
 ## Reproduce
 
 From the project root with the pinned submodule checked out, use the same

@@ -93,6 +93,18 @@ func main() {
 	must(os.MkdirAll(out, 0755))
 	prepare("groupbase.go", groupHash, func(code string) string {
 		code = edit(code, "\"golang.org/x/exp/slices\"", "", "")
+		code = edit(code, "\"time\"", "", "")
+		code = edit(code, "\"github.com/metacubex/mihomo/log\"", "", "")
+		code = edit(code, "failedTestMux     sync.Mutex", "testTimeout       int", "failures dialFailures\n")
+		code = edit(code, "failedTesting:     atomic.NewBool(false),", "", "")
+		// Keep the filters, refusal fast path and provider fan-out from the pin.
+		code = edit(code, "gb.failedTestMux.Lock()", "wg := sync.WaitGroup{}", "gb.recordDialFailure(fn)\n}()\n}\n\nfunc (gb *GroupBase) checkProviders() {\n")
+		var ok bool
+		code, _, ok = strings.Cut(code, "\n\tgb.failedTesting.Store(false)")
+		if !ok {
+			log.Fatal("review pinned end of failure handling")
+		}
+		code += "\n}\n"
 		code = edit(code, "providerVersions []uint32", "\n}\n\ntype GroupBaseOption", "snapshot atomic.Pointer[proxySnapshot]\nnextRevision uint64 // protected by getProxiesMutex")
 		// Leave upstream filtering, ordering and exclusion logic intact.
 		code = edit(code, "func (gb *GroupBase) GetProxies(", "var proxies []C.Proxy", "func (gb *GroupBase) collectProxies() []C.Proxy {\n")
@@ -129,6 +141,7 @@ func main() {
 		return edit(code, "f.selected = name", "", "f.ForceSet(name)")
 	})
 	for _, name := range []string{
+		"dial_failures.go", "dial_failures_test.go",
 		"selection.go", "selection_test.go", "url_choice.go", "url_choice_test.go",
 		"fallback_choice.go", "fallback_choice_test.go",
 	} {

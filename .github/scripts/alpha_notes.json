@@ -162,5 +162,9 @@
   "可选记录指定 TUN 接口在功耗对照期间的流量 (#151)": {
     "zh": "电脑端功耗对照工具可单独采集指定 TUN 接口的收发字节数、包数、错误和丢弃计数。手机端不增加后台任务。",
     "en": "The host power tool can now measure bytes, packets, errors and drops on a selected TUN interface without adding any background work on the phone."
+  },
+  "修复策略组并发失败计数并减少自动测速时等待的协程 (#152)": {
+    "zh": "修复策略组并发首写时的失败计数竞争。节点连接连续失败时，后续失败不再逐个等待同一轮测速。",
+    "en": "Fix a race in group failure counts on concurrent first writes. Later failures no longer tie up a separate worker each while a group check runs."
   }
 }
