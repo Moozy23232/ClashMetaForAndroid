@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,7 +17,9 @@ import (
 	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/tunnel"
+	D "github.com/miekg/dns"
 )
 
 // Intercept the setup context while still using the real direct TCP adapter.
@@ -56,6 +60,9 @@ func TestAndroidDirectSetupEndsBeforeRelay(t *testing.T) {
 		{"builtin", C.TUN, C.Direct, false, false, true},
 		{"ipv6", C.TUN, C.Direct, false, false, true},
 		{"retry", C.TUN, C.Direct, false, true, true},
+		{"ip-with-dns", C.TUN, C.Direct, false, false, true},
+		{"hostname", C.TUN, C.Direct, false, false, false},
+		{"host-and-ip", C.TUN, C.Direct, false, false, false},
 		{"named", C.TUN, C.Direct, true, false, false},
 		{"other-type", C.TUN, C.Selector, false, false, false},
 		{"http", C.HTTPS, C.Direct, false, false, false},
@@ -101,12 +108,23 @@ func TestAndroidDirectSetupEndsBeforeRelay(t *testing.T) {
 			}
 			installDialProxy(t, p)
 			dst := l.Addr().(*net.TCPAddr).AddrPort()
+			ip, host := dst.Addr(), ""
+			var checkDNS func()
+			if tc.label == "hostname" || tc.label == "host-and-ip" {
+				host = "direct-clock.fixture.invalid"
+				if tc.label == "hostname" {
+					ip = netip.Addr{}
+				}
+			}
+			if host != "" || tc.label == "ip-with-dns" {
+				checkDNS = delayedAAAA(t, host)
+			}
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
 				tunnel.Tunnel.HandleTCPConn(client, &C.Metadata{
 					Type: tc.inbound, NetWork: C.TCP, SpecialProxy: p.Name(),
-					DstIP: dst.Addr(), DstPort: dst.Port(),
+					Host: host, DstIP: ip, DstPort: dst.Port(),
 				})
 			}()
 			// Join before global proxy state is restored, including on failure.
@@ -158,6 +176,9 @@ func TestAndroidDirectSetupEndsBeforeRelay(t *testing.T) {
 			if ctx.Err() != wantErr {
 				t.Fatalf("unexpected context error %v", ctx.Err())
 			}
+			if checkDNS != nil {
+				checkDNS()
+			}
 			transfer(server, peer, 2)
 			transfer(peer, server, 3)
 			peer.Close()
@@ -200,5 +221,80 @@ func TestAndroidPendingDirectStillTimesOut(t *testing.T) {
 	})
 	if calls != 1 || time.Since(start) < C.DefaultTCPTimeout {
 		t.Fatalf("%d calls over %v", calls, time.Since(start))
+	}
+}
+
+// A numeric DstIP alone does not imply an IP dial. With Host present,
+// Metadata.String prefers the name. Hold the real AAAA reply beyond
+// ipv6-timeout, until the successful IPv4 connection has relayed data.
+func delayedAAAA(t *testing.T, domain string) func() {
+	t.Helper()
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	var a, aaaa atomic.Int32
+	started, held, resume := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(resume) }) }
+	handler := D.HandlerFunc(func(w D.ResponseWriter, req *D.Msg) {
+		msg := new(D.Msg).SetReply(req)
+		h := D.RR_Header{Name: req.Question[0].Name, Class: D.ClassINET, Rrtype: req.Question[0].Qtype, Ttl: 120}
+		switch h.Rrtype {
+		case D.TypeA:
+			a.Add(1)
+			msg.Answer = []D.RR{&D.A{Hdr: h, A: net.IPv4(127, 0, 0, 1)}}
+		case D.TypeAAAA:
+			if aaaa.Add(1) == 1 {
+				close(held)
+			}
+			<-resume
+			msg.Answer = []D.RR{&D.AAAA{Hdr: h, AAAA: net.IPv6loopback}}
+		}
+		_ = w.WriteMsg(msg)
+	})
+	srv := &D.Server{PacketConn: pc, Handler: handler, NotifyStartedFunc: func() { close(started) }}
+	go func() { _ = srv.ActivateAndServe() }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("local DNS did not start")
+	}
+	old, disabled := resolver.DirectHostResolver, resolver.DisableIPv6
+	r := dns.NewResolver(dns.Config{
+		IPv6: true, IPv6Timeout: 10,
+		Main: []dns.NameServer{{Net: "udp", Addr: pc.LocalAddr().String()}},
+	}).Resolver
+	resolver.DirectHostResolver, resolver.DisableIPv6 = r, false
+	t.Cleanup(func() {
+		release()
+		_ = srv.Shutdown()
+		resolver.DirectHostResolver, resolver.DisableIPv6 = old, disabled
+	})
+	return func() {
+		if domain == "" {
+			if a.Load() != 0 || aaaa.Load() != 0 {
+				t.Fatal("IP dial reached upstream DNS")
+			}
+			return
+		}
+		select {
+		case <-held:
+		case <-time.After(time.Second):
+			t.Fatal("missing AAAA lookup")
+		}
+		release()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for i := 0; i < 2; i++ {
+			v, err := r.LookupIPv6(ctx, domain)
+			if err != nil || len(v) != 1 || v[0] != netip.IPv6Loopback() {
+				t.Fatalf("late AAAA: %v, %v", v, err)
+			}
+		}
+		if a.Load() != 1 || aaaa.Load() != 1 {
+			t.Fatalf("query counts A=%d AAAA=%d", a.Load(), aaaa.Load())
+		}
 	}
 }

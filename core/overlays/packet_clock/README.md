@@ -132,12 +132,18 @@ successful connection it used to defer cancellation until the entire relay
 ended. Each stream still open at five seconds would run an obsolete timeout
 callback, even while there was no application traffic.
 
-For CMFA TUN inbounds resolving directly to the reserved DIRECT adapter,
-release the dial context after the successful retry and handshake. This
+For CMFA TUN inbounds using the reserved DIRECT adapter and dialing a
+numeric IP, release the dial context after the successful retry and handshake. This
 adapter returns a connected system TCP socket. The Go dial context can
 stop incomplete attempts but cannot close that connected socket. The
 configuration reserves DIRECT and rejects duplicate names. Both it and
 the direct adapter are checked against the pinned source at build time.
+
+Check the actual dial metadata after any static hosts substitution. The
+hostname must be empty and DstIP valid. A hostname still wins when both
+are present. In that case IPv4 may connect while a slower AAAA lookup
+still uses the dial context, so leave the lifetime unchanged. A numeric
+address can resolve locally even with the DNS resolver enabled.
 
 This rule deliberately excludes groups (even those selecting DIRECT), named
 direct adapters, other protocols and local HTTP or SOCKS inbounds. Pending
@@ -147,7 +153,8 @@ eligible TCP setup. It does not eliminate periodic work on an established
 stream or apply to a tunnel with no new connections.
 
 Run from the pinned core directory with the generated overlay. The tests use
-loopback TCP, a failed first attempt and a blocked dial with the actual timeout.
+loopback TCP, a failed first attempt, a blocked dial with the actual timeout
+and a local DNS server that releases its AAAA answer after IPv4 succeeds.
 
 ```sh
 GODEBUG=asynctimerchan=0 go test -tags=foss,with_gvisor,cmfa -race -overlay="$out/overlay.json" ./tunnel

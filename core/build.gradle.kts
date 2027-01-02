@@ -213,6 +213,8 @@ val preparePacketClockOverlay = tasks.register<Exec>("preparePacketClockOverlay"
     inputs.file(pairSource.resolve("tunnel/tunnel.go"))
     inputs.file(pairSource.resolve("config/config.go"))
     inputs.file(pairSource.resolve("adapter/outbound/direct.go"))
+    inputs.file(pairSource.resolve("constant/metadata.go"))
+    inputs.file(pairSource.resolve("component/resolver/resolver.go"))
     inputs.file(receiveOverlay)
     inputs.dir(packetClockTools)
     outputs.file(packetClockOverlay)

@@ -71,9 +71,10 @@ func patch(name, s string) string {
 		// Insert after retry returned a usable connection and any required first write.
 		// The deferred cancellation still covers errors and all other transports.
 		change(1, "logMetadata(metadata, rule, remoteConn)", `// CMFA's built-in DIRECT owns no deferred handshake. A successful TCP
-	// dial is independent of its setup context. Leave every adapter, group,
-	// non-TUN inbound and retry outside this narrowly scoped change.
-	if features.CMFA && metadata.Type == C.TUN && proxy.Type() == C.Direct && proxy.Name() == "DIRECT" {
+	// dial to an IP is independent of its setup context. A hostname may
+	// still have an AAAA lookup in progress even if DstIP was populated.
+	if features.CMFA && metadata.Type == C.TUN && proxy.Type() == C.Direct && proxy.Name() == "DIRECT" &&
+		dialMetadata.Host == "" && dialMetadata.DstIP.IsValid() {
 		cancel()
 	}
 	logMetadata(metadata, rule, remoteConn)`)
@@ -222,6 +223,8 @@ func main() {
 	// its successful DialContext must still return an independent socket.
 	readPinned(filepath.Join(root, "config", "config.go"), "2695ca786a26d939082d28b1aa96b287f90fc3172fb0060561ab7811452c722b")
 	readPinned(filepath.Join(root, "adapter", "outbound", "direct.go"), "f91eaec0e507227a88bdab1de05dd4f2ef0b9f92d5c0f3949897c65dee912ea3")
+	readPinned(filepath.Join(root, "constant", "metadata.go"), "5b32c2065bb9fe803bd90183c967f3e3796a6f582e543053233e8490a8c88734")
+	readPinned(filepath.Join(root, "component", "resolver", "resolver.go"), "b3c418fa65fce62a71a73bad7544831d0ca6b7b470a7b809825124a84f8bc9f3")
 	for name, want := range sources {
 		s := readPinned(source(name), want)
 		changed, err := format.Source([]byte(patch(name, s)))
