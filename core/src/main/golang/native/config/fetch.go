@@ -255,6 +255,9 @@ func FetchAndValid(
 
 	reportStatus(string(bytes))
 
+	// A temporary parse must not restore or flush the running resolver's
+	// persistent address pools. Only Load publishes a profile.
+	rawCfg.Profile.StoreFakeIP = false
 	cfg, err := Parse(rawCfg)
 	if err != nil {
 		return err
