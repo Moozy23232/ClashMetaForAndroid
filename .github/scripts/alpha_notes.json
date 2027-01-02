@@ -170,5 +170,9 @@
   "完成 QUIC 嗅探后不再保留等待计时器 (#153)": {
     "zh": "启用 QUIC 嗅探时，已完成的识别不再留下多余计时器，等待分片的最长时间仍为 3 秒。",
     "en": "Avoid leaving a timer running after QUIC inspection completes. When enabled, inspection still waits up to three seconds for fragments."
+  },
+  "内置直连建立后停止拨号计时器 (#154)": {
+    "zh": "通过 VPN 使用内置直连时，TCP 建连成功后就停止拨号计时器。未连接时仍保留原有超时和重试。",
+    "en": "Stop the dial timer once a VPN connection succeeds through the built-in DIRECT TCP route. Pending connections keep their original timeout and retry behavior."
   }
 }

@@ -1,8 +1,8 @@
-# Packet read deadlines on Android
+# Packet deadlines and TCP dial timers on Android
 
 This local build overlay targets MetaCubeX/mihomo
-`d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. Recheck all four upstream files,
-their hashes, and the packet readers before updating the dependency.
+`d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0`. Recheck the pinned files,
+their hashes and the adapter contracts before updating the dependency.
 
 The Android tunnel refreshes the packet read deadline for both directions of
 an active UDP association. Some transports, including UDP over AnyTLS, need a
@@ -123,4 +123,32 @@ From the pinned core directory with the same overlay as above, run
 ```sh
 GODEBUG=asynctimerchan=0 go test -race -count=10 -overlay="$out/overlay.json" ./component/sniffer
 GODEBUG=asynctimerchan=1 go test -race -count=10 -overlay="$out/overlay.json" -run '^TestAndroidQUICReadyAllocations$' ./component/sniffer
+```
+
+## Built-in DIRECT TCP through the VPN
+
+The pinned core starts a five-second dial context before retrying. On a
+successful connection it used to defer cancellation until the entire relay
+ended. Each stream still open at five seconds would run an obsolete timeout
+callback, even while there was no application traffic.
+
+For CMFA TUN inbounds resolving directly to the reserved DIRECT adapter,
+release the dial context after the successful retry and handshake. This
+adapter returns a connected system TCP socket. The Go dial context can
+stop incomplete attempts but cannot close that connected socket. The
+configuration reserves DIRECT and rejects duplicate names. Both it and
+the direct adapter are checked against the pinned source at build time.
+
+This rule deliberately excludes groups (even those selecting DIRECT), named
+direct adapters, other protocols and local HTTP or SOCKS inbounds. Pending
+attempts keep their shared budget. Relay deadlines, keepalive, UID lookup
+and rule matching are unchanged. This removes at most one late callback per
+eligible TCP setup. It does not eliminate periodic work on an established
+stream or apply to a tunnel with no new connections.
+
+Run from the pinned core directory with the generated overlay. The tests use
+loopback TCP, a failed first attempt and a blocked dial with the actual timeout.
+
+```sh
+GODEBUG=asynctimerchan=0 go test -tags=foss,with_gvisor,cmfa -race -overlay="$out/overlay.json" ./tunnel
 ```

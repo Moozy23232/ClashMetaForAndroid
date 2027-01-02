@@ -1,4 +1,4 @@
-// Build Android-only packet deadline changes on top of the existing overlays.
+// Layer Android packet deadlines and TCP dial timers over the pinned core.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 
 // MetaCubeX/mihomo d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 var sources = map[string]string{
+	"tunnel.go":         "9248f1e12b2db0abd17babcaf82a0b8333d76f44021ecabc62a41bd3c0b87771",
 	"quic_sniffer.go":   "1b7cb7990ae0667885d2977d002c72422c5f36f61b5dca9616b71ece97e586a5",
 	"packet.go":         "fbc7e92659741162810364c19b05f9941e8b1bdc2ec478768f28082cdcdea677",
 	"packet_enhance.go": "d761d9a93cfc144a1ad75ce5d47e621720f2f292c10f44e06c3801f50727cdbf",
@@ -66,6 +67,16 @@ func patch(name, s string) string {
 		}
 	}
 	switch name {
+	case "tunnel.go":
+		// Insert after retry returned a usable connection and any required first write.
+		// The deferred cancellation still covers errors and all other transports.
+		change(1, "logMetadata(metadata, rule, remoteConn)", `// CMFA's built-in DIRECT owns no deferred handshake. A successful TCP
+	// dial is independent of its setup context. Leave every adapter, group,
+	// non-TUN inbound and retry outside this narrowly scoped change.
+	if features.CMFA && metadata.Type == C.TUN && proxy.Type() == C.Direct && proxy.Name() == "DIRECT" {
+		cancel()
+	}
+	logMetadata(metadata, rule, remoteConn)`)
 	case "quic_sniffer.go":
 		// Send often completes before DoSniff starts. If it is still pending,
 		// the one-shot timer has one reader and is never reset or reused.
@@ -170,6 +181,8 @@ func main() {
 	must(err)
 	source := func(name string) string {
 		switch name {
+		case "tunnel.go", "android_direct_timer_test.go":
+			return filepath.Join(root, "tunnel", name)
 		case "quic_sniffer.go", "android_quic_clock_test.go":
 			return filepath.Join(root, "component", "sniffer", name)
 		default:
@@ -193,24 +206,35 @@ func main() {
 		}
 		o.Replace[dest] = to
 	}
-	for name, want := range sources {
-		src, err := os.ReadFile(source(name))
+	readPinned := func(path, want string) string {
+		if _, exists := o.Replace[path]; exists {
+			log.Fatal("conflicting overlay for ", path)
+		}
+		src, err := os.ReadFile(path)
 		must(err)
 		s := strings.ReplaceAll(string(src), "\r\n", "\n")
 		if fmt.Sprintf("%x", sha256.Sum256([]byte(s))) != want {
-			log.Fatal("review pinned deadline source: ", name)
+			log.Fatal("review pinned deadline source: ", path)
 		}
+		return s
+	}
+	// The reserved DIRECT key must still construct outbound.NewDirect, and
+	// its successful DialContext must still return an independent socket.
+	readPinned(filepath.Join(root, "config", "config.go"), "2695ca786a26d939082d28b1aa96b287f90fc3172fb0060561ab7811452c722b")
+	readPinned(filepath.Join(root, "adapter", "outbound", "direct.go"), "f91eaec0e507227a88bdab1de05dd4f2ef0b9f92d5c0f3949897c65dee912ea3")
+	for name, want := range sources {
+		s := readPinned(source(name), want)
 		changed, err := format.Source([]byte(patch(name, s)))
 		must(err)
 		target := filepath.Join(out, name)
 		add(name, target)
 		must(os.WriteFile(target, changed, 0644))
 	}
-	for _, test := range []string{"android_packet_clock_test.go", "android_quic_clock_test.go"} {
-		folder := "deadline"
-		if test == "android_quic_clock_test.go" {
-			folder = "sniffer"
-		}
+	for test, folder := range map[string]string{
+		"android_packet_clock_test.go": "deadline",
+		"android_quic_clock_test.go":   "sniffer",
+		"android_direct_timer_test.go": "tunnel",
+	} {
 		if _, err := os.Lstat(source(test)); !os.IsNotExist(err) {
 			log.Fatal("unexpected upstream test file")
 		}
