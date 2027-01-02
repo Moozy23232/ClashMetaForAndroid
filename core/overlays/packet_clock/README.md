@@ -103,3 +103,24 @@ go test -overlay="$out/before.json" -run '^TestAndroidPacketPendingRead$/^sing$'
 Measure CPU and delivery separately under load. Timers stopped before expiry
 do not represent device wakeups. Reducing allocations alone provides no
 measurement of battery life.
+
+## QUIC inspection wait
+
+This also covers the pinned QUIC sniffer when a profile enables it for
+a matching UDP port. Send may have already completed or rejected the
+datagram before DoSniff starts. In that case no timer is needed. Otherwise
+stop the one-shot timer if the result arrives first. There is no timer
+reuse and no second reader. The three-second timeout still closes an
+incomplete inspection and hands control to the next sender.
+
+This affects a new association, not every datagram on a video stream.
+The Go 1.20 timer mode used by these builds keeps an abandoned time.After
+alive until it expires. Counting such expirations does not measure phone
+wakeups, network traffic or battery use. No counters ship in the app.
+
+From the pinned core directory with the same overlay as above, run
+
+```sh
+GODEBUG=asynctimerchan=0 go test -race -count=10 -overlay="$out/overlay.json" ./component/sniffer
+GODEBUG=asynctimerchan=1 go test -race -count=10 -overlay="$out/overlay.json" -run '^TestAndroidQUICReadyAllocations$' ./component/sniffer
+```
