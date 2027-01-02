@@ -186,5 +186,9 @@
   "避免校验订阅时清空运行中的 FakeIP 映射 (#157)": {
     "zh": "校验订阅时保留当前代理正在使用的 FakeIP 映射，避免应用随后连接已解析的地址时找不到对应域名。",
     "en": "Keep the active proxy’s FakeIP mappings during profile validation so apps can still connect to addresses they already resolved."
+  },
+  "保留订阅自动刷新期间的同网段 FakeIP 映射 (#158)": {
+    "zh": "当前订阅刷新时，如果 FakeIP 网段保持不变，已解析的地址仍可使用。新旧 DNS 请求也不会因各自分配地址而覆盖彼此的映射。",
+    "en": "When a subscription refresh keeps the same FakeIP range, apps can keep using cached addresses. Overlapping DNS requests share one allocator so they do not issue conflicting addresses."
   }
 }
