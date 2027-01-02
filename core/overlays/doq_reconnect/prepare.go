@@ -165,6 +165,15 @@ func patchDoH(s string) string {
 	return s
 }
 
+// miekg/dns packs the extended RCODE into the OPT TTL even when it is
+// already zero. Do not let simultaneous upstream workers edit the same
+// record. A worker reuses its private copy across transport retries.
+const queryWorker = `go func() {
+		m := m
+		if len(m.Extra) != 0 && m.IsEdns0() != nil {
+			m = m.Copy()
+		}`
+
 // Honor the existing query deadline without closing healthy, late race losers.
 func patchDoT(s string) string {
 	change := func(old, next string) {
@@ -173,8 +182,19 @@ func patchDoT(s string) string {
 		}
 		s = strings.Replace(s, old, next, 1)
 	}
+	change("var msg *D.Msg", "var msg, query *D.Msg")
+	change("var conn net.Conn", `// Check cancellation before reading the shared question. Reuse
+			// the same private query if an old connection fails.
+			if query == nil {
+				query = m
+				if len(m.Extra) != 0 && m.IsEdns0() != nil {
+					query = m.Copy()
+				}
+			}
+
+			var conn net.Conn`)
 	change("\t\"context\"\n", "\t\"context\"\n\t\"errors\"\n\t\"os\"\n")
-	change("msg, _, err = dClient.ExchangeWithConn(m, dConn)", "msg, _, err = dClient.ExchangeWithConnContext(ctx, m, dConn)")
+	change("msg, _, err = dClient.ExchangeWithConn(m, dConn)", "msg, _, err = dClient.ExchangeWithConnContext(ctx, query, dConn)")
 	change("conn = nil\n\t\t\t\tif isOldConn", `conn = nil
 				if budgetErr := expiredDoTBudget(ctx, err); budgetErr != nil {
 					err = budgetErr
@@ -318,6 +338,7 @@ func patchTruncatedTCP(s string) string {
 		}
 		s = strings.Replace(s, old, next, 1)
 	}
+	change("go func() {", queryWorker)
 	change(`"github.com/metacubex/mihomo/component/resolver"`, `"github.com/metacubex/mihomo/common/contextutils"
 	"github.com/metacubex/mihomo/component/resolver"`)
 	change(`defer tcpConn.Close()
@@ -417,6 +438,7 @@ func main() {
 	apply("client.go", "b11cea570b82d782aa222a1fa994a91534aa845e340ffac0cc55b3fce7fad9c6", "android_client_test.go", patchTruncatedTCP)
 	apply("util.go", "24831a2b5e10fe3b8d074d537a1512025adc298968b3afa6bdef0ac3e10bae6e", "android_dnslog_test.go", patchDNSUtil)
 	addTest("android_batch_test.go")
+	addTest("android_wire_test.go")
 	data, err = json.Marshal(o)
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "overlay.json"), data, 0644))

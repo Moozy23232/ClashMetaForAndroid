@@ -178,5 +178,9 @@
   "同批 DNS 已有固定响应时跳过无效查询 (#155)": {
     "zh": "同一批 DNS 服务器中有直接指定的 rcode 固定响应时，不再启动结果会被忽略的查询。普通上游竞速和备用解析顺序保持不变。",
     "en": "When a plain rcode entry fixes the result of a DNS batch, skip the other queries whose answers would be discarded. Normal resolver races and fallback ordering are unchanged."
+  },
+  "隔离并发 DNS 上游的 EDNS 编码 (#156)": {
+    "zh": "并行查询多个 DNS 服务器时，UDP、TCP 和加密的 DoT 查询分别处理 EDNS 扩展信息，避免同时修改同一请求。",
+    "en": "Keep EDNS encoding local to each UDP, TCP or DNS-over-TLS worker so parallel DNS queries no longer write to the same OPT record."
   }
 }

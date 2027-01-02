@@ -311,3 +311,25 @@ scheduling test uses the Go 1.26 virtual clock.
 GODEBUG=asynctimerchan=0 go test -race -count=30 -tags=cmfa_system_dns_fixture \
   -overlay="$out/fixed.json" -run '^TestAndroidDNSBatch' ./dns
 ```
+
+## Concurrent EDNS queries
+
+The pinned DNS encoder writes the extended RCODE bits in the OPT record,
+even for a normal zero RCODE. A picker can start several clients with the
+same question and return before the slower ones finish. Give each UDP,
+TCP or DoT worker its own copy when an OPT is present. The UDP worker can
+also use it for a truncated reply's TCP retry. This adds a copy on that
+path, without serializing transport I/O or changing deadlines. DoH and DoQ
+already make their own copies. The change does not address the separate
+behavior of a fixed RCODE client sharing a query across batches.
+
+Run from the pinned core directory with the test overlay above. The
+tests check the actual UDP and TCP wire bytes, the caller's OPT and
+concurrent queries over reused loopback TLS connections. A synthetic
+worker delayed past cancellation must not inspect the caller’s question.
+A query that retries stale TLS connections inspects it once.
+
+```sh
+go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
+  -run '^TestAndroidWireQuery' ./dns
+```
