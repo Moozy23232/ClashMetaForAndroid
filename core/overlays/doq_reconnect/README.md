@@ -292,3 +292,22 @@ described above. It uses a loopback UDP/TCP server and in-memory pipes.
 go test -race -count=20 -tags=cmfa_system_dns_fixture -overlay="$out/fixed.json" \
   -run '^TestAndroidTruncatedDNS' ./dns
 ```
+
+## Batches with a fixed DNS response
+
+A plain `rcode://` client wins its batch in list order, even if another
+resolver precedes it. Check for that entry before creating the picker.
+This avoids launching requests that cannot win and returning while a
+worker still uses the query or picker. Only the concrete unwrapped type
+has this priority. Subnet and query filters remain in the ordinary race.
+This does not change which main, policy or fallback batches run, or how
+the RCODE client creates its answer. In particular, separate batches can
+still share a query.
+
+Run from the pinned core directory with the test overlay above. The
+scheduling test uses the Go 1.26 virtual clock.
+
+```sh
+GODEBUG=asynctimerchan=0 go test -race -count=30 -tags=cmfa_system_dns_fixture \
+  -overlay="$out/fixed.json" -run '^TestAndroidDNSBatch' ./dns
+```

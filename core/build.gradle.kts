@@ -237,6 +237,7 @@ val prepareDoqOverlay = tasks.register<Exec>("prepareDoqOverlay") {
     inputs.file(pairSource.resolve("dns/patch_android.go"))
     inputs.file(pairSource.resolve("dns/resolver.go"))
     inputs.file(pairSource.resolve("dns/util.go"))
+    inputs.file(pairSource.resolve("dns/rcode.go"))
     inputs.file(pairSource.resolve("dns/client.go"))
     inputs.file(packetClockOverlay)
     inputs.dir(doqTools)
