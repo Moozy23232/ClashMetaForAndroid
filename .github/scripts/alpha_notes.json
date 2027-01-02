@@ -158,5 +158,9 @@
   "取消 DNS 请求时及时关闭截断重试的专用 TCP 连接 (#150)": {
     "zh": "UDP 查询结果被截断、改走 TCP 时，若其他 DNS 服务器已先答复或查询已取消，及时释放该次重试的连接。",
     "en": "Close the dedicated TCP retry for a truncated UDP DNS query when another server has already answered or the query is canceled."
+  },
+  "可选记录指定 TUN 接口在功耗对照期间的流量 (#151)": {
+    "zh": "电脑端功耗对照工具可单独采集指定 TUN 接口的收发字节数、包数、错误和丢弃计数。手机端不增加后台任务。",
+    "en": "The host power tool can now measure bytes, packets, errors and drops on a selected TUN interface without adding any background work on the phone."
   }
 }

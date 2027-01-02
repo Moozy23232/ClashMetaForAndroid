@@ -373,6 +373,56 @@ def changes(start, end, fields):
     return delta
 
 
+# Kernel counters for the requested virtual link, never per application.
+TUN_COUNTERS = tuple(f"{side}_{name}" for side in ("rx", "tx")
+                     for name in ("bytes", "packets", "errors", "dropped"))
+
+
+def valid_tun(name):
+    return isinstance(name, str) and re.fullmatch(r"tun(0|[1-9][0-9]{0,5})", name)
+
+
+def check_tun(row):
+    if (not isinstance(row, dict) or not valid_tun(row.get("interface"))
+            or type(row.get("index")) is not int or not 0 < row["index"] < 2**31
+            or type(row.get("mtu")) is not int or not 68 <= row["mtu"] <= 65535
+            or not all(type(row.get(k)) is int and 0 <= row[k] < 2**64 for k in TUN_COUNTERS)):
+        raise ValueError("缺少有效的 TUN 接口标识、MTU 或计数。")
+
+
+def capture_tun(name):
+    if not valid_tun(name):
+        raise ValueError("请指定单个 TUN 接口名，例如 tun0。")
+    # Query just this link. Strip unrelated columns/aliases before returning
+    # anything over ADB. Older iproute2 builds do not support JSON output.
+    raw = adb(f"out=$(LC_ALL=C ip -s link show dev {name}) && "
+              "printf '%s\\n' \"$out\" | sed -nE '"
+              rf"s/^[[:space:]]*([0-9]+): {name}: <([A-Z_,0-9]+)> mtu ([0-9]+)( .*)?$/\1 \2 \3/p; "
+              r"s@^[[:space:]]*link/none[[:space:]]*$@none@p; "
+              r"s/^[[:space:]]*(RX|TX):[[:space:]]+bytes[[:space:]]+packets[[:space:]]+"
+              r"errors[[:space:]]+dropped([[:space:]].*)?$/\1/p; "
+              r"s/^[[:space:]]*([0-9]+)[[:space:]]+([0-9]+)[[:space:]]+([0-9]+)[[:space:]]+"
+              r"([0-9]+)([[:space:]]+[0-9]+)*[[:space:]]*$/\1 \2 \3 \4/p'")
+    lines = raw.splitlines()
+    link = re.fullmatch(r"([0-9]{1,10}) ([A-Z_,0-9]+) ([0-9]{1,5})", lines[0]) if lines else None
+    if (not link or not {"UP", "POINTOPOINT"} <= set(link[2].split(","))
+            or len(lines) != 6 or lines[1:3] != ["none", "RX"] or lines[4] != "TX"
+            or any(len(lines[i].split()) != 4 for i in (3, 5))):
+        raise ValueError("TUN 接口未启用或系统不支持此计数格式。可去掉 --tun-interface 重新采样。")
+    row = dict(interface=name, index=int(link[1]), mtu=int(link[3]))
+    row.update(zip(TUN_COUNTERS, values(lines[3].split() + lines[5].split(), 8)))
+    check_tun(row)
+    return row
+
+
+def tun_difference(start, end):
+    check_tun(start)
+    check_tun(end)
+    if any(start[k] != end[k] for k in ("interface", "index", "mtu")):
+        raise ValueError("TUN 接口或 MTU 已变，不能比较。")
+    return changes(start, end, TUN_COUNTERS)
+
+
 def uid_difference(start, end, battery, warnings):
     delta = changes(start, end, UID_FIELDS)
     result = {
@@ -450,6 +500,11 @@ def difference(start, end):
             result["roles"][role] = item
     if "diagnostics" in start or "diagnostics" in end:
         result["diagnostics"] = diagnostic_difference(start, end, "device" if schema == 2 else None)
+    if "tun_link" in start or "tun_link" in end:
+        if start["case"] == "stopped":
+            raise ValueError("停止场景不能指定 TUN 接口。")
+        result["tun_link"] = tun_difference(start.get("tun_link"), end.get("tun_link"))
+        flags.append("TUN 数值涵盖整个虚拟接口，无法归属到某一应用，也不能与 UID 流量相加")
     return result
 
 
@@ -463,18 +518,23 @@ def main():
     vpn.add_argument("--flavor", choices=tuple(PACKAGES), help="Sigma 版本，默认 alpha")
     vpn.add_argument("--vpn-package", help="指定一个已安装的 VPN 应用包名")
     snap.add_argument("--workload-package", help="同时测量一个独立业务应用的 UID")
+    snap.add_argument("--tun-interface", help="可选，仅采指定 TUN 接口的链路计数，例如 tun0")
     snap.add_argument("--diagnostics", action="store_true", help="额外只读网络及唤醒锁统计")
     diff = commands.add_parser("compare")
     diff.add_argument("start", type=Path)
     diff.add_argument("end", type=Path)
     args = parser.parse_args()
     if args.command == "sample":
+        if args.tun_interface is not None and (args.case == "stopped" or not valid_tun(args.tun_interface)):
+            raise ValueError("仅在 VPN 运行时指定单个 TUN 接口名，例如 tun0。")
         flavor = args.flavor or "alpha"
         if args.vpn_package is None and args.workload_package is None:
             data = capture(flavor, args.case, args.diagnostics)
         else:
             vpn_package = PACKAGES[flavor] if args.vpn_package is None else args.vpn_package
             data = capture_roles(args.case, vpn_package, args.workload_package, args.diagnostics)
+        if args.tun_interface is not None:
+            data["tun_link"] = capture_tun(args.tun_interface)
         with open(args.output, "x", encoding="utf8", opener=lambda p, f: os.open(p, f, 0o600)) as dest:
             json.dump(data, dest, indent=2)
             dest.write("\n")

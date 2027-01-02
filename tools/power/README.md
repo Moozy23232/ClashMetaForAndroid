@@ -47,6 +47,23 @@ python3 tools/power/measure.py compare /tmp/sigma-a1-start.json /tmp/sigma-a1-en
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
 | | | | | | | | | | | |
 
+## 可选的 TUN 接口计数
+
+同样是直连（DIRECT），应用可能经过 TUN，也可能通过 VPN 提供的本机 HTTP 代理建立 CONNECT 隧道。只看 UID 流量无法区分。要核对视频播放期间虚拟接口实际处理了多少数据，可以在两次采样时都加 `--tun-interface`。这个选项每次只多读一次指定接口的链路统计，无需在手机后台运行采集服务。
+
+先确认测试用户、工作资料和 VPN。下面假设目标接口是 `tun0`，可在准备阶段用 `adb shell ip -s link show dev tun0` 核对该接口随目标 VPN 启停出现和消失。若不能确认归属，请省略此选项。正式采样前重新连接并预热。按前文核对业务包名，固定播放内容、码率、缓存状态、网络及出站。另记播放时长、成功字节和卡顿。
+
+```sh
+python3 tools/power/measure.py sample active /tmp/sigma-play-start.json --workload-package tv.danmaku.bili --tun-interface tun0
+# 拔线，在同一条 VPN 连接上播放。计时结束后再接线
+python3 tools/power/measure.py sample active /tmp/sigma-play-end.json --workload-package tv.danmaku.bili --tun-interface tun0
+python3 tools/power/measure.py compare /tmp/sigma-play-start.json /tmp/sigma-play-end.json
+```
+
+- 报告中的 `tun_link` 单列内核的 RX、TX 字节数、包数、错误与丢弃增量。对 Android TUN 来说，RX 通常是 VPN 写回内核的包，TX 是内核交给 VPN 的包。它们包含包头、控制包以及共用接口的其他应用流量。请勿与 UID 或 Wi-Fi 计数相加，也不能从链路丢弃值推算端到端丢包率。
+- 大量播放数据同时伴随大量 TUN 流量时，可以继续对照 TUN 处理成本。若接口计数很小，先排查缓存、其他入口、分流或选错接口。仅凭计数不能断定哪个应用使用了 CONNECT、命中了哪个节点，或测出电池损耗的原因。接口与电池统计是先后读取的，短窗口会受采样间隔影响。
+- 仅接受形如 `tun0` 的单个已启用点对点接口。系统需允许 ADB 读取 `ip -s link` 并输出受支持的完整计数表。对端缺项、接口名、索引或 MTU 变化、计数回退时不能配对。即使编号相同，若发生重建或切换也请重测。旧系统仅提供 32 位计数时有回绕风险，建议缩短单轮流量或省略此项。设备不兼容时可去掉参数重新采两端。停止 VPN 的对照组直接省略此项。
+
 ## 可选：区分唤醒锁与无线网络活动
 
 两端采样都加 `--diagnostics`，原有命令、基础报告与拔线流程不变。例如先在同一 Wi-Fi、近似信号/温度/电量下关闭 Sigma，连续息屏 60 分钟：
