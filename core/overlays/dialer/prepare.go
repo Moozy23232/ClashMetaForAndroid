@@ -48,13 +48,20 @@ func main() {
 	change(`fallbackTicker := time.NewTicker(dualStackFallbackTimeout)
 	defer fallbackTicker.Stop()`, `// Without an explicit preference, both racers are primary. No
 	// result can be saved as a fallback, even during long timeouts.
+	var fallbackTicker *time.Ticker
 	var fallbackTick <-chan time.Time
 	if preferIPVersion == 4 || preferIPVersion == 6 {
-		fallbackTicker := time.NewTicker(dualStackFallbackTimeout)
+		fallbackTicker = time.NewTicker(dualStackFallbackTimeout)
 		defer fallbackTicker.Stop()
 		fallbackTick = fallbackTicker.C
 	}`)
 	change(`case <-fallbackTicker.C:`, `case <-fallbackTick:`)
+	change(`errs = append(errs, fmt.Errorf("connect failed: %w", res.error))`, `// Only a preferred-family race has a non-primary result.
+					// This is the final error for that entire family, so no
+					// later tick can select a fallback. Keep waiting for the primary.
+					fallbackTicker.Stop()
+					fallbackTick = nil
+					errs = append(errs, fmt.Errorf("connect failed: %w", res.error))`)
 	modified, err := format.Source([]byte(code))
 	must(err)
 
