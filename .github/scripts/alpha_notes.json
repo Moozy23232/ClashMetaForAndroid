@@ -190,5 +190,9 @@
   "保留订阅自动刷新期间的同网段 FakeIP 映射 (#158)": {
     "zh": "当前订阅刷新时，如果 FakeIP 网段保持不变，已解析的地址仍可使用。新旧 DNS 请求也不会因各自分配地址而覆盖彼此的映射。",
     "en": "When a subscription refresh keeps the same FakeIP range, apps can keep using cached addresses. Overlapping DNS requests share one allocator so they do not issue conflicting addresses."
+  },
+  "双栈拨号时停止已失败备用地址族的无效计时 (#161)": {
+    "zh": "指定优先使用 IPv4 或 IPv6 时，如果另一组地址全部连接失败，就停止无效的计时检查。仍会等待优先地址的连接结果。",
+    "en": "When you prefer IPv4 or IPv6 and all addresses in the other family fail, stop unnecessary timer checks while the preferred connection is still pending."
   }
 }

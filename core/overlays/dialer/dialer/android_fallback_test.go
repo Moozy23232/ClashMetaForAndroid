@@ -144,3 +144,114 @@ func TestAndroidDualCallerCancel(t *testing.T) {
 		}
 	}
 }
+
+// The fallback family failing cannot end a dial while the preferred
+// family is still in flight. Exercise both preferences and both dial modes.
+func TestAndroidFailedFallback(t *testing.T) {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	if cap(timer.C) != 0 {
+		t.Skip("synctest requires GODEBUG=asynctimerchan=0")
+	}
+	v6Disabled, parallel := resolver.DisableIPv6, GetTcpConcurrent()
+	defer func() { resolver.DisableIPv6 = v6Disabled; SetTcpConcurrent(parallel) }()
+	resolver.DisableIPv6 = false
+	noFallback := errors.New("unreachable fallback")
+	for _, concurrent := range []bool{false, true} {
+		SetTcpConcurrent(concurrent)
+		for _, tc := range []struct {
+			prefer  Option
+			primary string
+		}{
+			{WithPreferIPv4(), "127.0.0.1:443"},
+			{WithPreferIPv6(), "[::1]:443"},
+		} {
+			for _, succeed := range []bool{false, true} {
+				synctest.Test(t, func(t *testing.T) {
+					winner := &dialWinner{}
+					var calls atomic.Int32
+					fn := NetDialerFunc(func(ctx context.Context, _, address string) (net.Conn, error) {
+						calls.Add(1)
+						if address != tc.primary {
+							time.Sleep(10 * time.Millisecond)
+							return nil, noFallback
+						}
+						if succeed {
+							time.Sleep(1450 * time.Millisecond)
+							return winner, nil
+						}
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+					ctx, cancel := context.WithTimeout(t.Context(), DefaultTCPTimeout)
+					defer cancel()
+					start := time.Now()
+					got, err := DialContext(ctx, "tcp", "dual.invalid:443", tc.prefer, WithResolver(dualAnswers{}), WithNetDialer(fn))
+					elapsed := time.Since(start)
+					if calls.Load() != 2 {
+						t.Fatalf("attempts %d", calls.Load())
+					}
+					if succeed {
+						if got != winner || err != nil || elapsed != 1450*time.Millisecond || winner.closes.Load() != 0 {
+							t.Fatalf("preferred result %v after %s, err=%v", got, elapsed, err)
+						}
+						got.Close()
+					} else if got != nil || !errors.Is(err, noFallback) || !errors.Is(err, context.DeadlineExceeded) || elapsed != DefaultTCPTimeout {
+						t.Fatalf("both failed after %s, err=%v", elapsed, err)
+					}
+				})
+			}
+		}
+	}
+}
+
+type additionalFallback struct{ dualAnswers }
+
+func (additionalFallback) LookupIP(context.Context, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.2"), netip.IPv6Loopback()}, nil
+}
+
+// One failed address is not a failed family. Another IPv4 address
+// can still win at the original 600ms tick after arriving at 310ms.
+func TestAndroidSecondFallbackAddress(t *testing.T) {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	if cap(timer.C) != 0 {
+		t.Skip("synctest requires GODEBUG=asynctimerchan=0")
+	}
+	old, parallel := resolver.DisableIPv6, GetTcpConcurrent()
+	defer func() { resolver.DisableIPv6 = old; SetTcpConcurrent(parallel) }()
+	resolver.DisableIPv6 = false
+	for _, concurrent := range []bool{false, true} {
+		SetTcpConcurrent(concurrent)
+		synctest.Test(t, func(t *testing.T) {
+			preferred, fallback := &dialWinner{}, &dialWinner{}
+			var calls atomic.Int32
+			fn := NetDialerFunc(func(ctx context.Context, _, address string) (net.Conn, error) {
+				calls.Add(1)
+				switch address {
+				case "[::1]:443":
+					time.Sleep(750 * time.Millisecond)
+					return preferred, nil
+				case "127.0.0.1:443":
+					return nil, errors.New("first address failed")
+				case "127.0.0.2:443":
+					time.Sleep(310 * time.Millisecond)
+					return fallback, nil
+				}
+				return nil, errors.New("unexpected address")
+			})
+			start := time.Now()
+			conn, err := DialContext(t.Context(), "tcp", "dual.invalid:443", WithPreferIPv6(), WithResolver(additionalFallback{}), WithNetDialer(fn))
+			if err != nil || conn != fallback || time.Since(start) != 600*time.Millisecond {
+				t.Fatalf("unexpected winner %v at %s, err=%v", conn, time.Since(start), err)
+			}
+			time.Sleep(time.Second)
+			synctest.Wait()
+			if calls.Load() != 3 || preferred.closes.Load() != 1 || fallback.closes.Load() != 0 {
+				t.Fatalf("attempts %d, closes %d and %d", calls.Load(), preferred.closes.Load(), fallback.closes.Load())
+			}
+			conn.Close()
+		})
+	}
+}
